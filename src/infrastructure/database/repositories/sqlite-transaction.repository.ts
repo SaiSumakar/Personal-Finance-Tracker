@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lt, or, sql } from "drizzle-orm";
 
 import type { Transaction, TransactionFilter } from "@/domain/entities/transaction";
 import type { TransactionRepository } from "@/domain/repositories/transaction.repository";
@@ -59,5 +59,10 @@ export class SQLiteTransactionRepository implements TransactionRepository {
       )
       .orderBy(desc(transactions.date), desc(transactions.createdAt), desc(transactions.id));
     return limit ? query.limit(limit) : query;
+  }
+
+  async oldestDate(): Promise<string | null> {
+    const rows = await this.ds.db.select({ date: transactions.date }).from(transactions).orderBy(asc(transactions.date)).limit(1);
+    return rows[0]?.date ?? null;
   }
 }

@@ -1,0 +1,140 @@
+import { format } from "date-fns";
+import { useState } from "react";
+import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
+
+import type { BackupPreview } from "@/application/backup.service";
+import { Button, Card } from "@/components/controls";
+import { showSnackbar } from "@/components/Snackbar";
+import { container } from "@/di/container";
+import { today } from "@/domain/dates";
+import { pickBackupFile, shareBackupFile } from "@/infrastructure/backup/file-io";
+import { bumpLedger, messageOf } from "@/features/ledger/ledger.store";
+import { useSettingsStore } from "@/features/settings/stores/settings.store";
+import { spacing, type, useColors } from "@/theme";
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** Export a backup file, or restore one (replace everything, or add what's missing). */
+export function BackupScreen() {
+  const colors = useColors();
+  const lastBackupAt = useSettingsStore((s) => s.settings.lastBackupAt);
+  const updateSettings = useSettingsStore((s) => s.update);
+  const loadSettings = useSettingsStore((s) => s.load);
+  const [busy, setBusy] = useState(false);
+  const [preview, setPreview] = useState<BackupPreview | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const run = async (action: () => Promise<void>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await action();
+    } catch (e) {
+      setError(messageOf(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const exportBackup = () =>
+    run(async () => {
+      const { text } = await container().backupService.export();
+      if (!(await shareBackupFile(text, today()))) throw new Error("Sharing isn't available on this device.");
+      await updateSettings({ lastBackupAt: new Date() });
+    });
+
+  const chooseFile = () =>
+    run(async () => {
+      const text = await pickBackupFile();
+      if (text !== null) setPreview(await container().backupService.preview(text));
+    });
+
+  const finish = async (message: string) => {
+    setPreview(null);
+    await loadSettings();
+    bumpLedger();
+    showSnackbar(message);
+  };
+
+  const replace = () =>
+    Alert.alert(
+      "Replace everything on this phone?",
+      preview?.hereHasTransactions
+        ? "Your current accounts, categories, transactions and budgets will be deleted and replaced by the backup. This can't be undone. Export a backup first if you might need them."
+        : "This phone's starter data will be replaced by the backup.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Replace",
+          style: "destructive",
+          onPress: () => void run(async () => {
+            await container().backupService.replace(preview!.file);
+            await finish("Backup restored");
+          }),
+        },
+      ],
+    );
+
+  const merge = () =>
+    run(async () => {
+      const added = await container().backupService.merge(preview!.file);
+      await finish(added.transactions + added.accounts + added.categories === 0 ? "Nothing new in that backup" : `Added ${plural(added.transactions, "transaction")}`);
+    });
+
+  return (
+    <ScrollView style={{ backgroundColor: colors.ground }} contentContainerStyle={styles.body}>
+      <Card title="Back up">
+        <Text style={[type.body, { color: colors.ink }]}>
+          Trace keeps your data only on this phone. Save a backup somewhere safe so you can restore it on a new phone.
+        </Text>
+        <Text style={[type.label, { color: colors.inkMuted }]}>
+          {lastBackupAt ? `Last backup: ${format(lastBackupAt, "d MMM yyyy, h:mm a")}` : "You haven't made a backup yet."}
+        </Text>
+        <Text style={[type.label, { color: colors.warning }]}>
+          The file holds all your financial data, unencrypted. Keep it somewhere private.
+        </Text>
+        <Button label="Export backup" icon="share" onPress={() => void exportBackup()} disabled={busy} />
+      </Card>
+
+      <Card title="Restore">
+        {preview ? (
+          <View style={styles.preview}>
+            <Text style={[type.body, { color: colors.ink }]}>
+              Backup from {format(preview.file.exportedAt, "d MMM yyyy")}: {plural(preview.counts.accounts, "account")},{" "}
+              {plural(preview.counts.categories, "category", "categories")}, {plural(preview.counts.transactions, "transaction")}
+              {preview.counts.budgets ? `, ${plural(preview.counts.budgets, "budget")}` : ""}.
+            </Text>
+            <Button
+              label="Replace everything on this phone"
+              variant={preview.hereHasTransactions ? "danger" : "filled"}
+              onPress={replace}
+              disabled={busy}
+            />
+            <Text style={[type.label, { color: colors.inkMuted }]}>{"Or keep what's here and add only what's missing:"}</Text>
+            <Button label="Add what's missing" variant={preview.hereHasTransactions ? "filled" : "outline"} onPress={() => void merge()} disabled={busy} />
+            <Button label="Cancel" variant="outline" onPress={() => setPreview(null)} disabled={busy} />
+          </View>
+        ) : (
+          <>
+            <Text style={[type.body, { color: colors.ink }]}>
+              {"Pick a Trace backup file. You'll see what's in it before anything changes."}
+            </Text>
+            <Button label="Choose backup file" variant="outline" onPress={() => void chooseFile()} disabled={busy} />
+          </>
+        )}
+      </Card>
+
+      {error && (
+        <Text accessibilityLiveRegion="polite" style={[type.body, styles.error, { color: colors.danger }]}>
+          {error}
+        </Text>
+      )}
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  body: { paddingVertical: spacing.lg },
+  preview: { gap: spacing.md },
+  error: { marginHorizontal: spacing.lg },
+});

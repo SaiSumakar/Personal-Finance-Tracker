@@ -5,7 +5,7 @@ import { CATEGORY_COLOR_COUNT } from "@/domain/entities/category";
 import type { DataSource } from "./data-source";
 import { accounts, categories, settings } from "./schema";
 
-const SEEDED_KEY = "seeded";
+export const SEEDED_KEY = "seeded";
 
 const EXPENSE = [
   "Food", "Groceries", "Transport", "Fuel", "Rent", "Bills", "Shopping",

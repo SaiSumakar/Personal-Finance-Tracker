@@ -1,10 +1,12 @@
 import { AccountService } from "@/application/account.service";
+import { BackupService } from "@/application/backup.service";
 import { BudgetService } from "@/application/budget.service";
 import { CategoryService } from "@/application/category.service";
 import { SettingsService } from "@/application/settings.service";
 import { TransactionService } from "@/application/transaction.service";
 import { createDataSource, initializeDatabase } from "@/infrastructure/database/db";
 import { SQLiteAccountRepository } from "@/infrastructure/database/repositories/sqlite-account.repository";
+import { SQLiteBackupRepository } from "@/infrastructure/database/repositories/sqlite-backup.repository";
 import { SQLiteBudgetRepository } from "@/infrastructure/database/repositories/sqlite-budget.repository";
 import { SQLiteCategoryRepository } from "@/infrastructure/database/repositories/sqlite-category.repository";
 import { SQLiteSettingsRepository } from "@/infrastructure/database/repositories/sqlite-settings.repository";
@@ -13,6 +15,7 @@ import { seedOnce } from "@/infrastructure/database/seed";
 
 type Services = {
   accountService: AccountService;
+  backupService: BackupService;
   budgetService: BudgetService;
   categoryService: CategoryService;
   settingsService: SettingsService;
@@ -32,6 +35,7 @@ export async function initializeContainer(): Promise<void> {
   const transactions = new SQLiteTransactionRepository(ds);
   services = {
     accountService: new AccountService(accounts),
+    backupService: new BackupService(new SQLiteBackupRepository(ds)),
     budgetService: new BudgetService({ budgets: new SQLiteBudgetRepository(ds), categories }),
     categoryService: new CategoryService(categories),
     settingsService: new SettingsService(new SQLiteSettingsRepository(ds)),

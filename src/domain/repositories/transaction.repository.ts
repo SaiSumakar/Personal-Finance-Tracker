@@ -10,4 +10,6 @@ export interface TransactionRepository {
   delete(id: string): Promise<Transaction | null>;
   /** Newest first. */
   list(filter?: TransactionFilter): Promise<Transaction[]>;
+  /** Date of the earliest transaction, or null when there are none. */
+  oldestDate(): Promise<string | null>;
 }

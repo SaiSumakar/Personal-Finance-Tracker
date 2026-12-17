@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { SnackbarHost } from "@/components/Snackbar";
 import { DatabaseErrorScreen } from "@/features/startup/DatabaseErrorScreen";
 import { initializeContainer } from "@/di/container";
+import { AppLockGate } from "@/features/lock/AppLockGate";
 import { useSettingsStore } from "@/features/settings/stores/settings.store";
 import { useColors } from "@/theme";
 
@@ -41,7 +42,7 @@ export default function RootLayout() {
   if (boot.state === "error") return <DatabaseErrorScreen error={boot.error} onRetry={retry} />;
 
   return (
-    <>
+    <AppLockGate>
       <StatusBar style="auto" />
       <Stack
         screenOptions={{
@@ -58,6 +59,7 @@ export default function RootLayout() {
         <Stack.Screen name="categories/index" options={{ headerShown: true, title: "Categories" }} />
         <Stack.Screen name="categories/[id]" options={{ headerShown: true, title: "" }} />
         <Stack.Screen name="budgets" options={{ headerShown: true, title: "Budgets" }} />
+        <Stack.Screen name="backup" options={{ headerShown: true, title: "Backup & restore" }} />
         <Stack.Screen
           name="add"
           options={{
@@ -69,6 +71,6 @@ export default function RootLayout() {
         />
       </Stack>
       <SnackbarHost />
-    </>
+    </AppLockGate>
   );
 }

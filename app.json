@@ -17,7 +17,8 @@
         "monochromeImage": "./assets/icon.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.saisumakar.financetracker"
+      "package": "com.saisumakar.financetracker",
+      "allowBackup": false
     },
     "web": {
       "favicon": "./assets/icon.png"
@@ -45,7 +46,13 @@
         }
       ],
       "expo-sharing",
-      "expo-splash-screen"
+      "expo-splash-screen",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Trace uses Face ID to unlock your financial data."
+        }
+      ]
     ],
     "extra": {
       "router": {},

@@ -80,7 +80,7 @@ src/
     category.service.ts                 # create/archive/merge/delete-if-unused
     budget.service.ts
     insights.service.ts                 # fetch aggregates → domain/insights
-    backup.service.ts                   # export v2, import (validate → replace/merge), v1 converter
+    backup.service.ts                   # export, import (validate → replace/merge)
     settings.service.ts
 
   infrastructure/
@@ -91,7 +91,6 @@ src/
       repositories/sqlite-*.repository.ts
     backup/
       file-io.ts                        # expo-file-system + sharing + document picker
-      legacy-v1.ts                      # reads the old finance.db / v1 JSON → v2 backup object
 
   features/
     home/        screens/HomeScreen.tsx, components/(SafeToSpend, BudgetBar, InsightCard, RecentList)
@@ -351,7 +350,7 @@ Dark theme is a full scheme, not an inversion: slate ground `#121A20`, raised su
   - **Replace**: inside one exclusive DB transaction, delete everything, insert, run `PRAGMA foreign_key_check`, commit.
   - **Merge**: insert rows whose `id` doesn't exist yet. Balances are derived, so they're automatically right.
   - A size limit on the picked file (e.g. 20 MB), and a preview of counts before applying.
-- **Migrating existing users**: keep the same Android package, so the old `finance.db` is still there. On first launch, `legacy-v1.ts` reads the old tables (or an old v1 export), converts rupees → paise and timestamps → local days, gives UUIDs, and feeds the result through the **same v2 import path**. Old DB renamed to `finance.v1.bak.db`, not deleted.
+- **No v1 migration**: the old app has no users and no data to keep, so its `finance.db` and v1 backups are not read. Trace starts fresh in `trace.db`.
 - **Android**: `"allowBackup": false` in app.json. Instead, a monthly **backup reminder** (a banner on Home if the last export is more than 30 days old), plus export straight to a folder of the user's choice.
 - **App lock** (optional setting): `expo-local-authentication`, biometric or device PIN on open and after 1 min in the background. One new dependency; worth it for a finance app.
 - **Export warning**: "This file contains all your financial data unencrypted. Store it somewhere private."
@@ -371,7 +370,7 @@ Dark theme is a full scheme, not an inversion: slate ground `#121A20`, raised su
 | `check-balances.mjs` | balance formula on a fixture ledger (expense, income, transfer both directions) |
 | `check-quick-entry.mjs` | category ranking, note → category suggestion, `120+80` |
 | `check-insights.mjs` | each card's trigger and threshold, ranking, the "not enough data" guard |
-| `check-backup.mjs` | zod rejects bad files, v1 → v2 conversion, merge idempotent (import twice = same data) |
+| `check-backup.mjs` | zod rejects bad files, export → replace round trip, merge idempotent (import twice = same data), failed import changes nothing |
 | `check-services.mjs` | services with in-memory fakes: validation rules, archive/delete rules, undo |
 
 SQL itself (the balance query, the CHECK constraints) gets verified by hand on a device or emulator with a seeded DB in the phase it lands.
@@ -390,7 +389,7 @@ Work on a branch `rebuild`. Each phase ends with the app running and `npm run ch
 | **3. Capture** | Quick-add sheet, edit screen, delete + undo, account/category management (archive, merge, delete-if-unused) | Add an expense in ≤ 3 taps; check-quick-entry, check-services pass |
 | **4. See** | Activity list + filters, Home (safe-to-spend, budget, 1 insight, recent), budgets | Totals match a hand-computed fixture month |
 | **5. Understand** | Insights tab, `domain/insights.ts` cards | check-insights passes; cards hide with < 2 months of data |
-| **6. Safety** | Backup v2 export/import, legacy v1 migration, allowBackup off, backup reminder, app lock | Old DB on a test device upgrades with identical totals; import twice = no duplicates |
+| **6. Safety** | Backup export/import, allowBackup off, backup reminder, app lock | Export then replace gives identical data; import twice = no duplicates; a bad file changes nothing |
 | **7. Polish** | Dark theme pass, haptics, empty states, accessibility labels, app shortcut, finish review vs. the chosen sketch, write `DESIGN.md` | Android + iOS device pass in light, dark and font scale 1.3 |
 
 ---

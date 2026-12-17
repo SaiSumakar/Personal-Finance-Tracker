@@ -65,6 +65,10 @@ export class TransactionService {
     return this.list({ range: { start: addDays(today, -HISTORY_DAYS), end: addDays(today, 1) } });
   }
 
+  async oldestDate(): Promise<LocalDay | null> {
+    return storage(() => this.transactions.oldestDate(), "Couldn't load your transactions.");
+  }
+
   private parse(raw: unknown): TransactionInput {
     const result = transactionInputSchema.safeParse(raw);
     if (!result.success) throw validationErrorFrom(result.error.issues);
