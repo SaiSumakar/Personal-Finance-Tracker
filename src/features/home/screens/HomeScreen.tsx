@@ -4,13 +4,14 @@ import { Amount } from "@/components/Amount";
 import { EmptyState } from "@/components/EmptyState";
 import { Icon } from "@/components/Icon";
 import { Screen } from "@/components/Screen";
+import { showSnackbar } from "@/components/Snackbar";
 import { useSettingsStore } from "@/features/settings/stores/settings.store";
 import { radius, spacing, touchTarget, type, useColors } from "@/theme";
 
 // Phase 0 shell. The guilloche balance header, budget and insights land in Phase 4.
 export function HomeScreen() {
   const colors = useColors();
-  const hidden = useSettingsStore((s) => s.hideBalances);
+  const hidden = useSettingsStore((s) => s.settings.hideBalances);
   const toggle = useSettingsStore((s) => s.toggleHideBalances);
 
   return (
@@ -22,7 +23,7 @@ export function HomeScreen() {
             accessibilityRole="switch"
             accessibilityState={{ checked: hidden }}
             accessibilityLabel="Hide balances"
-            onPress={toggle}
+            onPress={() => toggle().catch(() => showSnackbar("Couldn't save that setting. Try again."))}
             style={styles.eye}
           >
             <Icon name={hidden ? "hide" : "show"} color={colors.onHeader} size={20} />

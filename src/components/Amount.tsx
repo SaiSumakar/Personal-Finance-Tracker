@@ -16,7 +16,7 @@ type Props = {
 
 export function Amount({ value, kind = "plain", role = "body", color, style }: Props) {
   const colors = useColors();
-  const hidden = useSettingsStore((s) => s.hideBalances);
+  const hidden = useSettingsStore((s) => s.settings.hideBalances);
 
   const signed = kind === "expense" ? -Math.abs(value) : value;
   const text = formatMoney(signed);

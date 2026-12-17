@@ -10,6 +10,6 @@ export interface CategoryRepository {
   /** Only for categories with no transactions. */
   delete(id: string): Promise<void>;
   hasTransactions(id: string): Promise<boolean>;
-  /** Moves every transaction (and budget) from `fromId` to `intoId`, then deletes `fromId`, atomically. */
+  /** Moves every transaction from `fromId` to `intoId`, then deletes `fromId` (and its budget), atomically. */
   merge(fromId: string, intoId: string): Promise<void>;
 }

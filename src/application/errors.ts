@@ -34,3 +34,16 @@ export class RepositoryError extends Error {
     this.cause = cause;
   }
 }
+
+/**
+ * The messages of an error and its causes, joined. Drizzle wraps SQLite failures as
+ * "Failed query: ..." with the real reason ("UNIQUE constraint failed") in `cause`.
+ */
+export function errorChainText(error: unknown): string {
+  const parts: string[] = [];
+  for (let e: unknown = error, depth = 0; e && depth < 5; depth++) {
+    parts.push(e instanceof Error ? e.message : String(e));
+    e = e instanceof Error ? e.cause : undefined;
+  }
+  return parts.join(" <- ");
+}

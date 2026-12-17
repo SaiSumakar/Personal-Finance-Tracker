@@ -7,7 +7,7 @@ export { tabular, type TypeRole } from "./typography";
 export { fabSize, radius, spacing, tabBar, touchTarget } from "./spacing";
 export type { Palette } from "./colors";
 
-// shortcut: follows the system scheme only; the Appearance setting (light/dark/system) arrives with settings.
+// The theme setting reaches here through Appearance.setColorScheme (settings store).
 export function useColors(): Palette {
   return useColorScheme() === "dark" ? dark : light;
 }

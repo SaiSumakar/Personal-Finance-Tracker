@@ -1,7 +1,9 @@
+import { randomUUID } from "expo-crypto";
 import * as SQLite from "expo-sqlite";
 import { drizzle, type ExpoSQLiteDatabase } from "drizzle-orm/expo-sqlite";
 import { migrate } from "drizzle-orm/expo-sqlite/migrator";
 
+import type { DataSource } from "./data-source";
 import migrations from "./migrations/migrations";
 
 // New file name: the v1 app's finance.db stays untouched for the one-time legacy import.
@@ -64,4 +66,13 @@ export function withExclusiveTransaction<T>(fn: (tx: Database) => Promise<T>): P
       result = await fn(drizzle(txn) as Database);
     })
     .then(() => result);
+}
+
+/** What repositories need: the database, exclusive transactions and UUIDs. */
+export function createDataSource(): DataSource {
+  return {
+    db: getDatabase(),
+    exclusive: (fn) => withExclusiveTransaction(fn),
+    newId: randomUUID,
+  };
 }

@@ -5,7 +5,8 @@ import { useCallback, useEffect, useState } from "react";
 
 import { SnackbarHost } from "@/components/Snackbar";
 import { DatabaseErrorScreen } from "@/features/startup/DatabaseErrorScreen";
-import { initializeDatabase } from "@/infrastructure/database/db";
+import { initializeContainer } from "@/di/container";
+import { useSettingsStore } from "@/features/settings/stores/settings.store";
 import { useColors } from "@/theme";
 
 void SplashScreen.preventAutoHideAsync();
@@ -18,7 +19,8 @@ export default function RootLayout() {
 
   const start = useCallback(() => {
     setBoot({ state: "loading" });
-    initializeDatabase()
+    initializeContainer()
+      .then(() => useSettingsStore.getState().load())
       .then(() => setBoot({ state: "ready" }))
       .catch((error: unknown) => setBoot({ state: "error", error }));
   }, []);

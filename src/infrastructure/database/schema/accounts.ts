@@ -1,0 +1,26 @@
+import { sql } from "drizzle-orm";
+import { check, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+
+import { ACCOUNT_TYPES } from "@/domain/entities/account";
+
+export const accounts = sqliteTable(
+  "accounts",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    type: text("type", { enum: ACCOUNT_TYPES }).notNull(),
+    // Minor units; may be negative (card debt). No current balance column: it is derived.
+    openingBalance: integer("opening_balance").notNull().default(0),
+    colorIndex: integer("color_index").notNull().default(0),
+    icon: text("icon"),
+    sortOrder: integer("sort_order").notNull().default(0),
+    archivedAt: integer("archived_at", { mode: "timestamp" }),
+    createdAt: integer("created_at", { mode: "timestamp" }).notNull().default(sql`(unixepoch())`),
+    updatedAt: integer("updated_at", { mode: "timestamp" }).notNull().default(sql`(unixepoch())`),
+  },
+  (t) => [
+    uniqueIndex("accounts_name_unique").on(sql`lower(${t.name})`),
+    check("accounts_type_check", sql`${t.type} IN ('cash', 'bank', 'card', 'wallet')`),
+    check("accounts_color_check", sql`${t.colorIndex} BETWEEN 0 AND 7`),
+  ],
+);
