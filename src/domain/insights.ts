@@ -1,0 +1,219 @@
+// The few things worth telling someone about their money right now, ranked by how much money
+// they involve. Each rule stays silent when it lacks the history to be trustworthy.
+
+import { format } from "date-fns";
+
+import { addDays, cycleRange, daysBetween, fromLocalDay, inRange, previousCycleRange, type DayRange, type LocalDay } from "./dates";
+import type { Transaction } from "./entities/transaction";
+import { formatMoney } from "./money";
+
+type Tx = Pick<Transaction, "type" | "amount" | "categoryId" | "date" | "note">;
+
+export type InsightKind = "budget-risk" | "unusual" | "recurring" | "biggest" | "no-spend" | "savings";
+
+export type Insight = {
+  kind: InsightKind;
+  title: string;
+  body: string;
+  tone: "good" | "warn" | "info";
+  /** Ranking weight, roughly the money involved. */
+  score: number;
+  categoryId?: string;
+};
+
+export type InsightInput = {
+  /** Expenses and income from `insightWindow`, all accounts. */
+  transactions: Tx[];
+  today: LocalDay;
+  startDay: number;
+  /** Overall monthly budget, if set. */
+  budget: number | null;
+  currency: string;
+  categoryName: (id: string) => string;
+};
+
+/** Enough history for every rule: the current cycle plus the three before it. */
+export function insightWindow(today: LocalDay, startDay: number): DayRange {
+  let start = cycleRange(today, startDay).start;
+  for (let i = 0; i < 3; i++) start = previousCycleRange(start, startDay).start;
+  return { start, end: addDays(today, 1) };
+}
+
+/** Too little data to say anything useful. */
+const MIN_HISTORY_DAYS = 14;
+/** Comparisons with "your usual" need two earlier months. */
+const COMPARE_HISTORY_DAYS = 56;
+const UNUSUAL_RATIO = 1.5;
+const UNUSUAL_MIN = 500_00;
+const RECURRING_MIN_COUNT = 3;
+const RECURRING_GAP = { min: 25, max: 35 };
+const RECURRING_AMOUNT_TOLERANCE = 0.1;
+const SAVINGS_MIN_CHANGE = 0.05;
+
+const spend = (txs: Tx[], range: DayRange, categoryId?: string) =>
+  txs.reduce(
+    (total, t) =>
+      t.type === "expense" && inRange(t.date, range) && (categoryId === undefined || t.categoryId === categoryId)
+        ? total + t.amount
+        : total,
+    0,
+  );
+const income = (txs: Tx[], range: DayRange) =>
+  txs.reduce((total, t) => (t.type === "income" && inRange(t.date, range) ? total + t.amount : total), 0);
+const shortDate = (day: LocalDay) => format(fromLocalDay(day), "d MMM");
+const percent = (ratio: number) => `${Math.round(ratio * 100)}%`;
+
+/** Every insight that applies, best first. Callers show the top few. */
+export function buildInsights(input: InsightInput): Insight[] {
+  const { transactions: txs, today, startDay, budget, currency, categoryName } = input;
+  if (txs.length === 0) return [];
+  const firstDay = txs.reduce((min, t) => (t.date < min ? t.date : min), txs[0].date);
+  const history = daysBetween(firstDay, today) + 1;
+  if (history < MIN_HISTORY_DAYS) return [];
+
+  const money = (minor: number) => formatMoney(minor, currency);
+  const current = cycleRange(today, startDay);
+  const length = daysBetween(current.start, current.end);
+  const elapsed = daysBetween(current.start, today) + 1;
+  const soFar = { start: current.start, end: addDays(today, 1) };
+  const previous: DayRange[] = [];
+  for (let c = current, i = 0; i < 3; i++) {
+    c = previousCycleRange(c.start, startDay);
+    previous.push(c);
+  }
+  const spentSoFar = spend(txs, soFar);
+  const insights: Insight[] = [];
+
+  // Budget at risk: spending evenly at today's rate would pass the budget before the month ends.
+  if (budget !== null && elapsed >= 3 && spentSoFar > 0 && spentSoFar <= budget) {
+    const perDay = spentSoFar / elapsed;
+    const projected = perDay * length;
+    if (projected > budget * 1.05) {
+      const day = addDays(current.start, Math.ceil(budget / perDay) - 1);
+      insights.push({
+        kind: "budget-risk",
+        title: "Budget at risk",
+        body: `At this pace you'll pass your ${money(budget)} budget around ${shortDate(day)}.`,
+        tone: "warn",
+        // Weighted up: a warning you can still act on beats good news.
+        score: (projected - budget) * 3,
+      });
+    }
+  }
+
+  // A category well above its usual for this point in the month.
+  if (history >= COMPARE_HISTORY_DAYS) {
+    const categoryIds = new Set(txs.filter((t) => t.type === "expense" && t.categoryId && inRange(t.date, soFar)).map((t) => t.categoryId!));
+    for (const id of categoryIds) {
+      const now = spend(txs, soFar, id);
+      if (now < UNUSUAL_MIN) continue;
+      const usual = previous.reduce((sum, p) => sum + spend(txs, { start: p.start, end: addDays(p.start, elapsed) }, id), 0) / previous.length;
+      if (usual > 0 && now > usual * UNUSUAL_RATIO) {
+        insights.push({
+          kind: "unusual",
+          title: `${categoryName(id)} is up`,
+          body: `${(now / usual).toFixed(1)}× your usual for this point in the month: ${money(now)} against about ${money(Math.round(usual))}.`,
+          tone: "warn",
+          score: now - usual,
+          categoryId: id,
+        });
+      }
+    }
+  }
+
+  // Recurring payments: same note, similar amount, about a month apart, three or more times.
+  const byNote = new Map<string, Tx[]>();
+  for (const t of txs) {
+    const key = t.type === "expense" ? t.note?.trim().toLowerCase().replace(/\s+/g, " ") : undefined;
+    if (key) byNote.set(key, [...(byNote.get(key) ?? []), t]);
+  }
+  const recurring: { name: string; amount: number }[] = [];
+  for (const items of byNote.values()) {
+    const sorted = [...items].sort((a, b) => (a.date < b.date ? -1 : 1));
+    const latest = sorted[sorted.length - 1];
+    let chain = 1;
+    for (let i = sorted.length - 1; i > 0; i--) {
+      const gap = daysBetween(sorted[i - 1].date, sorted[i].date);
+      const similar = Math.abs(sorted[i - 1].amount - latest.amount) <= latest.amount * RECURRING_AMOUNT_TOLERANCE;
+      if (gap < RECURRING_GAP.min || gap > RECURRING_GAP.max || !similar) break;
+      chain++;
+    }
+    if (chain >= RECURRING_MIN_COUNT) recurring.push({ name: latest.note!.trim(), amount: latest.amount });
+  }
+  if (recurring.length > 0) {
+    recurring.sort((a, b) => b.amount - a.amount);
+    const total = recurring.reduce((sum, r) => sum + r.amount, 0);
+    const list = recurring.slice(0, 3).map((r) => `${r.name} ${money(r.amount)}`).join(", ");
+    insights.push({
+      kind: "recurring",
+      title: recurring.length === 1 ? "A monthly payment" : `${recurring.length} monthly payments`,
+      body:
+        recurring.length === 1
+          ? `Looks like ${recurring[0].name} is a regular payment: ${money(recurring[0].amount)} a month.`
+          : `${list}${recurring.length > 3 ? " and more" : ""}. About ${money(total)} a month in total.`,
+      tone: "info",
+      score: total * 3,
+    });
+  }
+
+  // Biggest single expense this month.
+  const thisMonth = txs.filter((t) => t.type === "expense" && inRange(t.date, soFar));
+  if (thisMonth.length >= 5) {
+    const biggest = thisMonth.reduce((max, t) => (t.amount > max.amount ? t : max));
+    const what = biggest.categoryId ? categoryName(biggest.categoryId) : "Uncategorised";
+    insights.push({
+      kind: "biggest",
+      title: "Biggest expense this month",
+      body: `${money(biggest.amount)} on ${what}${biggest.note ? ` (${biggest.note})` : ""}, ${shortDate(biggest.date)}.`,
+      tone: "info",
+      score: biggest.amount / 2,
+      categoryId: biggest.categoryId ?? undefined,
+    });
+  }
+
+  // No-spend days so far this month (today isn't over, so it doesn't count).
+  if (elapsed >= 5) {
+    const spentDays = new Set(thisMonth.map((t) => t.date));
+    let quiet = 0;
+    for (let day = current.start; day < today; day = addDays(day, 1)) if (!spentDays.has(day)) quiet++;
+    if (quiet >= 2) {
+      insights.push({
+        kind: "no-spend",
+        title: `${quiet} no-spend days`,
+        body: `Days this month when you didn't spend anything.`,
+        tone: "good",
+        score: quiet * (spentSoFar / elapsed),
+      });
+    }
+  }
+
+  // Share of income kept last month, against the month before.
+  if (history >= daysBetween(previous[0].start, today)) {
+    const rate = (range: DayRange) => {
+      const earned = income(txs, range);
+      return earned > 0 ? { rate: (earned - spend(txs, range)) / earned, earned } : null;
+    };
+    const last = rate(previous[0]);
+    const before = history >= daysBetween(previous[1].start, today) ? rate(previous[1]) : null;
+    if (last && before && Math.abs(last.rate - before.rate) >= SAVINGS_MIN_CHANGE) {
+      const better = last.rate > before.rate;
+      insights.push({
+        kind: "savings",
+        title: better ? "You saved more" : "You saved less",
+        body: `You kept ${percent(last.rate)} of your income last month, ${better ? "up" : "down"} from ${percent(before.rate)}.`,
+        tone: better ? "good" : "warn",
+        score: Math.abs(last.rate - before.rate) * last.earned,
+      });
+    } else if (last && !before) {
+      insights.push({
+        kind: "savings",
+        title: "Savings rate",
+        body: `You kept ${percent(last.rate)} of your income last month.`,
+        tone: last.rate >= 0 ? "good" : "warn",
+        score: Math.abs(last.rate) * last.earned * 0.1,
+      });
+    }
+  }
+
+  return insights.sort((a, b) => b.score - a.score);
+}

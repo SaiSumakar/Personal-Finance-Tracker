@@ -1,28 +1,22 @@
 import { format } from "date-fns";
 import { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { StyleSheet, Text, TextInput, View } from "react-native";
 
 import { Amount } from "@/components/Amount";
 import { Chip, Group, Segmented } from "@/components/controls";
 import { EmptyState } from "@/components/EmptyState";
-import { Icon } from "@/components/Icon";
 import { Screen } from "@/components/Screen";
 import { container } from "@/di/container";
-import { addDays, fromLocalDay, periodRange, shiftPeriod, today, type DayRange, type LocalDay, type Period } from "@/domain/dates";
+import { addDays, fromLocalDay, periodRange, today, type DayRange, type LocalDay, type Period } from "@/domain/dates";
 import type { Transaction, TransactionType } from "@/domain/entities/transaction";
 import { expenseByDay, totals } from "@/domain/summary";
 import { useLedgerQuery } from "@/features/ledger/ledger.store";
 import { useSettingsStore } from "@/features/settings/stores/settings.store";
-import { paletteColor, radius, spacing, touchTarget, type, useColors } from "@/theme";
+import { radius, spacing, touchTarget, type, useColors } from "@/theme";
 
+import { FilterPanel, FilterToggle, PeriodNav } from "../components/PeriodControls";
 import { TransactionRow } from "../components/TransactionRow";
 import { showTransactionActions } from "../transaction-actions";
-
-const PERIODS = [
-  { value: "week", label: "Week" },
-  { value: "month", label: "Month" },
-  { value: "year", label: "Year" },
-] as const;
 
 const TYPES = [
   { value: "all", label: "All" },
@@ -35,14 +29,6 @@ function dayLabel(day: LocalDay, now: LocalDay): string {
   if (day === now) return "Today";
   if (day === addDays(now, -1)) return "Yesterday";
   return format(fromLocalDay(day), day.slice(0, 4) === now.slice(0, 4) ? "EEE, d MMM" : "EEE, d MMM yyyy");
-}
-
-function periodLabel(period: Period, range: DayRange, startDay: number): string {
-  const start = fromLocalDay(range.start);
-  const last = fromLocalDay(addDays(range.end, -1));
-  if (period === "year") return format(start, "yyyy");
-  if (period === "month" && startDay === 1) return format(start, "MMMM yyyy");
-  return `${format(start, "d MMM")} – ${format(last, "d MMM")}`;
 }
 
 type Props = { initialPeriod?: Period; initialCategoryId?: string };
@@ -60,11 +46,6 @@ export function ActivityScreen({ initialPeriod = "month", initialCategoryId }: P
   const [categoryIds, setCategoryIds] = useState<string[]>(initialCategoryId ? [initialCategoryId] : []);
   const [accountIds, setAccountIds] = useState<string[]>([]);
   const [showFilters, setShowFilters] = useState(false);
-
-  const changePeriod = (next: Period) => {
-    setPeriod(next);
-    setRange(periodRange(next, now, startDay));
-  };
 
   const { data, error } = useLedgerQuery(async () => {
     const { transactionService, accountService, categoryService } = container();
@@ -95,9 +76,6 @@ export function ActivityScreen({ initialPeriod = "month", initialCategoryId }: P
   const dayTotals = expenseByDay(data?.transactions ?? []);
   const sums = totals(data?.transactions ?? []);
   const filtered = kind !== "all" || search.trim() !== "" || categoryIds.length > 0 || accountIds.length > 0;
-  const canGoForward = range.end <= now;
-
-  const toggle = (list: string[], id: string) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
   const clearFilters = () => {
     setKind("all");
     setSearch("");
@@ -105,33 +83,18 @@ export function ActivityScreen({ initialPeriod = "month", initialCategoryId }: P
     setAccountIds([]);
   };
 
-  const arrow = (direction: -1 | 1) => (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={direction < 0 ? "Previous period" : "Next period"}
-      accessibilityState={{ disabled: direction > 0 && !canGoForward }}
-      disabled={direction > 0 && !canGoForward}
-      onPress={() => setRange(shiftPeriod(period, range, direction, startDay))}
-      style={[styles.arrow, { opacity: direction > 0 && !canGoForward ? 0.3 : 1 }]}
-    >
-      <Icon name="chevron" color={colors.ink} size={22} />
-    </Pressable>
-  );
-
-  const categories = [...(data?.categories.values() ?? [])].filter((c) => !c.archivedAt || categoryIds.includes(c.id));
-  const accounts = [...(data?.accounts.values() ?? [])].filter((a) => !a.archivedAt || accountIds.includes(a.id));
-
   return (
     <Screen title="Activity" showAdd>
       <View style={styles.controls}>
-        <Segmented options={PERIODS} value={period} onChange={changePeriod} />
-        <View style={styles.periodRow}>
-          <View style={styles.flip}>{arrow(-1)}</View>
-          <Text accessibilityRole="header" style={[type.title, { color: colors.ink }]}>
-            {periodLabel(period, range, startDay)}
-          </Text>
-          {arrow(1)}
-        </View>
+        <PeriodNav
+          period={period}
+          range={range}
+          startDay={startDay}
+          onChange={(p, r) => {
+            setPeriod(p);
+            setRange(r);
+          }}
+        />
 
         <View style={[styles.summary, { backgroundColor: colors.surface, borderColor: colors.line }]}>
           <View style={styles.flex}>
@@ -154,53 +117,19 @@ export function ActivityScreen({ initialPeriod = "month", initialCategoryId }: P
             returnKeyType="search"
             style={[type.body, styles.search, { color: colors.ink, backgroundColor: colors.surface, borderColor: colors.line }]}
           />
-          <Chip
-            label={showFilters ? "Hide filters" : `Filters${categoryIds.length + accountIds.length ? ` (${categoryIds.length + accountIds.length})` : ""}`}
-            selected={showFilters}
-            onPress={() => setShowFilters(!showFilters)}
-          />
+          <FilterToggle open={showFilters} count={categoryIds.length + accountIds.length} onPress={() => setShowFilters(!showFilters)} />
         </View>
         <Segmented options={TYPES} value={kind} onChange={setKind} />
 
-        {showFilters && (
-          <View style={styles.panel}>
-            <Text style={[type.label, { color: colors.inkMuted }]}>Accounts</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-              {accounts.map((a) => (
-                <Chip
-                  key={a.id}
-                  label={a.name}
-                  color={paletteColor(colors, a.colorIndex)}
-                  selected={accountIds.includes(a.id)}
-                  onPress={() => setAccountIds(toggle(accountIds, a.id))}
-                />
-              ))}
-            </ScrollView>
-            <Text style={[type.label, { color: colors.inkMuted }]}>Categories</Text>
-            <View style={styles.wrap}>
-              {categories.map((c) => (
-                <Chip
-                  key={c.id}
-                  label={c.name}
-                  color={paletteColor(colors, c.colorIndex)}
-                  selected={categoryIds.includes(c.id)}
-                  onPress={() => setCategoryIds(toggle(categoryIds, c.id))}
-                />
-              ))}
-            </View>
-          </View>
-        )}
-
-        {!showFilters && categoryIds.length + accountIds.length > 0 && (
-          <View style={styles.wrap}>
-            {categoryIds.map((id) => (
-              <Chip key={id} label={`${data?.categories.get(id)?.name ?? "Category"} ✕`} selected onPress={() => setCategoryIds(toggle(categoryIds, id))} />
-            ))}
-            {accountIds.map((id) => (
-              <Chip key={id} label={`${data?.accounts.get(id)?.name ?? "Account"} ✕`} selected onPress={() => setAccountIds(toggle(accountIds, id))} />
-            ))}
-          </View>
-        )}
+        <FilterPanel
+          open={showFilters}
+          accounts={[...(data?.accounts.values() ?? [])]}
+          categories={[...(data?.categories.values() ?? [])]}
+          accountIds={accountIds}
+          categoryIds={categoryIds}
+          onAccountIds={setAccountIds}
+          onCategoryIds={setCategoryIds}
+        />
       </View>
 
       {error && <EmptyState title="Couldn't load your activity" body={error} />}
@@ -243,16 +172,10 @@ export function ActivityScreen({ initialPeriod = "month", initialCategoryId }: P
 
 const styles = StyleSheet.create({
   controls: { marginHorizontal: spacing.lg, marginBottom: spacing.lg, gap: spacing.md },
-  periodRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  arrow: { width: touchTarget, height: touchTarget, alignItems: "center", justifyContent: "center" },
-  flip: { transform: [{ scaleX: -1 }] },
   summary: { flexDirection: "row", borderWidth: 1, borderRadius: radius.lg, padding: spacing.lg, gap: spacing.lg },
   flex: { flex: 1, gap: 2 },
   searchRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   search: { flex: 1, minHeight: touchTarget, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: spacing.md },
-  panel: { gap: spacing.sm },
-  chips: { gap: spacing.sm },
-  wrap: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   dayHead: { flexDirection: "row", justifyContent: "space-between", marginHorizontal: spacing.lg, marginBottom: spacing.sm },
   clear: { marginHorizontal: spacing.lg, flexDirection: "row" },
 });

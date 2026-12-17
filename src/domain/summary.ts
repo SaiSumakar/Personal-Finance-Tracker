@@ -88,3 +88,27 @@ export function budgetStatus(budget: number, spent: number, today: LocalDay, sta
     state: spent > budget ? "over" : spent > expected ? "fast" : "ok",
   };
 }
+
+/**
+ * Running total of spending across `range`, one point per day (or per month for a year),
+ * stopping after `until` when given (so the current period's line ends today).
+ */
+export function cumulativeSpend(txs: Tx[], range: DayRange, bucket: "day" | "month", until?: LocalDay): number[] {
+  const startYear = Number(range.start.slice(0, 4));
+  const startMonth = Number(range.start.slice(5, 7));
+  const indexOf = (day: LocalDay) =>
+    bucket === "day"
+      ? daysBetween(range.start, day)
+      : (Number(day.slice(0, 4)) - startYear) * 12 + Number(day.slice(5, 7)) - startMonth;
+
+  const length = indexOf(addDays(range.end, -1)) + 1;
+  const perBucket = new Array<number>(length).fill(0);
+  for (const t of txs) {
+    if (t.type === "expense" && inRange(t.date, range)) perBucket[indexOf(t.date)] += t.amount;
+  }
+  let running = 0;
+  const series = perBucket.map((v) => (running += v));
+  if (until === undefined || until >= range.end) return series;
+  if (until < range.start) return [];
+  return series.slice(0, indexOf(until) + 1);
+}
