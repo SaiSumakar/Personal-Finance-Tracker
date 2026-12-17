@@ -1,0 +1,26 @@
+import { SymbolView, type AndroidSymbol, type SFSymbol } from "expo-symbols";
+
+// One name per meaning: SF Symbols on iOS, Material Symbols on Android.
+const ICONS = {
+  home: { ios: "house", android: "home" },
+  activity: { ios: "list.bullet.rectangle", android: "receipt_long" },
+  insights: { ios: "chart.pie", android: "insights" },
+  settings: { ios: "gearshape", android: "settings" },
+  add: { ios: "plus", android: "add" },
+  show: { ios: "eye", android: "visibility" },
+  hide: { ios: "eye.slash", android: "visibility_off" },
+  lock: { ios: "lock.fill", android: "lock" },
+  close: { ios: "xmark", android: "close" },
+  retry: { ios: "arrow.clockwise", android: "refresh" },
+  share: { ios: "square.and.arrow.up", android: "ios_share" },
+  error: { ios: "exclamationmark.triangle", android: "error" },
+} satisfies Record<string, { ios: SFSymbol; android: AndroidSymbol }>;
+
+export type IconName = keyof typeof ICONS;
+
+type Props = { name: IconName; size?: number; color: string };
+
+/** Decorative by default: give the surrounding control the accessibility label. */
+export function Icon({ name, size = 24, color }: Props) {
+  return <SymbolView name={ICONS[name]} size={size} tintColor={color} />;
+}

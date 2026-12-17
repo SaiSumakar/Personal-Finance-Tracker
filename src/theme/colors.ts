@@ -1,43 +1,64 @@
-export const Colors = {
-  primary: "#2563EB",
-  primaryLight: "#DBEAFE",
+// "Banknote colors" world (docs/REBUILD_PLAN.md §6). Contrast verified by scripts/check-theme.mjs.
 
-  success: "#16A34A",
-  successLight: "#DCFCE7",
+export type Palette = {
+  ground: string; // screen background (paper)
+  surface: string; // cards, lists, charts
+  ink: string; // primary text and amounts
+  inkMuted: string; // secondary text
+  line: string; // hairlines and borders
+  header: string; // the guilloche balance header
+  headerRaised: string; // account chips inside the header
+  onHeader: string; // text on the header
+  headerAccent: string; // actions on the header and snackbars (e.g. "Undo")
+  accent: string; // primary action only (Add button, selection)
+  onAccent: string;
+  accentSoft: string; // selected-tab highlight; accent icons sit on it
+  income: string;
+  danger: string; // over budget, destructive (always paired with a hatch or icon)
+  categories: readonly string[]; // rupee-note colors, one per category
+};
 
-  danger: "#DC2626",
-  dangerLight: "#FEE2E2",
-
-  warning: "#F59E0B",
-
-  background: "#F8FAFC",
+export const light: Palette = {
+  ground: "#F4F1EA",
   surface: "#FFFFFF",
+  ink: "#1E2A33",
+  inkMuted: "#56636D",
+  line: "#1E2A331F",
+  header: "#1E2A33",
+  headerRaised: "#2A3945",
+  onHeader: "#F4F1EA",
+  headerAccent: "#C9B6EC",
+  accent: "#6B4E9B",
+  onAccent: "#FFFFFF",
+  accentSoft: "#ECE6F5",
+  income: "#1F7A4D",
+  danger: "#B3261E",
+  categories: [
+    "#6B4E9B", // lavender, ₹100
+    "#2E7DAF", // blue, ₹50
+    "#A07E12", // gold, ₹200 (darkened for contrast)
+    "#6E4B3A", // chocolate, ₹10
+    "#6F7D24", // olive, ₹20
+    "#A63D73", // magenta, ₹2000
+    "#7A7D75", // stone, ₹500
+    "#2A8075", // teal
+  ],
+};
 
-  border: "#E2E8F0",
-  borderStrong: "#CBD5E1",
-
-  text: "#0F172A",
-  textSecondary: "#64748B",
-  placeholder: "#94A3B8",
-
-  expense: "#DC2626",
-  income: "#16A34A",
-
-  disabled: "#CBD5E1",
-
-  overlay: "rgba(15, 23, 42, 0.04)",
-} as const;
-
-
-export const ACCOUNT_COLORS = [
-  "#4F46E5",
-  "#2563EB",
-  "#0891B2",
-  "#059669",
-  "#16A34A",
-  "#CA8A04",
-  "#EA580C",
-  "#DC2626",
-  "#DB2777",
-  "#9333EA",
-];
+export const dark: Palette = {
+  ground: "#121A20",
+  surface: "#1C262E",
+  ink: "#EDE9E0",
+  inkMuted: "#A3ADB5",
+  line: "#EDE9E024",
+  header: "#22313C",
+  headerRaised: "#2E404D",
+  onHeader: "#EDE9E0",
+  headerAccent: "#C9B6EC",
+  accent: "#B7A2DE",
+  onAccent: "#1E1530",
+  accentSoft: "#342A47",
+  income: "#6CC495",
+  danger: "#F2B8B5",
+  categories: ["#B39DDB", "#7DB8E0", "#E3C65A", "#C49A82", "#B8C46A", "#E08AB5", "#B9BCB4", "#6FC7BA"],
+};
