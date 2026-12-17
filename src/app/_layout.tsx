@@ -17,8 +17,8 @@ export default function RootLayout() {
   const colors = useColors();
   const [boot, setBoot] = useState<Boot>({ state: "loading" });
 
+  // State is only set after the async work, never synchronously inside the effect.
   const start = useCallback(() => {
-    setBoot({ state: "loading" });
     initializeContainer()
       .then(() => useSettingsStore.getState().load())
       .then(() => setBoot({ state: "ready" }))
@@ -27,19 +27,36 @@ export default function RootLayout() {
 
   useEffect(start, [start]);
 
+  const retry = () => {
+    setBoot({ state: "loading" });
+    start();
+  };
+
   useEffect(() => {
     if (boot.state !== "loading") void SplashScreen.hideAsync();
   }, [boot.state]);
 
   if (boot.state === "loading") return null;
   // Never render the app on top of a database that failed to open or migrate.
-  if (boot.state === "error") return <DatabaseErrorScreen error={boot.error} onRetry={start} />;
+  if (boot.state === "error") return <DatabaseErrorScreen error={boot.error} onRetry={retry} />;
 
   return (
     <>
       <StatusBar style="auto" />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.ground } }}>
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: colors.ground },
+          headerStyle: { backgroundColor: colors.ground },
+          headerTintColor: colors.ink,
+          headerShadowVisible: false,
+        }}
+      >
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="accounts/index" options={{ headerShown: true, title: "Accounts" }} />
+        <Stack.Screen name="accounts/[id]" options={{ headerShown: true, title: "" }} />
+        <Stack.Screen name="categories/index" options={{ headerShown: true, title: "Categories" }} />
+        <Stack.Screen name="categories/[id]" options={{ headerShown: true, title: "" }} />
         <Stack.Screen
           name="add"
           options={{

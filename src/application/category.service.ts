@@ -1,0 +1,79 @@
+import type { Category, CategoryKind } from "@/domain/entities/category";
+import type { CategoryRepository } from "@/domain/repositories/category.repository";
+import { categoryInputSchema } from "@/domain/schemas";
+
+import { ConflictError, NotFoundError, storage, ValidationError, validationErrorFrom } from "./errors";
+
+export class CategoryService {
+  private readonly categories: CategoryRepository;
+  constructor(categories: CategoryRepository) {
+    this.categories = categories;
+  }
+
+  async list(options: { kind?: CategoryKind; includeArchived?: boolean } = {}): Promise<Category[]> {
+    return storage(() => this.categories.list(options), "Couldn't load your categories.");
+  }
+
+  async get(id: string): Promise<Category> {
+    const category = await storage(() => this.categories.getById(id), "Couldn't load the category.");
+    if (!category) throw new NotFoundError("That category no longer exists.");
+    return category;
+  }
+
+  async create(raw: unknown): Promise<Category> {
+    const input = this.parse(raw);
+    return storage(
+      () => this.categories.create(input),
+      "Couldn't save the category.",
+      `You already have a ${input.kind} category named ${input.name}.`,
+    );
+  }
+
+  async update(id: string, raw: unknown): Promise<Category> {
+    const input = this.parse(raw);
+    const existing = await this.get(id);
+    if (input.kind !== existing.kind && (await this.inUse(id))) {
+      throw new ConflictError(`${existing.name} already has ${existing.kind} transactions, so it has to stay an ${existing.kind} category.`);
+    }
+    const updated = await storage(
+      () => this.categories.update(id, input),
+      "Couldn't save the category.",
+      `You already have a ${input.kind} category named ${input.name}.`,
+    );
+    if (!updated) throw new NotFoundError("That category no longer exists.");
+    return updated;
+  }
+
+  async setArchived(id: string, archived: boolean): Promise<void> {
+    await storage(() => this.categories.setArchived(id, archived), "Couldn't update the category.");
+  }
+
+  async delete(id: string): Promise<void> {
+    if (await this.inUse(id)) {
+      throw new ConflictError("This category has transactions. Merge it into another category, or archive it.");
+    }
+    await storage(() => this.categories.delete(id), "Couldn't delete the category.");
+  }
+
+  async canDelete(id: string): Promise<boolean> {
+    return !(await this.inUse(id));
+  }
+
+  /** Moves every transaction of `fromId` into `intoId` and removes `fromId`. */
+  async merge(fromId: string, intoId: string): Promise<void> {
+    if (fromId === intoId) throw new ValidationError("Pick a different category to merge into.");
+    const [from, into] = await Promise.all([this.get(fromId), this.get(intoId)]);
+    if (from.kind !== into.kind) throw new ValidationError(`${into.name} is an ${into.kind} category; pick an ${from.kind} one.`);
+    await storage(() => this.categories.merge(fromId, intoId), "Couldn't merge the categories.");
+  }
+
+  private inUse(id: string): Promise<boolean> {
+    return storage(() => this.categories.hasTransactions(id), "Couldn't check the category.");
+  }
+
+  private parse(raw: unknown) {
+    const result = categoryInputSchema.safeParse(raw);
+    if (!result.success) throw validationErrorFrom(result.error.issues);
+    return result.data;
+  }
+}

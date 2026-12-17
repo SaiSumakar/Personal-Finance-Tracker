@@ -11,3 +11,6 @@ export type { Palette } from "./colors";
 export function useColors(): Palette {
   return useColorScheme() === "dark" ? dark : light;
 }
+
+/** A category's or account's color from its palette index. */
+export const paletteColor = (colors: Palette, index: number) => colors.categories[index % colors.categories.length];

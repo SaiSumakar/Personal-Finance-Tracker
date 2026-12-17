@@ -14,6 +14,15 @@ const ICONS = {
   retry: { ios: "arrow.clockwise", android: "refresh" },
   share: { ios: "square.and.arrow.up", android: "ios_share" },
   error: { ios: "exclamationmark.triangle", android: "error" },
+  chevron: { ios: "chevron.right", android: "chevron_right" },
+  delete: { ios: "trash", android: "delete" },
+  archive: { ios: "archivebox", android: "archive" },
+  unarchive: { ios: "tray.and.arrow.up", android: "unarchive" },
+  backspace: { ios: "delete.left", android: "backspace" },
+  calendar: { ios: "calendar", android: "calendar_today" },
+  merge: { ios: "arrow.triangle.merge", android: "merge" },
+  check: { ios: "checkmark", android: "check" },
+  transfer: { ios: "arrow.left.arrow.right", android: "swap_horiz" },
 } satisfies Record<string, { ios: SFSymbol; android: AndroidSymbol }>;
 
 export type IconName = keyof typeof ICONS;

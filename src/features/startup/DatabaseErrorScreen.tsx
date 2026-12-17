@@ -36,11 +36,10 @@ export function DatabaseErrorScreen({ error, onRetry }: Props) {
     >
       <Icon name="error" color={colors.danger} size={32} />
       <Text accessibilityRole="header" style={[type.title, styles.title, { color: colors.ink }]}>
-        Trace couldn't open your data
+        {"Trace couldn't open your data"}
       </Text>
       <Text style={[type.body, { color: colors.ink }]}>
-        Your data is still on this phone and nothing has been deleted. Try again, or share the database file so it
-        can be recovered.
+        {"Your data is still on this phone and nothing has been deleted. Try again, or share the database file so it can be recovered."}
       </Text>
 
       <View style={styles.actions}>
@@ -48,7 +47,7 @@ export function DatabaseErrorScreen({ error, onRetry }: Props) {
         <Button icon="share" label="Share database file" onPress={shareDatabase} />
       </View>
       {shareFailed && (
-        <Text style={[type.body, { color: colors.danger }]}>Sharing isn't available on this device.</Text>
+        <Text style={[type.body, { color: colors.danger }]}>{"Sharing isn't available on this device."}</Text>
       )}
 
       <Text style={[type.label, styles.detailLabel, { color: colors.inkMuted }]}>Technical detail</Text>

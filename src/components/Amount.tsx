@@ -17,16 +17,17 @@ type Props = {
 export function Amount({ value, kind = "plain", role = "body", color, style }: Props) {
   const colors = useColors();
   const hidden = useSettingsStore((s) => s.settings.hideBalances);
+  const currency = useSettingsStore((s) => s.settings.currency);
 
   const signed = kind === "expense" ? -Math.abs(value) : value;
-  const text = formatMoney(signed);
+  const text = formatMoney(signed, currency);
   const shown = hidden ? "₹ • • • •" : kind === "income" ? `+${text}` : text;
   const tint = color ?? (kind === "income" ? colors.income : colors.ink);
 
   return (
     <Text
       style={[type[role], tabular, { color: tint }, style]}
-      accessibilityLabel={hidden ? "Amount hidden" : `${signed < 0 ? "minus " : ""}${formatMoney(Math.abs(signed))}`}
+      accessibilityLabel={hidden ? "Amount hidden" : `${signed < 0 ? "minus " : ""}${formatMoney(Math.abs(signed), currency)}`}
     >
       {shown}
     </Text>

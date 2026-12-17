@@ -1,10 +1,10 @@
 import { useEffect } from "react";
-import { AccessibilityInfo, Pressable, StyleSheet, Text, View } from "react-native";
+import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, { FadeInDown, FadeOutDown } from "react-native-reanimated";
 import { create } from "zustand";
 
 import { useTabBarSpace } from "@/components/FloatingTabBar";
-import { radius, spacing, touchTarget, type, useColors } from "@/theme";
+import { fabSize, radius, spacing, touchTarget, type, useColors } from "@/theme";
 
 type SnackbarAction = { label: string; onPress: () => void };
 type Snack = { id: number; message: string; action?: SnackbarAction };
@@ -22,17 +22,19 @@ export function showSnackbar(message: string, action?: SnackbarAction) {
 const dismiss = (id: number) =>
   useSnackbarStore.setState((s) => (s.snack?.id === id ? { snack: null } : s));
 
-const DURATION_MS = 4000;
+// Long enough to reach "Undo"; plain messages go sooner.
+const DURATION_MS = { action: 6000, plain: 3000 };
 
 /** Render once, at the root. */
 export function SnackbarHost() {
   const snack = useSnackbarStore((s) => s.snack);
   const colors = useColors();
-  const tabBarSpace = useTabBarSpace();
+  // Android tab screens have a floating Add button above the tab bar; sit above it.
+  const tabBarSpace = useTabBarSpace() + (Platform.OS === "android" ? fabSize + spacing.md : 0);
 
   useEffect(() => {
     if (!snack) return;
-    const timer = setTimeout(() => dismiss(snack.id), DURATION_MS);
+    const timer = setTimeout(() => dismiss(snack.id), snack.action ? DURATION_MS.action : DURATION_MS.plain);
     return () => clearTimeout(timer);
   }, [snack]);
 

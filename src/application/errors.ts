@@ -47,3 +47,32 @@ export function errorChainText(error: unknown): string {
   }
   return parts.join(" <- ");
 }
+
+/** A zod failure as a ValidationError: the first issue as the message, one message per field. */
+export function validationErrorFrom(issues: readonly { path: readonly PropertyKey[]; message: string }[]): ValidationError {
+  const fields: Record<string, string> = {};
+  for (const issue of issues) {
+    const field = String(issue.path[0] ?? "form");
+    fields[field] ??= issue.message;
+  }
+  return new ValidationError(issues[0]?.message ?? "Check the highlighted fields.", fields);
+}
+
+const isTyped = (error: unknown) =>
+  error instanceof ValidationError || error instanceof NotFoundError || error instanceof ConflictError || error instanceof RepositoryError;
+
+/**
+ * Runs a storage call: typed errors pass through, a UNIQUE clash becomes `conflictMessage`
+ * (when given), anything else becomes a RepositoryError with a human message.
+ */
+export async function storage<T>(fn: () => Promise<T>, failMessage: string, conflictMessage?: string): Promise<T> {
+  try {
+    return await fn();
+  } catch (error) {
+    if (isTyped(error)) throw error;
+    if (conflictMessage && /UNIQUE constraint failed/i.test(errorChainText(error))) {
+      throw new ConflictError(conflictMessage);
+    }
+    throw new RepositoryError(failMessage, error);
+  }
+}
