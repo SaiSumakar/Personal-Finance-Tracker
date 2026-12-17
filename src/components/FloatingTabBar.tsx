@@ -11,6 +11,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Icon, type IconName } from "@/components/Icon";
+import { haptics } from "@/features/settings/haptics";
 import { spacing, tabBar, useColors, type Palette } from "@/theme";
 
 // Ported from AfterWord's FloatingTabBar; icons and colors follow Trace's theme.
@@ -66,7 +67,10 @@ export function FloatingTabBar({ state, descriptors, emitter, navigateToTab, ins
 
           const onPress = () => {
             const event = emitter.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
-            if (!isFocused && !event.defaultPrevented) navigateToTab(route.key);
+            if (!isFocused && !event.defaultPrevented) {
+              haptics.selection();
+              navigateToTab(route.key);
+            }
           };
 
           return (

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { AppState, StyleSheet, Text, View } from "react-native";
+import * as ScreenCapture from "expo-screen-capture";
+import { AppState, Platform, StyleSheet, Text, View } from "react-native";
 
 import { Button } from "@/components/controls";
 import { Icon } from "@/components/Icon";
@@ -22,6 +23,22 @@ export function AppLockGate({ children }: { children: ReactNode }) {
   const [locked, setLocked] = useState(enabled);
   const backgroundAt = useRef<number | null>(null);
   const authenticating = useRef(false);
+
+  // With the lock on, the app switcher shows no balances: Android hides the window (this also
+  // blocks screenshots, as banking apps do); iOS blurs its snapshot.
+  useEffect(() => {
+    const key = "app-lock";
+    const apply = enabled
+      ? Promise.all([
+          ScreenCapture.preventScreenCaptureAsync(key),
+          Platform.OS === "ios" ? ScreenCapture.enableAppSwitcherProtectionAsync() : null,
+        ])
+      : Promise.all([
+          ScreenCapture.allowScreenCaptureAsync(key),
+          Platform.OS === "ios" ? ScreenCapture.disableAppSwitcherProtectionAsync() : null,
+        ]);
+    apply.catch(() => {});
+  }, [enabled]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {

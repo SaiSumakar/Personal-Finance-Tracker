@@ -122,13 +122,15 @@ export function buildInsights(input: InsightInput): Insight[] {
   }
 
   // Recurring payments: same note, similar amount, about a month apart, three or more times.
+  const noteKey = (t: Tx) => (t.type === "expense" ? t.note?.trim().toLowerCase().replace(/\s+/g, " ") : undefined);
   const byNote = new Map<string, Tx[]>();
   for (const t of txs) {
-    const key = t.type === "expense" ? t.note?.trim().toLowerCase().replace(/\s+/g, " ") : undefined;
+    const key = noteKey(t);
     if (key) byNote.set(key, [...(byNote.get(key) ?? []), t]);
   }
   const recurring: { name: string; amount: number }[] = [];
-  for (const items of byNote.values()) {
+  const recurringKeys = new Set<string>();
+  for (const [key, items] of byNote) {
     const sorted = [...items].sort((a, b) => (a.date < b.date ? -1 : 1));
     const latest = sorted[sorted.length - 1];
     let chain = 1;
@@ -138,7 +140,10 @@ export function buildInsights(input: InsightInput): Insight[] {
       if (gap < RECURRING_GAP.min || gap > RECURRING_GAP.max || !similar) break;
       chain++;
     }
-    if (chain >= RECURRING_MIN_COUNT) recurring.push({ name: latest.note!.trim(), amount: latest.amount });
+    if (chain >= RECURRING_MIN_COUNT) {
+      recurring.push({ name: latest.note!.trim(), amount: latest.amount });
+      recurringKeys.add(key);
+    }
   }
   if (recurring.length > 0) {
     recurring.sort((a, b) => b.amount - a.amount);
@@ -156,15 +161,18 @@ export function buildInsights(input: InsightInput): Insight[] {
     });
   }
 
-  // Biggest single expense this month.
+  // Biggest one-off expense this month (rent and other regular payments are already known).
   const thisMonth = txs.filter((t) => t.type === "expense" && inRange(t.date, soFar));
-  if (thisMonth.length >= 5) {
-    const biggest = thisMonth.reduce((max, t) => (t.amount > max.amount ? t : max));
+  const oneOffs = thisMonth.filter((t) => !recurringKeys.has(noteKey(t) ?? ""));
+  if (thisMonth.length >= 5 && oneOffs.length > 0) {
+    const biggest = oneOffs.reduce((max, t) => (t.amount > max.amount ? t : max));
     const what = biggest.categoryId ? categoryName(biggest.categoryId) : "Uncategorised";
+    const note = biggest.note?.trim();
+    const detail = note && note.toLowerCase() !== what.toLowerCase() ? ` (${note})` : "";
     insights.push({
       kind: "biggest",
-      title: "Biggest expense this month",
-      body: `${money(biggest.amount)} on ${what}${biggest.note ? ` (${biggest.note})` : ""}, ${shortDate(biggest.date)}.`,
+      title: "Biggest one-off expense",
+      body: `${money(biggest.amount)} on ${what}${detail}, ${shortDate(biggest.date)}.`,
       tone: "info",
       score: biggest.amount / 2,
       categoryId: biggest.categoryId ?? undefined,

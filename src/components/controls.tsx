@@ -141,7 +141,7 @@ export function ListRow({ title, subtitle, left, right, onPress, onLongPress }: 
           {title}
         </Text>
         {subtitle ? (
-          <Text numberOfLines={1} style={[type.label, { color: colors.inkMuted }]}>
+          <Text numberOfLines={2} style={[type.label, { color: colors.inkMuted }]}>
             {subtitle}
           </Text>
         ) : null}

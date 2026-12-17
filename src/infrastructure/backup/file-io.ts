@@ -1,4 +1,3 @@
-import * as DocumentPicker from "expo-document-picker";
 import { File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
 
@@ -23,17 +22,15 @@ export async function shareBackupFile(text: string, day: string): Promise<boolea
   return true;
 }
 
-/** Lets the person pick a backup file and returns its text, or null if they cancelled. */
+/**
+ * Lets the person pick a backup file and returns its text, or null if they cancelled.
+ * Uses the file system's own picker, which grants read access to the picked file
+ * (a document-picker cache copy can't be read with the File API in Expo Go).
+ */
 export async function pickBackupFile(): Promise<string | null> {
-  const result = await DocumentPicker.getDocumentAsync({ type: ["application/json", "text/plain", "*/*"], copyToCacheDirectory: true });
-  if (result.canceled) return null;
-  const asset = result.assets[0];
-  const file = new File(asset.uri);
-  const size = asset.size ?? file.size ?? 0;
-  if (size > MAX_BACKUP_BYTES) throw new Error("That file is too large to be a Trace backup.");
-  try {
-    return await file.text();
-  } finally {
-    if (file.exists) file.delete();
-  }
+  const picked = await File.pickFileAsync({ mimeTypes: ["application/json", "text/plain", "application/octet-stream"] });
+  if (picked.canceled) return null;
+  const file = picked.result;
+  if ((file.size ?? 0) > MAX_BACKUP_BYTES) throw new Error("That file is too large to be a Trace backup.");
+  return file.text();
 }

@@ -50,7 +50,15 @@ assert.equal(insights.filter((x) => x.kind === "unusual").length, 1, "rent and b
 assert.match(byKind.recurring.body, /Netflix is a regular payment: ₹649 a month/i);
 assert.doesNotMatch(byKind.recurring.body, /Spotify/);
 
+// Rent has no note, so it isn't a known regular payment and can be the biggest one-off
 assert.match(byKind.biggest.body, /₹15,000 on Rent, 1 Dec/);
+// A recurring payment is never the "biggest one-off", and a note equal to the category isn't repeated
+const withNotes = txs.map((t) => (t.categoryId === "rent" ? { ...t, note: "Rent" } : t));
+const notes = Object.fromEntries(buildInsights({ ...input, transactions: withNotes }).map((x) => [x.kind, x]));
+assert.match(notes.recurring.body, /Rent ₹15,000/);
+assert.match(notes.biggest.body, /^₹1,000 on Food, /, "rent is regular, so a food expense is the biggest one-off");
+const lunch = [...withNotes, { type: "expense", amount: 2_000_00, categoryId: "food", date: "2026-12-14", note: "food" }];
+assert.match(buildInsights({ ...input, transactions: lunch }).find((x) => x.kind === "biggest").body, /^₹2,000 on Food, 14 Dec\.$/);
 // Spent on 1, 3, 5, 8, 10, 12 Dec; days 1-16 → 10 quiet days
 assert.equal(byKind["no-spend"].title, "10 no-spend days");
 // November kept 72% (60,000 - 16,649); October 39% (60,000 - 36,649)

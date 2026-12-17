@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 
 import { Amount } from "@/components/Amount";
 import { Card, Segmented } from "@/components/controls";
@@ -10,7 +10,7 @@ import { periodRange, today, type Period } from "@/domain/dates";
 import { spendingByCategory, topSlices } from "@/domain/summary";
 import { useLedgerQuery } from "@/features/ledger/ledger.store";
 import { useSettingsStore } from "@/features/settings/stores/settings.store";
-import { paletteColor, spacing, touchTarget, type, useColors } from "@/theme";
+import { paletteColor, spacing, type, useColors } from "@/theme";
 
 const PERIODS = [
   { value: "week", label: "Week" },
@@ -23,6 +23,8 @@ export function WhereItWentCard() {
   const colors = useColors();
   const startDay = useSettingsStore((s) => s.settings.cycleStartDay);
   const [period, setPeriod] = useState<Period>("month");
+  // With large system text the legend needs the full width, so the donut moves above it.
+  const stacked = useWindowDimensions().fontScale > 1.15;
 
   const { data } = useLedgerQuery(async () => {
     const { transactionService, categoryService, budgetService } = container();
@@ -57,8 +59,8 @@ export function WhereItWentCard() {
         <Text style={[type.body, { color: colors.inkMuted }]}>No spending this {period} yet.</Text>
       )}
       {total > 0 && (
-        <View style={styles.body}>
-          <Donut slices={rows.map((r) => ({ key: r.categoryId ?? "other", value: r.amount, color: r.color }))} track={colors.line} />
+        <View style={stacked ? styles.stacked : styles.body}>
+          <Donut size={112} slices={rows.map((r) => ({ key: r.categoryId ?? "other", value: r.amount, color: r.color }))} track={colors.line} />
           <View style={styles.legend}>
             {rows.map((r) => {
               const over = r.budget !== null && r.amount > r.budget;
@@ -75,14 +77,10 @@ export function WhereItWentCard() {
                   style={styles.legendRow}
                 >
                   <View style={[styles.swatch, { backgroundColor: r.color }]} />
-                  <View style={styles.flex}>
-                    <Text numberOfLines={1} style={[type.label, { color: colors.ink }]}>
-                      {r.name}
-                    </Text>
-                    <Text style={[type.label, { color: over ? colors.danger : colors.inkMuted }]}>
-                      {over ? "Over budget" : `${pct}%`}
-                    </Text>
-                  </View>
+                  <Text numberOfLines={1} style={[type.label, styles.flex, { color: colors.ink }]}>
+                    {r.name}
+                  </Text>
+                  <Text style={[type.label, { color: over ? colors.danger : colors.inkMuted }]}>{over ? "Over" : `${pct}%`}</Text>
                   <Amount value={r.amount} role="label" color={over ? colors.danger : undefined} />
                 </Pressable>
               );
@@ -96,8 +94,9 @@ export function WhereItWentCard() {
 
 const styles = StyleSheet.create({
   body: { flexDirection: "row", alignItems: "center", gap: spacing.lg },
-  legend: { flex: 1 },
-  legendRow: { minHeight: touchTarget, flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  stacked: { alignItems: "center", gap: spacing.md },
+  legend: { flex: 1, alignSelf: "stretch" },
+  legendRow: { minHeight: 40, flexDirection: "row", alignItems: "center", gap: spacing.sm },
   swatch: { width: 10, height: 10, borderRadius: 3 },
   flex: { flex: 1 },
 });

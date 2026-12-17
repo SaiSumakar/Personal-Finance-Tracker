@@ -52,7 +52,8 @@
         {
           "faceIDPermission": "Trace uses Face ID to unlock your financial data."
         }
-      ]
+      ],
+      "./plugins/with-add-shortcut"
     ],
     "extra": {
       "router": {},

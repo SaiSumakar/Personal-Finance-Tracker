@@ -45,7 +45,12 @@ export function BackupScreen() {
 
   const chooseFile = () =>
     run(async () => {
-      const text = await pickBackupFile();
+      let text: string | null;
+      try {
+        text = await pickBackupFile();
+      } catch (e) {
+        throw new Error(e instanceof Error && /too large/.test(e.message) ? e.message : "Trace couldn't read that file. Try saving it to your phone first.");
+      }
       if (text !== null) setPreview(await container().backupService.preview(text));
     });
 

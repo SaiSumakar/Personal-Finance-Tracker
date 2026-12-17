@@ -6,6 +6,7 @@ import { today } from "@/domain/dates";
 import type { Transaction } from "@/domain/entities/transaction";
 import { formatMoney } from "@/domain/money";
 import { bumpLedger, messageOf } from "@/features/ledger/ledger.store";
+import { haptics } from "@/features/settings/haptics";
 
 const fail = (e: unknown) => showSnackbar(messageOf(e));
 
@@ -25,6 +26,7 @@ export function showTransactionActions(t: Transaction) {
       })
       .then((added) => {
         bumpLedger();
+        haptics.saved();
         showSnackbar(`Added ${formatMoney(added.amount)} for today`, {
           label: "Undo",
           onPress: () => transactionService.delete(added.id).then(bumpLedger).catch(fail),
@@ -37,6 +39,7 @@ export function showTransactionActions(t: Transaction) {
       .delete(t.id)
       .then((deleted) => {
         bumpLedger();
+        haptics.deleted();
         showSnackbar(`Deleted ${formatMoney(deleted.amount)}`, {
           label: "Undo",
           onPress: () => transactionService.restore(deleted).then(bumpLedger).catch(fail),

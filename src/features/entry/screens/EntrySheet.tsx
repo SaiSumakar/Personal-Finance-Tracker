@@ -23,6 +23,7 @@ import {
   type HistoryItem,
 } from "@/domain/quick-entry";
 import { bumpLedger, messageOf, useLedgerQuery } from "@/features/ledger/ledger.store";
+import { haptics } from "@/features/settings/haptics";
 import { useSettingsStore } from "@/features/settings/stores/settings.store";
 import { paletteColor, radius, spacing, touchTarget, type, useColors } from "@/theme";
 
@@ -144,6 +145,7 @@ function EntryForm({ data }: { data: Data }) {
       const { transactionService } = container();
       const saved = existing ? await transactionService.update(existing.id, input) : await transactionService.create(input);
       bumpLedger();
+      haptics.saved();
       router.back();
       if (existing) {
         showSnackbar("Saved");
@@ -182,6 +184,7 @@ function EntryForm({ data }: { data: Data }) {
       const { transactionService } = container();
       const deleted = await transactionService.delete(existing.id);
       bumpLedger();
+      haptics.deleted();
       router.back();
       showSnackbar(`Deleted ${formatMoney(deleted.amount)}`, {
         label: "Undo",
