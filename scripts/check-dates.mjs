@@ -1,0 +1,44 @@
+// Run: npm run check. Pinned to India time, where the v1 app put late-evening entries on the wrong day.
+process.env.TZ = "Asia/Kolkata";
+import assert from "node:assert/strict";
+
+const d = await import("@/domain/dates");
+
+// 1:00 am IST on 1 Dec is 30 Nov in UTC; the local day must stay 1 Dec.
+const lateNight = new Date("2026-11-30T19:30:00Z");
+assert.equal(lateNight.toISOString().slice(0, 10), "2026-11-30");
+assert.equal(d.toLocalDay(lateNight), "2026-12-01");
+
+assert.ok(d.isLocalDay("2028-02-29"));
+for (const bad of ["2026-02-29", "2026-13-01", "2026-1-01", "20261201", 20261201, null]) {
+  assert.ok(!d.isLocalDay(bad), `should reject ${bad}`);
+}
+
+assert.equal(d.addDays("2026-12-31", 1), "2027-01-01");
+assert.equal(d.addDays("2028-03-01", -1), "2028-02-29");
+assert.equal(d.daysBetween("2026-12-17", "2027-01-01"), 15);
+
+// Calendar month, half-open: the 31st is inside, the 1st of next month is not.
+const dec = d.cycleRange("2026-12-31");
+assert.deepEqual(dec, { start: "2026-12-01", end: "2027-01-01" });
+assert.ok(d.inRange("2026-12-31", dec));
+assert.ok(!d.inRange("2027-01-01", dec));
+
+// Salary cycle starting on the 25th
+assert.deepEqual(d.cycleRange("2026-12-17", 25), { start: "2026-11-25", end: "2026-12-25" });
+assert.deepEqual(d.cycleRange("2026-12-25", 25), { start: "2026-12-25", end: "2027-01-25" });
+assert.deepEqual(d.cycleRange("2027-01-10", 25), { start: "2026-12-25", end: "2027-01-25" });
+assert.deepEqual(d.previousCycleRange("2026-12-17", 25), { start: "2026-10-25", end: "2026-11-25" });
+assert.deepEqual(d.previousCycleRange("2027-01-05"), { start: "2026-12-01", end: "2027-01-01" });
+// Out-of-range start days are clamped, so February still has a cycle start
+assert.deepEqual(d.cycleRange("2027-02-28", 31), { start: "2027-02-28", end: "2027-03-28" });
+
+assert.equal(d.daysLeftInCycle("2026-12-17"), 15);
+assert.equal(d.daysLeftInCycle("2026-12-31"), 1);
+
+// Monday-start weeks across a year boundary
+assert.deepEqual(d.weekRange("2027-01-01"), { start: "2026-12-28", end: "2027-01-04" });
+assert.deepEqual(d.weekRange("2026-12-28"), { start: "2026-12-28", end: "2027-01-04" });
+assert.deepEqual(d.yearRange("2026-06-15"), { start: "2026-01-01", end: "2027-01-01" });
+
+console.log("check-dates: ok");

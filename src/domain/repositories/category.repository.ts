@@ -1,0 +1,15 @@
+import type { Category, CategoryKind } from "../entities/category";
+import type { CategoryInput } from "../schemas";
+
+export interface CategoryRepository {
+  list(options?: { kind?: CategoryKind; includeArchived?: boolean }): Promise<Category[]>;
+  getById(id: string): Promise<Category | null>;
+  create(input: CategoryInput): Promise<Category>;
+  update(id: string, input: CategoryInput): Promise<Category | null>;
+  setArchived(id: string, archived: boolean): Promise<void>;
+  /** Only for categories with no transactions. */
+  delete(id: string): Promise<void>;
+  hasTransactions(id: string): Promise<boolean>;
+  /** Moves every transaction (and budget) from `fromId` to `intoId`, then deletes `fromId`, atomically. */
+  merge(fromId: string, intoId: string): Promise<void>;
+}

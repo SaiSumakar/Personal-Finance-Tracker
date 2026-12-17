@@ -13,3 +13,20 @@ assert.equal(formatMoney(10 + 20), "₹0.30");
 assert.throws(() => formatMoney(12.5), RangeError);
 assert.throws(() => formatMoney(Number.NaN), RangeError);
 console.log("check-money: ok");
+
+const { parseMoney, MAX_AMOUNT } = await import("../src/domain/money.ts");
+assert.equal(parseMoney("1,250.5"), 125050);
+assert.equal(parseMoney("₹ 499"), 49900);
+assert.equal(parseMoney("12."), 1200);
+assert.equal(parseMoney(".5"), 50);
+assert.equal(parseMoney("0.07"), 7);
+assert.equal(parseMoney("1,00,000"), 10000000);
+assert.equal(parseMoney("0"), 0);
+// floats never enter: 0.1 + 0.2 typed as text stays exact
+assert.equal(parseMoney("0.1") + parseMoney("0.2"), parseMoney("0.3"));
+for (const bad of ["", ".", "abc", "-5", "1.234", "1.2.3", "12e3", "1 000.5x"]) {
+  assert.equal(parseMoney(bad), null, `should reject ${JSON.stringify(bad)}`);
+}
+assert.equal(parseMoney(String(MAX_AMOUNT / 100)), MAX_AMOUNT);
+assert.equal(parseMoney(String(MAX_AMOUNT / 100 + 1)), null);
+console.log("check-money parse: ok");

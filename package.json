@@ -59,7 +59,7 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "db:generate": "drizzle-kit generate",
-    "check": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-money.mjs && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-theme.mjs",
+    "check": "node scripts/check.mjs",
     "typecheck": "tsc --noEmit"
   },
   "private": true

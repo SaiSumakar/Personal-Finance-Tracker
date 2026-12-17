@@ -1,6 +1,7 @@
 // Run: node scripts/check-theme.mjs — WCAG contrast for the "Banknote colors" palettes.
 import assert from "node:assert/strict";
 import { dark, light } from "../src/theme/colors.ts";
+import { CATEGORY_COLOR_COUNT } from "../src/domain/entities/category.ts";
 
 function luminance(hex) {
   const [r, g, b] = [1, 3, 5].map((i) => {
@@ -19,6 +20,7 @@ const need = (label, fg, bg, min) => {
 };
 
 for (const [name, p] of Object.entries({ light, dark })) {
+  assert.equal(p.categories.length, CATEGORY_COLOR_COUNT, `${name} category palette size`);
   for (const bg of [p.ground, p.surface]) {
     need(`${name} ink`, p.ink, bg, 4.5);
     need(`${name} inkMuted`, p.inkMuted, bg, 4.5);

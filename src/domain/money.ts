@@ -29,3 +29,21 @@ export function formatMoney(minor: number, currency = "INR"): string {
   const text = formatter(currency, abs % 100 === 0 ? 0 : 2).format(abs / 100);
   return minor < 0 ? `−${text}` : text;
 }
+
+/** Largest amount Trace accepts: ₹1 lakh crore, far inside Number.MAX_SAFE_INTEGER even when summed. */
+export const MAX_AMOUNT = 100_000_000_000_000;
+
+/**
+ * Parses what a person types ("1,250.5", "₹ 499", "12.") into minor units, without floats.
+ * Returns null for anything that isn't a non-negative amount with at most two decimals.
+ */
+export function parseMoney(text: string): number | null {
+  const cleaned = text.replace(/[₹,\s]/g, "");
+  const match = /^(\d*)(?:\.(\d{0,2}))?$/.exec(cleaned);
+  if (!match || (match[1] === "" && !match[2])) return null;
+
+  const rupees = Number(match[1] || "0");
+  const paise = Number((match[2] ?? "").padEnd(2, "0"));
+  const minor = rupees * 100 + paise;
+  return Number.isSafeInteger(minor) && minor <= MAX_AMOUNT ? minor : null;
+}

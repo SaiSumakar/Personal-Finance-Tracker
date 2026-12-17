@@ -1,0 +1,104 @@
+import { z } from "zod";
+
+import { isLocalDay } from "./dates";
+import { ACCOUNT_TYPES } from "./entities/account";
+import { CATEGORY_COLOR_COUNT, CATEGORY_KINDS } from "./entities/category";
+import { THEMES } from "./entities/settings";
+import { MAX_AMOUNT } from "./money";
+
+// Trust boundary for everything a person or a backup file sends in. The database CHECKs repeat the
+// money and shape rules, so a bug that skips these still cannot store a broken transaction.
+
+const id = z.string().trim().min(1, "Missing id.");
+const amount = z
+  .number({ error: "Enter an amount." })
+  .int("Amount must be in whole paise.")
+  .positive("Amount must be more than zero.")
+  .max(MAX_AMOUNT, "That amount is too large.");
+const day = z.string().refine(isLocalDay, "Pick a valid date.");
+const note = z
+  .string()
+  .trim()
+  .max(200, "Keep the note under 200 characters.")
+  .nullish()
+  .transform((value) => value || null);
+const colorIndex = z.number().int().min(0).max(CATEGORY_COLOR_COUNT - 1);
+
+const moneyMovement = z.strictObject({
+  type: z.enum(["expense", "income"]),
+  amount,
+  accountId: id,
+  categoryId: z.string({ error: "Pick a category." }).trim().min(1, "Pick a category."),
+  date: day,
+  note,
+});
+
+const transfer = z
+  .strictObject({
+    type: z.literal("transfer"),
+    amount,
+    accountId: id,
+    toAccountId: z.string({ error: "Pick the account it goes to." }).trim().min(1, "Pick the account it goes to."),
+    date: day,
+    note,
+  })
+  .refine((t) => t.accountId !== t.toAccountId, {
+    path: ["toAccountId"],
+    message: "Pick two different accounts.",
+  });
+
+/** Create or edit a transaction. Unknown keys are rejected (a transfer can't carry a category). */
+export const transactionInputSchema = z
+  .discriminatedUnion("type", [moneyMovement, transfer])
+  .transform((t) => ({
+    type: t.type,
+    amount: t.amount,
+    accountId: t.accountId,
+    toAccountId: t.type === "transfer" ? t.toAccountId : null,
+    categoryId: t.type === "transfer" ? null : t.categoryId,
+    date: t.date,
+    note: t.note,
+  }));
+export type TransactionInput = z.output<typeof transactionInputSchema>;
+
+export const accountInputSchema = z.strictObject({
+  name: z.string().trim().min(1, "Give the account a name.").max(40, "Keep the name under 40 characters."),
+  type: z.enum(ACCOUNT_TYPES),
+  openingBalance: z
+    .number()
+    .int("Balance must be in whole paise.")
+    .min(-MAX_AMOUNT, "That balance is too large.")
+    .max(MAX_AMOUNT, "That balance is too large.")
+    .default(0),
+  colorIndex: colorIndex.default(0),
+  icon: z.string().trim().min(1).nullish().transform((value) => value ?? null),
+});
+export type AccountInput = z.output<typeof accountInputSchema>;
+
+export const categoryInputSchema = z.strictObject({
+  name: z.string().trim().min(1, "Give the category a name.").max(30, "Keep the name under 30 characters."),
+  kind: z.enum(CATEGORY_KINDS),
+  colorIndex: colorIndex.default(0),
+  icon: z.string().trim().min(1).nullish().transform((value) => value ?? null),
+});
+export type CategoryInput = z.output<typeof categoryInputSchema>;
+
+export const budgetInputSchema = z.strictObject({
+  categoryId: id.nullable(),
+  amount,
+});
+export type BudgetInput = z.output<typeof budgetInputSchema>;
+
+/** A partial settings change; each key is validated on its own. */
+export const settingsUpdateSchema = z
+  .strictObject({
+    theme: z.enum(THEMES),
+    currency: z.string().regex(/^[A-Z]{3}$/, "Unknown currency."),
+    cycleStartDay: z.number().int().min(1).max(28, "Pick a day from 1 to 28."),
+    defaultAccountId: id.nullable(),
+    hideBalances: z.boolean(),
+    appLock: z.boolean(),
+    lastBackupAt: z.date().nullable(),
+  })
+  .partial();
+export type SettingsUpdate = z.output<typeof settingsUpdateSchema>;

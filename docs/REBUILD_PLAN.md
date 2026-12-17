@@ -127,7 +127,8 @@ accounts
   name          text not null, unique (COLLATE NOCASE)
   type          text enum('cash','bank','card','wallet') not null
   openingBalance integer not null default 0           // paise, may be negative (card debt)
-  color, icon   text
+  colorIndex    integer not null default 0   // index into the theme palette, so dark mode can lift it
+  icon          text
   sortOrder     integer not null default 0
   archivedAt    integer (timestamp) null
   createdAt, updatedAt integer (timestamp)
@@ -136,7 +137,8 @@ categories
   id            text pk
   name          text not null
   kind          text enum('expense','income') not null
-  icon, color   text
+  colorIndex    integer not null default 0 CHECK (colorIndex BETWEEN 0 AND 7)
+  icon          text
   sortOrder     integer not null default 0
   archivedAt    integer null
   createdAt, updatedAt
