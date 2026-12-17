@@ -26,6 +26,7 @@ for (const [name, p] of Object.entries({ light, dark })) {
     need(`${name} inkMuted`, p.inkMuted, bg, 4.5);
     need(`${name} income`, p.income, bg, 4.5);
     need(`${name} danger`, p.danger, bg, 4.5);
+    need(`${name} warning`, p.warning, bg, 4.5);
     // category colors mark chart segments and chips: graphical objects need 3:1
     p.categories.forEach((c, i) => need(`${name} category ${i}`, c, bg, 3));
   }

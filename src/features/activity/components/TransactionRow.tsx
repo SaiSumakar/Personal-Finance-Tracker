@@ -13,10 +13,11 @@ type Props = {
   transaction: Transaction;
   accounts: Map<string, Account>;
   categories: Map<string, Category>;
+  onLongPress?: () => void;
 };
 
 /** One transaction; tap to edit. */
-export function TransactionRow({ transaction: t, accounts, categories }: Props) {
+export function TransactionRow({ transaction: t, accounts, categories, onLongPress }: Props) {
   const colors = useColors();
   const category = t.categoryId ? categories.get(t.categoryId) : undefined;
   const from = accounts.get(t.accountId)?.name ?? "Account";
@@ -30,6 +31,7 @@ export function TransactionRow({ transaction: t, accounts, categories }: Props) 
       title={title}
       subtitle={subtitle}
       onPress={() => router.push({ pathname: "/add", params: { id: t.id } })}
+      onLongPress={onLongPress}
       left={
         t.type === "transfer" ? (
           <Icon name="transfer" color={colors.inkMuted} size={18} />

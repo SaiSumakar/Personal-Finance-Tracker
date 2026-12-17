@@ -15,6 +15,7 @@ export type Palette = {
   accentSoft: string; // selected-tab highlight; accent icons sit on it
   income: string;
   danger: string; // over budget, destructive (always paired with a hatch or icon)
+  warning: string; // spending ahead of pace (always paired with words)
   categories: readonly string[]; // rupee-note colors, one per category
 };
 
@@ -33,6 +34,7 @@ export const light: Palette = {
   accentSoft: "#ECE6F5",
   income: "#1F7A4D",
   danger: "#B3261E",
+  warning: "#8A5300",
   categories: [
     "#6B4E9B", // lavender, ₹100
     "#2E7DAF", // blue, ₹50
@@ -60,5 +62,6 @@ export const dark: Palette = {
   accentSoft: "#342A47",
   income: "#6CC495",
   danger: "#F2B8B5",
+  warning: "#F0C36A",
   categories: ["#B39DDB", "#7DB8E0", "#E3C65A", "#C49A82", "#B8C46A", "#E08AB5", "#B9BCB4", "#6FC7BA"],
 };

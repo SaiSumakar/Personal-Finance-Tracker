@@ -9,6 +9,8 @@ const { SQLiteTransactionRepository } = await import("@/infrastructure/database/
 const { seedOnce } = await import("@/infrastructure/database/seed");
 const { AccountService } = await import("@/application/account.service");
 const { CategoryService } = await import("@/application/category.service");
+const { BudgetService } = await import("@/application/budget.service");
+const { SQLiteBudgetRepository } = await import("@/infrastructure/database/repositories/sqlite-budget.repository");
 const { TransactionService } = await import("@/application/transaction.service");
 const { ConflictError, NotFoundError, ValidationError } = await import("@/application/errors");
 
@@ -111,5 +113,19 @@ await categories.delete(unused.id);
 await categories.setArchived(food.id, true);
 assert.ok(!(await categories.list({ kind: "expense" })).some((c) => c.id === food.id));
 await fails(txs.create({ type: "expense", amount: 100, accountId: cash.id, categoryId: food.id, date: day }), ValidationError, "categoryId");
+
+// --- Budgets
+const budgets = new BudgetService({ budgets: new SQLiteBudgetRepository(ds), categories: categoriesRepo });
+const transport = (await categories.list({ kind: "expense" })).find((c) => c.name === "Transport");
+await budgets.set(null, 30_000_00);
+await budgets.set(null, 25_000_00);
+await budgets.set(transport.id, 3_000_00);
+assert.deepEqual((await budgets.list()).map((b) => [b.categoryId, b.amount]).sort(), [[null, 25_000_00], [transport.id, 3_000_00]].sort());
+await fails(budgets.set(salary.id, 100), ValidationError); // income category
+await fails(budgets.set(null, 0), ValidationError, "amount");
+await fails(budgets.set(null, 99.5), ValidationError, "amount");
+await budgets.set(transport.id, null);
+await budgets.set(null, null);
+assert.equal((await budgets.list()).length, 0);
 
 console.log("check-services: ok");

@@ -84,3 +84,17 @@ export function yearRange(day: LocalDay): DayRange {
 export function daysLeftInCycle(day: LocalDay, startDay = 1): number {
   return daysBetween(day, cycleRange(day, startDay).end);
 }
+
+export type Period = "week" | "month" | "year";
+
+/** The week, budget month or year containing `day`. */
+export function periodRange(period: Period, day: LocalDay, startDay = 1): DayRange {
+  if (period === "week") return weekRange(day);
+  if (period === "year") return yearRange(day);
+  return cycleRange(day, startDay);
+}
+
+/** The same kind of period just before (`step` -1) or after (`step` 1) `range`. */
+export function shiftPeriod(period: Period, range: DayRange, step: -1 | 1, startDay = 1): DayRange {
+  return periodRange(period, step < 0 ? addDays(range.start, -1) : range.end, startDay);
+}

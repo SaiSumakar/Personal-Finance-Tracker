@@ -1,11 +1,11 @@
 import { eq } from "drizzle-orm";
 
-import type { Budget } from "@/domain/entities/budget";
+import { OVERALL_BUDGET_ID, type Budget } from "@/domain/entities/budget";
 import type { BudgetRepository } from "@/domain/repositories/budget.repository";
 import type { BudgetInput } from "@/domain/schemas";
 
 import type { DataSource } from "../data-source";
-import { budgets, OVERALL_BUDGET_ID } from "../schema";
+import { budgets } from "../schema";
 
 export class SQLiteBudgetRepository implements BudgetRepository {
   private readonly ds: DataSource;

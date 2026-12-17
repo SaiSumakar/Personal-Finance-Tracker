@@ -115,14 +115,24 @@ export function TextField({ label, error, style, ...input }: FieldProps) {
   );
 }
 
-type RowProps = { title: string; subtitle?: string; left?: ReactNode; right?: ReactNode; onPress?: () => void };
+type RowProps = {
+  title: string;
+  subtitle?: string;
+  left?: ReactNode;
+  right?: ReactNode;
+  onPress?: () => void;
+  onLongPress?: () => void;
+};
 
-export function ListRow({ title, subtitle, left, right, onPress }: RowProps) {
+export function ListRow({ title, subtitle, left, right, onPress, onLongPress }: RowProps) {
   const colors = useColors();
   return (
     <Pressable
       accessibilityRole={onPress ? "button" : undefined}
+      accessibilityActions={onLongPress ? [{ name: "longpress", label: "More actions" }] : undefined}
+      onAccessibilityAction={onLongPress ? () => onLongPress() : undefined}
       onPress={onPress}
+      onLongPress={onLongPress}
       style={({ pressed }) => [styles.row, { backgroundColor: pressed ? colors.ground : colors.surface }]}
     >
       {left}
@@ -149,6 +159,26 @@ export function Group({ title, children }: { title?: string; children: ReactNode
     <View style={styles.groupWrap}>
       {title && <Text style={[type.label, styles.groupTitle, { color: colors.inkMuted }]}>{title}</Text>}
       <View style={[styles.group, { borderColor: colors.line, backgroundColor: colors.line }]}>{children}</View>
+    </View>
+  );
+}
+
+/** A surface card with an optional title row (title left, `action` right). */
+export function Card({ title, action, children }: { title?: string; action?: ReactNode; children: ReactNode }) {
+  const colors = useColors();
+  return (
+    <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.line }]}>
+      {(title || action) && (
+        <View style={styles.cardHead}>
+          {title && (
+            <Text accessibilityRole="header" style={[type.title, { color: colors.ink }]}>
+              {title}
+            </Text>
+          )}
+          {action}
+        </View>
+      )}
+      {children}
     </View>
   );
 }
@@ -192,6 +222,8 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   rowText: { flex: 1, gap: 2 },
+  card: { marginHorizontal: spacing.lg, marginBottom: spacing.lg, padding: spacing.lg, borderRadius: radius.lg, borderWidth: 1, gap: spacing.md },
+  cardHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.sm },
   groupWrap: { marginHorizontal: spacing.lg, marginBottom: spacing.xl, gap: spacing.sm },
   groupTitle: { textTransform: "uppercase", letterSpacing: 0.6 },
   group: { borderRadius: radius.lg, borderWidth: 1, overflow: "hidden", gap: StyleSheet.hairlineWidth },

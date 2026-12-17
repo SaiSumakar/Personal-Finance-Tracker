@@ -1,0 +1,62 @@
+// Run: npm run check. A December worked out by hand; the summaries must agree to the paisa.
+import assert from "node:assert/strict";
+
+const s = await import("@/domain/summary");
+
+const e = (date, amount, categoryId) => ({ type: "expense", amount, categoryId, date });
+const i = (date, amount, categoryId) => ({ type: "income", amount, categoryId, date });
+const t = (date, amount) => ({ type: "transfer", amount, categoryId: null, date });
+
+const november = [e("2026-11-03", 400_00, "food"), e("2026-11-10", 1_200_00, "shopping"), e("2026-11-20", 900_00, "food")];
+const december = [
+  i("2026-12-01", 62_000_00, "salary"),
+  e("2026-12-01", 15_000_00, "rent"),
+  e("2026-12-03", 420_50, "food"),
+  e("2026-12-05", 1_250_00, "transport"),
+  t("2026-12-06", 5_000_00), // moving money is not spending
+  e("2026-12-10", 799_00, "food"),
+  e("2026-12-17", 2_310_00, "shopping"),
+  e("2026-12-31", 999_00, "bills"),
+];
+
+// Hand totals for December: expenses 15000 + 420.50 + 1250 + 799 + 2310 + 999 = 20,778.50
+assert.deepEqual(s.totals(december), { income: 62_000_00, expense: 20_778_50 });
+
+assert.deepEqual(s.spendingByCategory(december), [
+  { categoryId: "rent", amount: 15_000_00 },
+  { categoryId: "shopping", amount: 2_310_00 },
+  { categoryId: "transport", amount: 1_250_00 },
+  { categoryId: "food", amount: 1_219_50 },
+  { categoryId: "bills", amount: 999_00 },
+]);
+const slices = s.topSlices(s.spendingByCategory(december), 3);
+assert.deepEqual(slices.at(-1), { categoryId: null, amount: 1_250_00 + 1_219_50 + 999_00 });
+assert.equal(slices.reduce((a, b) => a + b.amount, 0), 20_778_50, "slices add up to the total");
+
+assert.equal(s.expenseByDay(december).get("2026-12-01"), 15_000_00);
+assert.equal(s.expenseByDay(december).has("2026-12-06"), false);
+
+// Pace on 17 Dec, calendar month: Dec 1-17 = 15000 + 420.50 + 1250 + 799 + 2310 = 19,779.50;
+// Nov 1-17 = 400 + 1200 = 1,600 (the 20th is past the same point)
+assert.deepEqual(s.pace([...november, ...december], "2026-12-17", 1), { spent: 19_779_50, previous: 1_600_00 });
+assert.deepEqual(s.paceWindow("2026-12-17", 1), { start: "2026-11-01", end: "2026-12-18" });
+// Salary cycle from the 25th: on 17 Dec the cycle is 25 Nov - 24 Dec
+assert.deepEqual(s.pace([...november, ...december], "2026-12-17", 25).spent, 19_779_50);
+// On 31 Dec the previous cycle is shorter (30 days): it is cut at its own end
+assert.equal(s.pace([...november, ...december], "2026-12-31", 1).previous, 2_500_00);
+
+// Budget ₹30,000 on 17 Dec: 15 days left (17-31), 10,220.50 left → ₹681.36/day, floor to paise
+const status = s.budgetStatus(30_000_00, 19_779_50, "2026-12-17", 1);
+assert.equal(status.daysLeft, 15);
+assert.equal(status.left, 10_220_50);
+assert.equal(status.perDay, 68_136);
+// Expected by end of 17 Dec: 30000 × 17/31 = 16,451.61 → spent 19,779.50 is ahead of pace
+assert.equal(status.state, "fast");
+assert.equal(s.budgetStatus(30_000_00, 10_000_00, "2026-12-17", 1).state, "ok");
+const over = s.budgetStatus(15_000_00, 19_779_50, "2026-12-17", 1);
+assert.equal(over.state, "over");
+assert.equal(over.perDay, 0);
+assert.equal(over.left, -4_779_50);
+assert.equal(s.budgetStatus(30_000_00, 0, "2026-12-31", 1).daysLeft, 1, "last day still counts");
+
+console.log("check-summary: ok");

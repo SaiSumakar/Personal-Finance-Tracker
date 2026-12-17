@@ -57,6 +57,7 @@ export default function RootLayout() {
         <Stack.Screen name="accounts/[id]" options={{ headerShown: true, title: "" }} />
         <Stack.Screen name="categories/index" options={{ headerShown: true, title: "Categories" }} />
         <Stack.Screen name="categories/[id]" options={{ headerShown: true, title: "" }} />
+        <Stack.Screen name="budgets" options={{ headerShown: true, title: "Budgets" }} />
         <Stack.Screen
           name="add"
           options={{

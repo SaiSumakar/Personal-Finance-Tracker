@@ -3,9 +3,6 @@ import { check, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqli
 
 import { categories } from "./categories";
 
-/** The overall budget's id; a category budget's id is its category id, so each exists once. */
-export const OVERALL_BUDGET_ID = "overall";
-
 export const budgets = sqliteTable(
   "budgets",
   {

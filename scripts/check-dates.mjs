@@ -41,4 +41,12 @@ assert.deepEqual(d.weekRange("2027-01-01"), { start: "2026-12-28", end: "2027-01
 assert.deepEqual(d.weekRange("2026-12-28"), { start: "2026-12-28", end: "2027-01-04" });
 assert.deepEqual(d.yearRange("2026-06-15"), { start: "2026-01-01", end: "2027-01-01" });
 
+// Periods for Home and Activity, and stepping between them
+assert.deepEqual(d.periodRange("month", "2026-12-17", 25), { start: "2026-11-25", end: "2026-12-25" });
+assert.deepEqual(d.periodRange("week", "2026-12-17"), { start: "2026-12-14", end: "2026-12-21" });
+assert.deepEqual(d.shiftPeriod("month", d.periodRange("month", "2026-12-17"), -1), { start: "2026-11-01", end: "2026-12-01" });
+assert.deepEqual(d.shiftPeriod("month", d.periodRange("month", "2026-12-17", 25), 1, 25), { start: "2026-12-25", end: "2027-01-25" });
+assert.deepEqual(d.shiftPeriod("year", d.periodRange("year", "2026-12-17"), -1), { start: "2025-01-01", end: "2026-01-01" });
+assert.deepEqual(d.shiftPeriod("week", d.periodRange("week", "2027-01-01"), -1), { start: "2026-12-21", end: "2026-12-28" });
+
 console.log("check-dates: ok");

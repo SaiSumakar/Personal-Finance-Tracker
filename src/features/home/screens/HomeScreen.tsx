@@ -1,43 +1,69 @@
-import { Pressable, StyleSheet, Text, View } from "react-native";
-
-import { Amount } from "@/components/Amount";
+import { router } from "expo-router";
+import { Group, ListRow } from "@/components/controls";
 import { EmptyState } from "@/components/EmptyState";
-import { Icon } from "@/components/Icon";
 import { Screen } from "@/components/Screen";
-import { showSnackbar } from "@/components/Snackbar";
+import { container } from "@/di/container";
+import { today as todayOf } from "@/domain/dates";
+import { OVERALL_BUDGET_ID } from "@/domain/entities/budget";
+import { budgetStatus, pace, paceWindow } from "@/domain/summary";
+import { TransactionRow } from "@/features/activity/components/TransactionRow";
+import { useLedgerQuery } from "@/features/ledger/ledger.store";
 import { useSettingsStore } from "@/features/settings/stores/settings.store";
-import { radius, spacing, touchTarget, type, useColors } from "@/theme";
 
-// Phase 0 shell. The guilloche balance header, budget and insights land in Phase 4.
+import { BalanceHeader } from "../components/BalanceHeader";
+import { SafeToSpendCard } from "../components/SafeToSpendCard";
+import { WhereItWentCard } from "../components/WhereItWentCard";
+
+const RECENT = 5;
+
+/** "Am I okay this month?" Balance, pace, where money went, what is safe to spend, recent entries. */
 export function HomeScreen() {
-  const colors = useColors();
-  const hidden = useSettingsStore((s) => s.settings.hideBalances);
-  const toggle = useSettingsStore((s) => s.toggleHideBalances);
+  const startDay = useSettingsStore((s) => s.settings.cycleStartDay);
+
+  const { data } = useLedgerQuery(async () => {
+    const { accountService, transactionService, categoryService, budgetService } = container();
+    const today = todayOf();
+    const [accounts, recentWindow, recent, categories, budgets] = await Promise.all([
+      accountService.list({ includeArchived: true }),
+      transactionService.list({ range: paceWindow(today, startDay), types: ["expense"] }),
+      transactionService.list({ limit: RECENT }),
+      categoryService.list({ includeArchived: true }),
+      budgetService.list(),
+    ]);
+    const spending = pace(recentWindow, today, startDay);
+    const overall = budgets.find((b) => b.id === OVERALL_BUDGET_ID);
+    return {
+      active: accounts.filter((a) => !a.archivedAt),
+      accounts: new Map(accounts.map((a) => [a.id, a])),
+      categories: new Map(categories.map((c) => [c.id, c])),
+      recent,
+      spending,
+      status: overall ? budgetStatus(overall.amount, spending.spent, today, startDay) : null,
+    };
+  }, `home:${startDay}`);
 
   return (
     <Screen title="Trace" showAdd>
-      <View style={[styles.header, { backgroundColor: colors.header }]}>
-        <View style={styles.row}>
-          <Text style={[type.label, { color: colors.onHeader }]}>Total balance</Text>
-          <Pressable
-            accessibilityRole="switch"
-            accessibilityState={{ checked: hidden }}
-            accessibilityLabel="Hide balances"
-            onPress={() => toggle().catch(() => showSnackbar("Couldn't save that setting. Try again."))}
-            style={styles.eye}
-          >
-            <Icon name={hidden ? "hide" : "show"} color={colors.onHeader} size={20} />
-          </Pressable>
-        </View>
-        <Amount value={0} role="balance" color={colors.onHeader} />
-      </View>
-      <EmptyState title="Add your first expense" body="Tap add, type the amount, pick a category. That's it." />
+      {data && (
+        <>
+          <BalanceHeader accounts={data.active} spent={data.spending.spent} previous={data.spending.previous} />
+          {data.recent.length === 0 ? (
+            <EmptyState title="Add your first expense" body="Tap add, type the amount, pick a category. That's it." />
+          ) : (
+            <>
+              <WhereItWentCard />
+              <SafeToSpendCard status={data.status} />
+              <Group title="Recent">
+                {data.recent.map((t) => (
+                  <TransactionRow key={t.id} transaction={t} accounts={data.accounts} categories={data.categories} />
+                ))}
+                <ListRow title="See all activity" onPress={() => router.navigate("/activity")} />
+              </Group>
+            </>
+          )}
+        </>
+      )}
     </Screen>
   );
 }
 
-const styles = StyleSheet.create({
-  header: { marginHorizontal: spacing.lg, borderRadius: radius.lg, padding: spacing.lg },
-  row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  eye: { width: touchTarget, height: touchTarget, alignItems: "flex-end", justifyContent: "center", marginVertical: -spacing.md },
-});
