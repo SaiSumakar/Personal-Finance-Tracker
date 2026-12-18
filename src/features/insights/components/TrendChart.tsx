@@ -21,7 +21,6 @@ const PAD = 6;
 /** Running spend this period (solid) against the last one (dashed). Drag across to read values. */
 export function TrendChart({ current, previous, pointLabel, currentName, previousName }: Props) {
   const colors = useColors();
-  const currency = useSettingsStore((s) => s.settings.currency);
   const hidden = useSettingsStore((s) => s.settings.hideBalances);
   const [width, setWidth] = useState(0);
   const [scrub, setScrub] = useState<number | null>(null);
@@ -31,7 +30,7 @@ export function TrendChart({ current, previous, pointLabel, currentName, previou
   const x = (i: number) => PAD + (i / (points - 1)) * (width - PAD * 2);
   const y = (v: number) => HEIGHT - PAD - (v / max) * (HEIGHT - PAD * 2);
   const line = (series: number[]) => series.map((v, i) => `${x(i)},${y(v)}`).join(" ");
-  const money = (v: number | undefined) => (v === undefined ? "—" : hidden ? "₹ • • • •" : formatMoney(v, currency));
+  const money = (v: number | undefined) => (v === undefined ? "—" : hidden ? "₹ • • • •" : formatMoney(v));
 
   const nowValue = current.at(-1) ?? 0;
   const sameDayBefore = previous[Math.max(current.length - 1, 0)];

@@ -123,14 +123,13 @@ assert.equal((await txRepo.list({ categoryIds: [groceries.id] })).length, 2);
 assert.equal((await budgetsRepo.list()).length, 1, "food budget went with food");
 
 // A failing merge leaves everything as it was
-await failsWith(categoriesRepo.merge(groceries.id, "missing"), /FOREIGN KEY/);
+await failsWith(categoriesRepo.merge(groceries.id, "missing"), /missing/);
 assert.ok(await categoriesRepo.getById(groceries.id), "rolled back");
 assert.equal((await txRepo.list({ categoryIds: [groceries.id] })).length, 2);
 
 // --- Settings service
 const settingsService = new SettingsService(settingsRepo);
 const defaults = await settingsService.get();
-assert.equal(defaults.currency, "INR");
 assert.equal(defaults.hideBalances, false);
 const updated = await settingsService.update({ hideBalances: true, cycleStartDay: 25, lastBackupAt: new Date("2026-12-01T10:00:00Z") });
 assert.equal(updated.hideBalances, true);

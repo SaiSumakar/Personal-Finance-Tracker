@@ -1,16 +1,21 @@
+import { format } from "date-fns";
 import { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { Amount } from "@/components/Amount";
+import { DayOfMonthGrid } from "@/components/Calendar";
+import { Sheet } from "@/components/Sheet";
+import { CardSkeleton, RowsSkeleton, Skeleton } from "@/components/Skeleton";
 import { Button, Dot, Group, ListRow, TextField } from "@/components/controls";
 import { showSnackbar } from "@/components/Snackbar";
 import { container } from "@/di/container";
+import { addDays, cycleRange, fromLocalDay, today } from "@/domain/dates";
 import type { Category } from "@/domain/entities/category";
 import { parseMoney } from "@/domain/money";
 import { minorToInput } from "@/domain/quick-entry";
 import { bumpLedger, messageOf, useLedgerQuery } from "@/features/ledger/ledger.store";
 import { useSettingsStore } from "@/features/settings/stores/settings.store";
-import { paletteColor, radius, spacing, touchTarget, type, useColors } from "@/theme";
+import { paletteColor, spacing, type, useColors } from "@/theme";
 
 export function BudgetsScreen() {
   const colors = useColors();
@@ -24,7 +29,13 @@ export function BudgetsScreen() {
   return (
     <ScrollView style={{ backgroundColor: colors.ground }} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
       <CycleStart />
-      {error && <Text style={[type.body, { color: colors.danger }]}>{error}</Text>}
+      {error && <Text style={[type.body, styles.block, { color: colors.danger }]}>{error}</Text>}
+      {!data && !error && (
+        <Skeleton>
+          <CardSkeleton lines={2} tall={48} />
+          <RowsSkeleton rows={6} />
+        </Skeleton>
+      )}
       {data && (
         <>
           <View style={styles.block}>
@@ -114,55 +125,58 @@ function BudgetEditor({ categoryId, current, onDone }: { categoryId: string | nu
   );
 }
 
-/** Which day of the month the budget cycle starts (salary day). */
+/** Which day of the month the budget cycle starts (salary day), picked from a calendar grid. */
 function CycleStart() {
   const colors = useColors();
   const day = useSettingsStore((s) => s.settings.cycleStartDay);
   const update = useSettingsStore((s) => s.update);
-  const change = (next: number) => {
-    if (next < 1 || next > 28) return;
-    update({ cycleStartDay: next })
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState(day);
+  const cycle = cycleRange(today(), draft);
+  const span = `${format(fromLocalDay(cycle.start), "d MMM")} – ${format(fromLocalDay(addDays(cycle.end, -1)), "d MMM")}`;
+
+  const apply = () => {
+    setOpen(false);
+    if (draft === day) return;
+    update({ cycleStartDay: draft })
       .then(bumpLedger)
       .catch((e: unknown) => showSnackbar(messageOf(e)));
   };
 
-  const step = (label: string, delta: number) => (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={() => change(day + delta)}
-      style={[styles.step, { borderColor: colors.line, backgroundColor: colors.surface }]}
-    >
-      <Text style={[type.title, { color: colors.ink }]}>{delta < 0 ? "−" : "+"}</Text>
-    </Pressable>
-  );
-
   return (
-    <View style={styles.block}>
-      <Text style={[type.title, { color: colors.ink }]}>Month starts on</Text>
-      <Text style={[type.label, { color: colors.inkMuted }]}>
-        Set it to your salary day to track budgets from payday to payday.
-      </Text>
-      <View style={styles.stepper} accessible accessibilityLabel={`Day ${day} of the month`} accessibilityRole="adjustable"
-        accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
-        onAccessibilityAction={(e) => change(day + (e.nativeEvent.actionName === "increment" ? 1 : -1))}
+    <>
+      <Group>
+        <ListRow
+          title="Month starts on"
+          subtitle="Set it to your salary day to track budgets from payday to payday."
+          right={<Text style={[type.body, styles.value, { color: colors.ink }]}>{day === 1 ? "1st" : `Day ${day}`}</Text>}
+          onPress={() => {
+            setDraft(day);
+            setOpen(true);
+          }}
+        />
+      </Group>
+      <Sheet
+        open={open}
+        onClose={() => setOpen(false)}
+        title="Month starts on"
+        footer={<Button label={`Start on day ${draft}`} onPress={apply} />}
       >
-        {step("Earlier day", -1)}
-        <Text style={[type.title, styles.day, { color: colors.ink }]}>Day {day}</Text>
-        {step("Later day", 1)}
-      </View>
-    </View>
+        <DayOfMonthGrid value={draft} onChange={setDraft} />
+        <Text style={[type.label, { color: colors.inkMuted }]}>
+          {`This budget month would run ${span}. Days 29 to 31 aren't offered so every month has the day.`}
+        </Text>
+      </Sheet>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  body: { paddingVertical: spacing.lg, gap: spacing.lg },
-  block: { marginHorizontal: spacing.lg, gap: spacing.sm },
+  body: { paddingVertical: spacing.lg },
+  block: { marginHorizontal: spacing.lg, marginBottom: spacing.xl, gap: spacing.sm },
   inline: { padding: spacing.lg, gap: spacing.sm },
   editor: { gap: spacing.sm },
   actions: { flexDirection: "row", gap: spacing.sm },
   flex: { flex: 1 },
-  stepper: { flexDirection: "row", alignItems: "center", gap: spacing.md },
-  step: { width: touchTarget, height: touchTarget, borderRadius: radius.md, borderWidth: 1, alignItems: "center", justifyContent: "center" },
-  day: { minWidth: 72, textAlign: "center" },
+  value: { fontWeight: "600" },
 });

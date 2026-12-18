@@ -28,7 +28,6 @@ export type InsightInput = {
   startDay: number;
   /** Overall monthly budget, if set. */
   budget: number | null;
-  currency: string;
   categoryName: (id: string) => string;
 };
 
@@ -63,15 +62,78 @@ const income = (txs: Tx[], range: DayRange) =>
 const shortDate = (day: LocalDay) => format(fromLocalDay(day), "d MMM");
 const percent = (ratio: number) => `${Math.round(ratio * 100)}%`;
 
+const noteKey = (t: Tx) => (t.type === "expense" ? t.note?.trim().toLowerCase().replace(/\s+/g, " ") : undefined);
+
+export type Recurring = {
+  /** The normalised note that ties the payments together. */
+  key: string;
+  name: string;
+  amount: number;
+  categoryId: string | null;
+  /** The latest payment's day. */
+  last: LocalDay;
+  /** Average days between the payments in the chain. */
+  gap: number;
+};
+
+/**
+ * Regular payments: expenses with the same note, a similar amount (within 10% of the latest)
+ * and about a month apart, at least three times in a row up to the latest one.
+ */
+export function findRecurring(txs: Tx[]): Recurring[] {
+  const byNote = new Map<string, Tx[]>();
+  for (const t of txs) {
+    const key = noteKey(t);
+    if (key) byNote.set(key, [...(byNote.get(key) ?? []), t]);
+  }
+  const found: Recurring[] = [];
+  for (const [key, items] of byNote) {
+    const sorted = [...items].sort((a, b) => (a.date < b.date ? -1 : 1));
+    const latest = sorted[sorted.length - 1];
+    let first = sorted.length - 1;
+    for (let i = sorted.length - 1; i > 0; i--) {
+      const gap = daysBetween(sorted[i - 1].date, sorted[i].date);
+      const similar = Math.abs(sorted[i - 1].amount - latest.amount) <= latest.amount * RECURRING_AMOUNT_TOLERANCE;
+      if (gap < RECURRING_GAP.min || gap > RECURRING_GAP.max || !similar) break;
+      first = i - 1;
+    }
+    const chain = sorted.length - first;
+    if (chain >= RECURRING_MIN_COUNT) {
+      found.push({
+        key,
+        name: latest.note!.trim(),
+        amount: latest.amount,
+        categoryId: latest.categoryId,
+        last: latest.date,
+        gap: Math.round(daysBetween(sorted[first].date, latest.date) / (chain - 1)),
+      });
+    }
+  }
+  return found;
+}
+
+export type Upcoming = { name: string; amount: number; categoryId: string | null; due: LocalDay };
+
+/** How far back a missed payment still shows (it may just not be logged yet). */
+const OVERDUE_GRACE_DAYS = 5;
+
+/** Regular payments expected in the next `horizon` days (or a few days overdue), soonest first. */
+export function upcomingPayments(txs: Tx[], today: LocalDay, horizon = 30): Upcoming[] {
+  return findRecurring(txs)
+    .map((r) => ({ name: r.name, amount: r.amount, categoryId: r.categoryId, due: addDays(r.last, r.gap) }))
+    .filter((u) => daysBetween(today, u.due) >= -OVERDUE_GRACE_DAYS && daysBetween(today, u.due) <= horizon)
+    .sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : b.amount - a.amount));
+}
+
 /** Every insight that applies, best first. Callers show the top few. */
 export function buildInsights(input: InsightInput): Insight[] {
-  const { transactions: txs, today, startDay, budget, currency, categoryName } = input;
+  const { transactions: txs, today, startDay, budget, categoryName } = input;
   if (txs.length === 0) return [];
   const firstDay = txs.reduce((min, t) => (t.date < min ? t.date : min), txs[0].date);
   const history = daysBetween(firstDay, today) + 1;
   if (history < MIN_HISTORY_DAYS) return [];
 
-  const money = (minor: number) => formatMoney(minor, currency);
+  const money = (minor: number) => formatMoney(minor);
   const current = cycleRange(today, startDay);
   const length = daysBetween(current.start, current.end);
   const elapsed = daysBetween(current.start, today) + 1;
@@ -122,29 +184,8 @@ export function buildInsights(input: InsightInput): Insight[] {
   }
 
   // Recurring payments: same note, similar amount, about a month apart, three or more times.
-  const noteKey = (t: Tx) => (t.type === "expense" ? t.note?.trim().toLowerCase().replace(/\s+/g, " ") : undefined);
-  const byNote = new Map<string, Tx[]>();
-  for (const t of txs) {
-    const key = noteKey(t);
-    if (key) byNote.set(key, [...(byNote.get(key) ?? []), t]);
-  }
-  const recurring: { name: string; amount: number }[] = [];
-  const recurringKeys = new Set<string>();
-  for (const [key, items] of byNote) {
-    const sorted = [...items].sort((a, b) => (a.date < b.date ? -1 : 1));
-    const latest = sorted[sorted.length - 1];
-    let chain = 1;
-    for (let i = sorted.length - 1; i > 0; i--) {
-      const gap = daysBetween(sorted[i - 1].date, sorted[i].date);
-      const similar = Math.abs(sorted[i - 1].amount - latest.amount) <= latest.amount * RECURRING_AMOUNT_TOLERANCE;
-      if (gap < RECURRING_GAP.min || gap > RECURRING_GAP.max || !similar) break;
-      chain++;
-    }
-    if (chain >= RECURRING_MIN_COUNT) {
-      recurring.push({ name: latest.note!.trim(), amount: latest.amount });
-      recurringKeys.add(key);
-    }
-  }
+  const recurring = findRecurring(txs);
+  const recurringKeys = new Set(recurring.map((r) => r.key));
   if (recurring.length > 0) {
     recurring.sort((a, b) => b.amount - a.amount);
     const total = recurring.reduce((sum, r) => sum + r.amount, 0);

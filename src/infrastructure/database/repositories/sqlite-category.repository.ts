@@ -5,7 +5,7 @@ import type { CategoryRepository } from "@/domain/repositories/category.reposito
 import type { CategoryInput } from "@/domain/schemas";
 
 import type { DataSource } from "../data-source";
-import { categories, transactions } from "../schema";
+import { budgets, categories, transactions } from "../schema";
 
 export class SQLiteCategoryRepository implements CategoryRepository {
   private readonly ds: DataSource;
@@ -70,11 +70,16 @@ export class SQLiteCategoryRepository implements CategoryRepository {
 
   async merge(fromId: string, intoId: string): Promise<void> {
     await this.ds.exclusive(async (tx) => {
+      // No foreign-key checks on this connection, so check the target here.
+      const target = await tx.select({ id: categories.id }).from(categories).where(eq(categories.id, intoId)).limit(1);
+      if (target.length === 0) throw new Error("Merge target category is missing.");
       await tx
         .update(transactions)
         .set({ categoryId: intoId, updatedAt: new Date() })
         .where(eq(transactions.categoryId, fromId));
-      // The merged category's budget goes with it (ON DELETE CASCADE); the target keeps its own.
+      // The merged category's budget goes with it; the target keeps its own. Deleted by hand:
+      // exclusive transactions run on a second connection where foreign keys (and cascades) are off.
+      await tx.delete(budgets).where(eq(budgets.categoryId, fromId));
       await tx.delete(categories).where(eq(categories.id, fromId));
     });
   }

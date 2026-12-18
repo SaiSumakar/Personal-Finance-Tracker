@@ -93,11 +93,9 @@ export type BudgetInput = z.output<typeof budgetInputSchema>;
 export const settingsUpdateSchema = z
   .strictObject({
     theme: z.enum(THEMES),
-    currency: z.string().regex(/^[A-Z]{3}$/, "Unknown currency."),
     cycleStartDay: z.number().int().min(1).max(28, "Pick a day from 1 to 28."),
     defaultAccountId: id.nullable(),
     hideBalances: z.boolean(),
-    appLock: z.boolean(),
     lastBackupAt: z.date().nullable(),
   })
   .partial();

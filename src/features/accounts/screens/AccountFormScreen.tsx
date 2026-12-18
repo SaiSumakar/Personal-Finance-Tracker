@@ -11,6 +11,7 @@ import { container } from "@/di/container";
 import { ACCOUNT_TYPES, type AccountType } from "@/domain/entities/account";
 import { parseMoney } from "@/domain/money";
 import { minorToInput } from "@/domain/quick-entry";
+import { Bone, Skeleton } from "@/components/Skeleton";
 import { bumpLedger, messageOf, useLedgerQuery } from "@/features/ledger/ledger.store";
 import { spacing, type, useColors } from "@/theme";
 
@@ -28,7 +29,17 @@ export function AccountFormScreen({ id }: { id: string }) {
     return { account: accounts.find((a) => a.id === id) ?? null, canDelete: await accountService.canDelete(id) };
   }, `account:${id}`);
 
-  if (!data) return null;
+  if (!data)
+    return (
+      <Skeleton label="Loading">
+        <View style={{ padding: spacing.lg, gap: spacing.lg }}>
+          <Bone height={48} />
+          <Bone height={40} round />
+          <Bone height={48} />
+          <Bone height={48} round />
+        </View>
+      </Skeleton>
+    );
   return <AccountForm account={data.account} canDelete={data.canDelete} />;
 }
 

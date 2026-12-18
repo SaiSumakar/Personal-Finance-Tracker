@@ -32,6 +32,7 @@ export function TransactionRow({ transaction: t, accounts, categories, onLongPre
       subtitle={subtitle}
       onPress={() => router.push({ pathname: "/add", params: { id: t.id } })}
       onLongPress={onLongPress}
+      chevron={false}
       left={
         t.type === "transfer" ? (
           <Icon name="transfer" color={colors.inkMuted} size={18} />

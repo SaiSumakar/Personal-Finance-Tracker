@@ -6,7 +6,7 @@ export default function TabsLayout() {
   return (
     <Tabs
       // Tabs are mounted up front so the first visit does not flash an empty screen.
-      screenOptions={{ headerShown: false, animation: "fade", lazy: false }}
+      screenOptions={{ headerShown: false, animation: "none", lazy: false }}
       tabBar={(props) => <FloatingTabBar {...props} />}
     >
       <Tabs.Screen name="index" options={{ title: "Home" }} />

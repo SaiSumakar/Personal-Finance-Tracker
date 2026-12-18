@@ -31,6 +31,11 @@ export function initializeDatabase(): Promise<Database> {
 
     const database = drizzle(connection);
     await migrate(database, migrations);
+    // Earlier category merges could leave a budget behind for a deleted category, which made
+    // backups unrestorable. Cheap to repeat; a no-op once clean.
+    await connection.execAsync(
+      "DELETE FROM budgets WHERE category_id IS NOT NULL AND category_id NOT IN (SELECT id FROM categories);",
+    );
 
     sqlite = connection;
     db = database;

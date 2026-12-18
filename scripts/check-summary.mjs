@@ -50,6 +50,7 @@ const status = s.budgetStatus(30_000_00, 19_779_50, "2026-12-17", 1);
 assert.equal(status.daysLeft, 15);
 assert.equal(status.left, 10_220_50);
 assert.equal(status.perDay, 68_136);
+assert.equal(status.paceShare, 17 / 31, "17 of 31 days used by the end of the 17th");
 // Expected by end of 17 Dec: 30000 × 17/31 = 16,451.61 → spent 19,779.50 is ahead of pace
 assert.equal(status.state, "fast");
 assert.equal(s.budgetStatus(30_000_00, 10_000_00, "2026-12-17", 1).state, "ok");

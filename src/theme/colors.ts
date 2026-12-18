@@ -13,6 +13,8 @@ export type Palette = {
   accent: string; // primary action only (Add button, selection)
   onAccent: string;
   accentSoft: string; // selected-tab highlight; accent icons sit on it
+  track: string; // the bed under pill tabs, skeleton blocks, tonal fills
+  scrim: string; // behind sheets
   income: string;
   danger: string; // over budget, destructive (always paired with a hatch or icon)
   warning: string; // spending ahead of pace (always paired with words)
@@ -32,6 +34,8 @@ export const light: Palette = {
   accent: "#6B4E9B",
   onAccent: "#FFFFFF",
   accentSoft: "#ECE6F5",
+  track: "#1E2A330F",
+  scrim: "#1E2A3366",
   income: "#1F7A4D",
   danger: "#B3261E",
   warning: "#8A5300",
@@ -60,6 +64,8 @@ export const dark: Palette = {
   accent: "#B7A2DE",
   onAccent: "#1E1530",
   accentSoft: "#342A47",
+  track: "#EDE9E014",
+  scrim: "#05090C99",
   income: "#6CC495",
   danger: "#F2B8B5",
   warning: "#F0C36A",

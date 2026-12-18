@@ -54,6 +54,5 @@ assert.equal(categoryInputSchema.safeParse({ name: "Food", kind: "transfer" }).s
 
 assert.deepEqual(settingsUpdateSchema.parse({ cycleStartDay: 25 }), { cycleStartDay: 25 });
 assert.equal(settingsUpdateSchema.safeParse({ cycleStartDay: 31 }).success, false);
-assert.equal(settingsUpdateSchema.safeParse({ currency: "inr" }).success, false);
 
 console.log("check-schemas: ok");

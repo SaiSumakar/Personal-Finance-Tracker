@@ -37,6 +37,8 @@ export function Screen({ title, showAdd = false, children }: Props) {
         </View>
         {children}
       </ScrollView>
+      {/* Content scrolls under the status bar; this keeps the clock readable over it. */}
+      <View pointerEvents="none" style={[styles.statusBar, { height: top, backgroundColor: colors.ground }]} />
       {showAdd && !ios && (
         <Pressable
           accessibilityRole="button"
@@ -54,6 +56,7 @@ export function Screen({ title, showAdd = false, children }: Props) {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  statusBar: { position: "absolute", top: 0, left: 0, right: 0 },
   titleRow: {
     flexDirection: "row",
     alignItems: "center",

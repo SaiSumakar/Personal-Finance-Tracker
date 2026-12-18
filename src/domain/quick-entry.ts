@@ -1,56 +1,7 @@
-// Pure logic behind the add sheet: keypad editing, simple sums, and guessing the category and
-// account so that "amount + one tap" is a complete transaction.
+// Pure logic behind the add sheet: guessing the category and account from recent history.
 
 import { daysBetween, type LocalDay } from "./dates";
 import type { TransactionType } from "./entities/transaction";
-import { MAX_AMOUNT, parseMoney } from "./money";
-
-export type KeypadKey = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "." | "+" | "-" | "back" | "clear";
-
-const MAX_LENGTH = 24;
-
-/** Applies one keypad press to the amount text, refusing input that could never become valid. */
-export function pressKey(text: string, key: KeypadKey): string {
-  if (key === "clear") return "";
-  if (key === "back") return text.slice(0, -1);
-
-  const term = text.split(/[+-]/).pop() ?? "";
-  const last = text.at(-1);
-
-  if (key === "+" || key === "-") {
-    if (text === "") return text; // amounts can't start negative
-    if (last === "+" || last === "-") return text.slice(0, -1) + key; // swap the operator
-    return text.length < MAX_LENGTH ? text + key : text;
-  }
-  if (text.length >= MAX_LENGTH) return text;
-  if (key === ".") {
-    if (term.includes(".")) return text;
-    return text + (term === "" ? "0." : ".");
-  }
-  // Digit
-  if (term.includes(".") && term.split(".")[1].length >= 2) return text; // paise has two digits
-  if (term === "0") return text.slice(0, -1) + key; // no leading zeros
-  return text + key;
-}
-
-/**
- * Value of the amount text in minor units: "120+80" → 20000. A trailing operator is ignored so
- * the total can show while typing. Null for an empty, broken or non-positive result.
- */
-export function evaluateAmount(text: string): number | null {
-  const expression = text.replace(/[+-]$/, "");
-  if (expression === "") return null;
-  const parts = expression.split(/([+-])/);
-  let total = 0;
-  for (let i = 0; i < parts.length; i += 2) {
-    const value = parseMoney(parts[i]);
-    if (value === null) return null;
-    total += parts[i - 1] === "-" ? -value : value;
-  }
-  return total > 0 && total <= MAX_AMOUNT ? total : null;
-}
-
-export const hasOperator = (text: string) => /\d[+-]\d/.test(text);
 
 /** What quick entry learns from: recent transactions, newest first. */
 export type HistoryItem = {
@@ -122,4 +73,15 @@ export function minorToInput(minor: number): string {
   const rupees = Math.trunc(minor / 100);
   const paise = minor % 100;
   return paise ? `${rupees}.${String(paise).padStart(2, "0")}` : String(rupees);
+}
+
+/**
+ * Keeps what a keyboard sends into the amount field to something parseMoney reads: digits, one
+ * point (a comma counts as one), two decimals, no leading zeros. "₹1,2.345" → "1.23".
+ */
+export function cleanAmountInput(text: string): string {
+  const s = text.replace(/,/g, ".").replace(/[^\d.]/g, "");
+  const [whole, ...rest] = s.split(".");
+  const w = whole.replace(/^0+(?=\d)/, "").slice(0, 13);
+  return rest.length ? `${w || "0"}.${rest.join("").slice(0, 2)}` : w;
 }

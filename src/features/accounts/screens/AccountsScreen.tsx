@@ -6,6 +6,7 @@ import { Dot, Group, ListRow } from "@/components/controls";
 import { EmptyState } from "@/components/EmptyState";
 import { HeaderAdd } from "@/components/HeaderAdd";
 import { container } from "@/di/container";
+import { RowsSkeleton, Skeleton } from "@/components/Skeleton";
 import { useLedgerQuery } from "@/features/ledger/ledger.store";
 import { paletteColor, spacing, useColors } from "@/theme";
 
@@ -34,6 +35,11 @@ export function AccountsScreen() {
         options={{ headerRight: () => <HeaderAdd label="Add account" onPress={() => router.push("/accounts/new")} /> }}
       />
       {error && <EmptyState title="Couldn't load accounts" body={error} />}
+      {!data && !error && (
+        <Skeleton label="Loading accounts">
+          <RowsSkeleton rows={6} />
+        </Skeleton>
+      )}
       {active.length > 0 && <Group title="Active">{active.map(row)}</Group>}
       {archived.length > 0 && <Group title="Archived">{archived.map(row)}</Group>}
     </ScrollView>

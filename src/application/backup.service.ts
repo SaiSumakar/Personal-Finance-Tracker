@@ -4,7 +4,7 @@ import type { BackupRepository } from "@/domain/repositories/backup.repository";
 import { RepositoryError, storage, ValidationError } from "./errors";
 
 /** Settings that belong to this phone, not to the data: a restore keeps this phone's values. */
-const DEVICE_SETTINGS = ["appLock", "lastBackupAt"];
+const DEVICE_SETTINGS = ["lastBackupAt"];
 
 export type BackupPreview = {
   file: BackupFile;

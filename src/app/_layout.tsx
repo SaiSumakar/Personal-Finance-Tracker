@@ -2,11 +2,12 @@ import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useState } from "react";
+import { AppState } from "react-native";
 
 import { SnackbarHost } from "@/components/Snackbar";
 import { DatabaseErrorScreen } from "@/features/startup/DatabaseErrorScreen";
 import { initializeContainer } from "@/di/container";
-import { AppLockGate } from "@/features/lock/AppLockGate";
+import { bumpLedger } from "@/features/ledger/ledger.store";
 import { useSettingsStore } from "@/features/settings/stores/settings.store";
 import { useColors } from "@/theme";
 
@@ -28,6 +29,12 @@ export default function RootLayout() {
 
   useEffect(start, [start]);
 
+  // Screens work out "today" when they load, so reload when the app comes back (e.g. the next morning).
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => state === "active" && bumpLedger());
+    return () => subscription.remove();
+  }, []);
+
   const retry = () => {
     setBoot({ state: "loading" });
     start();
@@ -42,7 +49,7 @@ export default function RootLayout() {
   if (boot.state === "error") return <DatabaseErrorScreen error={boot.error} onRetry={retry} />;
 
   return (
-    <AppLockGate>
+    <>
       <StatusBar style="auto" />
       <Stack
         screenOptions={{
@@ -62,15 +69,12 @@ export default function RootLayout() {
         <Stack.Screen name="backup" options={{ headerShown: true, title: "Backup & restore" }} />
         <Stack.Screen
           name="add"
-          options={{
-            presentation: "formSheet",
-            sheetAllowedDetents: [0.92],
-            sheetGrabberVisible: true,
-            contentStyle: { backgroundColor: colors.surface },
-          }}
+          // The sheet is drawn by the screen itself (components/Sheet): a native form sheet
+          // steals scroll-up gestures to close itself.
+          options={{ presentation: "transparentModal", animation: "none", contentStyle: { backgroundColor: "transparent" } }}
         />
       </Stack>
       <SnackbarHost />
-    </AppLockGate>
+    </>
   );
 }

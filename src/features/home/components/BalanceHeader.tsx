@@ -9,7 +9,8 @@ import { showSnackbar } from "@/components/Snackbar";
 import { formatMoney } from "@/domain/money";
 import { messageOf } from "@/features/ledger/ledger.store";
 import { useSettingsStore } from "@/features/settings/stores/settings.store";
-import { radius, spacing, touchTarget, type, useColors } from "@/theme";
+import { dark } from "@/theme/colors";
+import { paletteColor, radius, spacing, touchTarget, type, useColors } from "@/theme";
 
 type Props = { accounts: AccountWithBalance[]; spent: number; previous: number };
 
@@ -32,20 +33,13 @@ function Guilloche({ color }: { color: string }) {
   );
 }
 
-function paceLine(spent: number, previous: number, hidden: boolean): string {
-  if (hidden) return "Balances hidden";
-  const base = `Spent ${formatMoney(spent)} this month`;
-  const diff = spent - previous;
-  if (previous === 0 || diff === 0) return base;
-  return `${base} · ${formatMoney(Math.abs(diff))} ${diff < 0 ? "less" : "more"} than this point last month`;
-}
-
 export function BalanceHeader({ accounts, spent, previous }: Props) {
   const colors = useColors();
   const hidden = useSettingsStore((s) => s.settings.hideBalances);
-  const locked = useSettingsStore((s) => s.settings.appLock);
   const toggle = useSettingsStore((s) => s.toggleHideBalances);
   const total = accounts.reduce((sum, a) => sum + a.balance, 0);
+  // Against the same point in the previous cycle.
+  const diff = spent - previous;
 
   return (
     <View style={[styles.header, { backgroundColor: colors.header }]}>
@@ -53,7 +47,6 @@ export function BalanceHeader({ accounts, spent, previous }: Props) {
       <View style={styles.row}>
         <View style={styles.label}>
           <Text style={[type.label, { color: colors.onHeader }]}>Total balance</Text>
-          {locked && <Icon name="lock" color={colors.onHeader} size={14} />}
         </View>
         <Pressable
           accessibilityRole="switch"
@@ -66,7 +59,23 @@ export function BalanceHeader({ accounts, spent, previous }: Props) {
         </Pressable>
       </View>
       <Amount value={total} role="balance" color={colors.onHeader} />
-      <Text style={[type.label, styles.pace, { color: colors.onHeader }]}>{paceLine(spent, previous, hidden)}</Text>
+      <View style={styles.paceRow}>
+        <Text style={[type.label, styles.soft, { color: colors.onHeader }]}>
+          Spent <Amount value={spent} role="label" color={colors.onHeader} /> this month
+        </Text>
+        {!hidden && diff !== 0 && previous > 0 && (
+          <View
+            accessible
+            accessibilityLabel={`${formatMoney(Math.abs(diff))} ${diff < 0 ? "less" : "more"} than by this point last month`}
+            style={[styles.pace, { backgroundColor: colors.headerRaised }]}
+          >
+            <Icon name={diff < 0 ? "down" : "up"} color={colors.onHeader} size={14} />
+            <Text style={[type.label, { color: colors.onHeader }]}>
+              {formatMoney(Math.abs(diff))} {diff < 0 ? "less" : "more"} than by now last month
+            </Text>
+          </View>
+        )}
+      </View>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
         {accounts.map((a) => (
@@ -77,10 +86,13 @@ export function BalanceHeader({ accounts, spent, previous }: Props) {
             onPress={() => router.push(`/accounts/${a.id}`)}
             style={[styles.chip, { backgroundColor: colors.headerRaised }]}
           >
-            <Text numberOfLines={1} style={[type.label, { color: colors.onHeader }]}>
-              {a.name}
-            </Text>
-            <Amount value={a.balance} role="label" color={colors.onHeader} />
+            <View style={styles.chipName}>
+              <View style={[styles.dot, { backgroundColor: paletteColor(dark, a.colorIndex) }]} />
+              <Text numberOfLines={1} style={[type.label, styles.soft, styles.flex, { color: colors.onHeader }]}>
+                {a.name}
+              </Text>
+            </View>
+            <Amount value={a.balance} role="body" color={colors.onHeader} style={styles.strong} />
           </Pressable>
         ))}
       </ScrollView>
@@ -89,12 +101,18 @@ export function BalanceHeader({ accounts, spent, previous }: Props) {
 }
 
 const styles = StyleSheet.create({
-  header: { marginHorizontal: spacing.lg, marginBottom: spacing.lg, borderRadius: radius.lg, padding: spacing.lg, gap: spacing.xs, overflow: "hidden" },
+  header: { marginHorizontal: spacing.lg, marginBottom: spacing.md, borderRadius: radius.xl, padding: spacing.lg, gap: spacing.xs, overflow: "hidden" },
   guilloche: { position: "absolute", right: -60, top: -40, opacity: 0.16 },
   row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   label: { flexDirection: "row", alignItems: "center", gap: spacing.xs },
   eye: { width: touchTarget, height: touchTarget, alignItems: "flex-end", justifyContent: "center", marginVertical: -spacing.md },
-  pace: { opacity: 0.9 },
+  soft: { opacity: 0.85 },
+  paceRow: { gap: spacing.sm, alignItems: "flex-start" },
+  pace: { flexDirection: "row", alignItems: "center", gap: 6, borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: 6 },
   chips: { gap: spacing.sm, paddingTop: spacing.md },
-  chip: { borderRadius: radius.md, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, minWidth: 96, maxWidth: 180 },
+  chip: { borderRadius: radius.lg, paddingHorizontal: spacing.md, paddingVertical: spacing.sm + 2, minWidth: 112, maxWidth: 190, gap: 2 },
+  chipName: { flexDirection: "row", alignItems: "center", gap: 6 },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  flex: { flexShrink: 1 },
+  strong: { fontWeight: "600" },
 });

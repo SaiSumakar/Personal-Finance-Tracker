@@ -4,7 +4,7 @@ import { dark, light, type Palette } from "./colors";
 
 export { type } from "./typography";
 export { tabular, type TypeRole } from "./typography";
-export { fabSize, radius, spacing, tabBar, touchTarget } from "./spacing";
+export { controlHeight, fabSize, motion, radius, spacing, tabBar, touchTarget } from "./spacing";
 export type { Palette } from "./colors";
 
 // The theme setting reaches here through Appearance.setColorScheme (settings store).

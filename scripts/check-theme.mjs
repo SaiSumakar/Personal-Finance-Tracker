@@ -36,5 +36,6 @@ for (const [name, p] of Object.entries({ light, dark })) {
   need(`${name} accent on accentSoft`, p.accent, p.accentSoft, 3);
   need(`${name} inkMuted tab icon`, p.inkMuted, p.surface, 3);
   need(`${name} onAccent`, p.onAccent, p.accent, 4.5);
+  need(`${name} accent label on accentSoft`, p.accent, p.accentSoft, 4.5);
 }
 console.log("check-theme: ok");

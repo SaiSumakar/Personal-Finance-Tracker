@@ -8,6 +8,7 @@ import { Button, Chip, Segmented, TextField } from "@/components/controls";
 import { showSnackbar } from "@/components/Snackbar";
 import { container } from "@/di/container";
 import type { Category, CategoryKind } from "@/domain/entities/category";
+import { Bone, Skeleton } from "@/components/Skeleton";
 import { bumpLedger, messageOf, useLedgerQuery } from "@/features/ledger/ledger.store";
 import { paletteColor, spacing, type, useColors } from "@/theme";
 
@@ -23,7 +24,17 @@ export function CategoryFormScreen({ id, kind }: { id: string; kind?: CategoryKi
     return { category, siblings, canDelete: category ? await categoryService.canDelete(id) : false };
   }, `category:${id}`);
 
-  if (!data) return null;
+  if (!data)
+    return (
+      <Skeleton label="Loading">
+        <View style={{ padding: spacing.lg, gap: spacing.lg }}>
+          <Bone height={48} />
+          <Bone height={40} round />
+          <Bone height={48} />
+          <Bone height={48} round />
+        </View>
+      </Skeleton>
+    );
   return <CategoryForm {...data} initialKind={kind ?? "expense"} />;
 }
 

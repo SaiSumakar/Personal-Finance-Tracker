@@ -24,13 +24,15 @@ All tokens live in `src/theme/colors.ts`, one `Palette` per scheme. Every pair b
 | `ink` | `#1E2A33` | `#EDE9E0` | Text, amounts, expenses |
 | `inkMuted` | `#56636D` | `#A3ADB5` | Secondary text, inactive icons |
 | `line` | ink at 12% | paper at 14% | Hairlines, borders, chart tracks |
-| `header` / `onHeader` | `#1E2A33` / `#F4F1EA` | `#22313C` / `#EDE9E0` | Balance header, snackbar, lock screen |
+| `header` / `onHeader` | `#1E2A33` / `#F4F1EA` | `#22313C` / `#EDE9E0` | Balance header, snackbar |
 | `headerRaised` | `#2A3945` | `#2E404D` | Account chips in the header |
 | `headerAccent` | `#C9B6EC` | `#C9B6EC` | "Undo" on snackbars |
 | `accent` / `onAccent` | `#6B4E9B` / white | `#B7A2DE` / `#1E1530` | Primary action (Save, Add), selection only |
-| `accentSoft` | `#ECE6F5` | `#342A47` | Selected tab highlight |
+| `accentSoft` | `#ECE6F5` | `#342A47` | The selected pill (tab bar, pill tabs), selected chips, tonal buttons |
+| `track` | ink at 6% | paper at 8% | The bed under pill tabs, search field, skeleton blocks |
+| `scrim` | ink at 40% | near-black at 60% | Behind sheets |
 | `income` | `#1F7A4D` | `#6CC495` | Income amounts, "on track" |
-| `warning` | `#8A5300` | `#F0C36A` | Ahead of pace, backup reminder (always with words) |
+| `warning` | `#8A5300` | `#F0C36A` | Ahead of pace, the backup line in Settings (always with words) |
 | `danger` | `#B3261E` | `#F2B8B5` | Over budget, delete (always with stripes or words) |
 
 **Category palette** (index stored as `colorIndex`, so dark mode can lift it):
@@ -63,34 +65,51 @@ System face (Roboto / SF Pro). Four roles in `src/theme/typography.ts`; sizes sc
 | `label` | 13 / 18 | 500 | Secondary text, chips, legends, small amounts |
 
 - **Every amount uses tabular figures** (`tabular`), through `<Amount>`: exact Indian grouping (₹1,42,380), paise only when present, a true minus (−₹420), `+` and green for income, and "₹ • • • •" when balances are hidden.
-- **Rank comes from weight and size steps, not from more sizes.** Exception: the add sheet's amount (44) and keypad digits (22).
+- **Rank comes from weight and size steps, not from more sizes.** Exception: the add sheet's amount (48). Button labels are 15/20 weight 600.
 
 ## Space and shape
 
-`src/theme/spacing.ts`: a 4-pt grid (`xs 4 · sm 8 · md 12 · lg 16 · xl 24 · xxl 32`), radii `sm 8 · md 12 · lg 16 · pill`, touch target 48 (covers 44pt on iOS). Screens use `lg` side margins; cards have `lg` padding and `lg` radius with a 1px `line` border, no shadows (the floating tab bar is the only shadowed object, light theme only).
+`src/theme/spacing.ts`: a 4-pt grid (`xs 4 · sm 8 · md 12 · lg 16 · xl 24 · xxl 32`), radii `sm 8 · md 12 · lg 16 · pill`, touch target and control height 48 (covers 44pt on iOS). Anything you choose between or press is a pill: buttons, chips, tabs, the tab bar, the search field. Containers (cards, groups, sheets) keep `lg` corners. Screens use `lg` side margins. Cards and groups are filled `surface` with `xl` (20) corners and no outline: the surface against the ground is the edge. No shadows (the floating tab bar is the only shadowed object, light theme only). Inside a sheet, grouped rows sit on a `track` fill instead of a border.
 
 ## Signature: the guilloche balance header
 
-`BalanceHeader` (Home): a slate `header` card with a faint (16% opacity) concentric-ellipse security-print pattern in `react-native-svg`, holding the total balance, the hide-balances eye, a lock mark when app lock is on, the pace line ("₹X less than this point last month"), and horizontally scrolling account chips. **It is the only decorative element in the app.** Do not reuse the guilloche anywhere else.
+`BalanceHeader` (Home): a slate `header` card with a faint (16% opacity) concentric-ellipse security-print pattern in `react-native-svg`, holding the total balance, the hide-balances eye, "Spent ₹X this month", a pace chip with a trend arrow ("₹X less than by now last month"), and horizontally scrolling account chips with their color dots. **It is the only decorative element in the app.** Do not reuse the guilloche anywhere else.
 
 ## Components (`src/components`)
 
 | Component | Notes |
 |---|---|
 | `Screen` | Large title, scroll body padded clear of the tab bar; Add entry point: title-row `+` on iOS, FAB above the tab bar on Android |
-| `FloatingTabBar` | From AfterWord: one gliding `accentSoft` highlight, icons cross-fade muted → accent, press dip; respects reduced motion; selection haptic |
-| `controls.tsx` | `Button` (filled / outline / danger), `Chip` (optional color dot), `Segmented`, `TextField`, `ListRow` (2-line subtitle, chevron when tappable, long-press as an accessibility action), `Group` (rounded list with hairlines), `Card`, `Dot` |
+| `FloatingTabBar` | A pill bar with one `accentSoft` pill that glides between tabs: the leading edge runs ahead and the trailing edge catches up, so it stretches and settles. Each icon turns accent as the pill covers it. Press dip; reduced motion jumps |
+| `controls.tsx` | `Button` (pill; filled = the one main action, tonal = secondary, outline = neutral, danger; `busy` shows a spinner), `IconButton` (round 48), `Chip` (pill, optional color dot or trailing icon; selected = `accentSoft` + accent edge), `Segmented` (pill tabs with the same liquid glide as the tab bar), `TextField`, `ListRow` (2-line subtitle, chevron unless `chevron={false}`, long-press as an accessibility action), `Group`, `Card`, `Dot` |
+| `Sheet` | Bottom sheet after AfterWord: only the handle and title drag it, so scrolling never closes it; rides the keyboard; footer slot keeps the main button pinned. `inline` for the add route (a transparent modal), Modal otherwise |
+| `PickerSheet`, `Calendar`, `DayOfMonthGrid` | One-choice lists in a sheet; a month grid for dates (no future days); days 1–28 for the month start |
+| `Skeleton` (`Bone`, `CardSkeleton`, `RowsSkeleton`) | Shaped placeholders. First loads wait 180 ms so fast local loads never flicker; when a period, filter or search changes (`useFreshData` in `ledger.store`), the old numbers are hidden and skeletons show at once (`immediate`) until the new ones are on screen. Pulse is still under reduced motion |
 | `Amount` | The only way money is shown |
 | `Icon` | SF Symbols on iOS, Material Symbols on Android, one name per meaning |
 | `Snackbar` | Slate bar with optional action; 6 s with an action, 3 s without; announced to screen readers; sits above the Android FAB |
-| `Donut` | Decorative; the legend carries numbers and taps. Stacks above the legend at large font sizes |
 | `ColorPicker`, `EmptyState`, `HeaderAdd` | |
 
 Charts (`src/features/insights/components`): `TrendChart` (solid = this period, dashed = last; drag to read; screen-reader summary), `CategoryBars` (scaled to the largest; over budget = red + stripes + words). Cards always title charts with a question ("Are you spending faster?").
 
+## Home
+
+Answers "am I okay this month, and where is my money going?" in this order, one card each:
+
+1. **Balance header** (the guilloche signature).
+2. **Safe to spend today**: whole rupees a day, a budget bar with a tick where an even pace would be today, what's left of the budget, and the state as icon + words ("On track for the month", "Ahead of an even pace", "Over budget by ₹X").
+3. **This week**: seven slim bars Monday to Sunday, today in accent, days ahead dashed, a daily average.
+4. **Where it went**: Week / Month / Year pills, one stacked bar in category colors, then ranked rows (tap opens Activity filtered). Skeletons on every pill switch.
+5. **Coming up**: regular payments expected in the next 30 days (or a few days overdue), from `upcomingPayments` in `domain/insights.ts`, with a date tile.
+6. **One insight**, never the "monthly payments" one (Coming up already says it). Insight tone is a tinted chip with icon and word, never a side bar.
+
+Individual transactions live in Activity, one tap away.
+
 ## Motion and feedback
 
-150–250 ms, only to show a change of state: snackbar fade-in-down, tab highlight glide (spring), press dip. No entrance choreography. Reduced motion is honored (tab glide jumps). Haptics (`features/settings/haptics.ts`): success on save, medium impact on delete, selection on tab change. Nothing else buzzes.
+150–420 ms, only to show a change of state: sheets rise 280 ms ease-out and fall 200 ms ease-in; pill glide (lead spring 260 ms, trail 420 ms); snackbar fade-in-down; press dip. No entrance choreography. Reduced motion is honored (pills jump, sheets cut).
+
+Screens: the add sheet is the system keyboard (decimal pad for the amount, text for the note), never a custom keypad. Picking a category only selects it; Save saves. Activity puts search first and filters in a sheet, with removable chips for what is on.
 
 ## Voice
 
@@ -103,7 +122,7 @@ Plain, specific, calm. Say what happened and what to do: "Pick two different acc
 - Contrast is enforced by `check-theme`.
 - Verified on a device at 130% font: legends stack, rows wrap to two lines, nothing clips.
 - States never rely on color alone (see Color rules).
-- The lock screen is modal (`accessibilityViewIsModal`); charts have summaries; the donut is hidden from screen readers in favor of its legend.
+- Sheets are modal (`accessibilityViewIsModal`); charts have summaries; the donut is hidden from screen readers in favor of its legend.
 
 ## Do not
 

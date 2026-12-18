@@ -1,76 +1,76 @@
-import { router } from "expo-router";
-import { Group, ListRow } from "@/components/controls";
 import { EmptyState } from "@/components/EmptyState";
 import { Screen } from "@/components/Screen";
+import { CardSkeleton, Skeleton } from "@/components/Skeleton";
 import { container } from "@/di/container";
-import { today as todayOf } from "@/domain/dates";
+import { today as todayOf, weekRange } from "@/domain/dates";
 import { OVERALL_BUDGET_ID } from "@/domain/entities/budget";
-import { shouldRemindBackup } from "@/domain/backup";
-import { budgetStatus, pace, paceWindow } from "@/domain/summary";
-import { TransactionRow } from "@/features/activity/components/TransactionRow";
+import { budgetStatus, expenseByDay, pace, paceWindow } from "@/domain/summary";
 import { InsightCard } from "@/features/insights/components/InsightCard";
 import { useInsights } from "@/features/insights/use-insights";
 import { useLedgerQuery } from "@/features/ledger/ledger.store";
 import { useSettingsStore } from "@/features/settings/stores/settings.store";
 
-import { BackupReminder } from "../components/BackupReminder";
 import { BalanceHeader } from "../components/BalanceHeader";
+import { ComingUpCard } from "../components/ComingUpCard";
 import { SafeToSpendCard } from "../components/SafeToSpendCard";
+import { WeekCard } from "../components/WeekCard";
 import { WhereItWentCard } from "../components/WhereItWentCard";
 
-const RECENT = 5;
-
-/** "Am I okay this month?" Balance, pace, where money went, what is safe to spend, recent entries. */
+/**
+ * "Am I okay this month, and where is my money going?" Balance and pace, what's safe to spend,
+ * this week, where it went, what's coming up, and the one insight worth reading. Individual
+ * transactions live in Activity.
+ */
 export function HomeScreen() {
   const startDay = useSettingsStore((s) => s.settings.cycleStartDay);
-  const lastBackupAt = useSettingsStore((s) => s.settings.lastBackupAt);
-  // Home shows only the single most important insight; the Insights tab has the rest.
-  const top = useInsights().data?.[0];
+  const insights = useInsights().data;
+  // Coming up already lists regular payments, so Home's one insight is something else.
+  const top = insights?.insights.find((i) => i.kind !== "recurring");
 
   const { data } = useLedgerQuery(async () => {
-    const { accountService, transactionService, categoryService, budgetService } = container();
+    const { accountService, transactionService, budgetService } = container();
     const today = todayOf();
-    const [accounts, recentWindow, recent, categories, budgets, oldest] = await Promise.all([
-      accountService.list({ includeArchived: true }),
+    const [accounts, window, any, budgets] = await Promise.all([
+      accountService.list(),
       transactionService.list({ range: paceWindow(today, startDay), types: ["expense"] }),
-      transactionService.list({ limit: RECENT }),
-      categoryService.list({ includeArchived: true }),
+      transactionService.list({ limit: 1 }),
       budgetService.list(),
-      transactionService.oldestDate(),
     ]);
-    const spending = pace(recentWindow, today, startDay);
+    const spending = pace(window, today, startDay);
     const overall = budgets.find((b) => b.id === OVERALL_BUDGET_ID);
+    // The pace window starts at least a month back, so it always covers this week.
+    const week = weekRange(today);
     return {
-      active: accounts.filter((a) => !a.archivedAt),
-      accounts: new Map(accounts.map((a) => [a.id, a])),
-      categories: new Map(categories.map((c) => [c.id, c])),
-      recent,
+      accounts,
+      empty: any.length === 0,
       spending,
       status: overall ? budgetStatus(overall.amount, spending.spent, today, startDay) : null,
-      oldest,
+      week: { start: week.start, byDay: expenseByDay(window) },
       today,
     };
   }, `home:${startDay}`);
 
   return (
     <Screen title="Trace" showAdd>
+      {!data && (
+        <Skeleton label="Loading your money">
+          <CardSkeleton lines={2} tall={44} />
+          <CardSkeleton lines={2} tall={40} />
+          <CardSkeleton lines={1} tall={72} />
+        </Skeleton>
+      )}
       {data && (
         <>
-          <BalanceHeader accounts={data.active} spent={data.spending.spent} previous={data.spending.previous} />
-          {shouldRemindBackup(lastBackupAt, data.oldest, data.today) && <BackupReminder neverBackedUp={!lastBackupAt} />}
-          {data.recent.length === 0 ? (
+          <BalanceHeader accounts={data.accounts} spent={data.spending.spent} previous={data.spending.previous} />
+          {data.empty ? (
             <EmptyState title="Add your first expense" body="Tap add, type the amount, pick a category. That's it." />
           ) : (
             <>
-              <WhereItWentCard />
               <SafeToSpendCard status={data.status} />
+              <WeekCard start={data.week.start} today={data.today} byDay={data.week.byDay} />
+              <WhereItWentCard />
+              <ComingUpCard upcoming={insights?.upcoming ?? []} today={data.today} />
               {top && <InsightCard insight={top} />}
-              <Group title="Recent">
-                {data.recent.map((t) => (
-                  <TransactionRow key={t.id} transaction={t} accounts={data.accounts} categories={data.categories} />
-                ))}
-                <ListRow title="See all activity" onPress={() => router.navigate("/activity")} />
-              </Group>
             </>
           )}
         </>
@@ -78,4 +78,3 @@ export function HomeScreen() {
     </Screen>
   );
 }
-

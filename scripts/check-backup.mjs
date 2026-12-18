@@ -52,14 +52,14 @@ assert.deepEqual(await ledger(b.repo), await ledger(a.repo), "replace = identica
 await seedOnce(b.ds);
 assert.equal((await b.accounts.list()).length, 2, "restored data isn't topped up with defaults");
 
-// --- Restore keeps this phone's own lock and backup date, not the other phone's
+// --- Restore keeps this phone's own backup date, not the other phone's
 const d = await phone();
 const { SQLiteSettingsRepository } = await import("@/infrastructure/database/repositories/sqlite-settings.repository");
-await new SQLiteSettingsRepository(a.ds).set({ appLock: "1", hideBalances: "1" });
-await new SQLiteSettingsRepository(d.ds).set({ appLock: "0" });
+await new SQLiteSettingsRepository(a.ds).set({ lastBackupAt: "2026-01-01T00:00:00.000Z", hideBalances: "1" });
+await new SQLiteSettingsRepository(d.ds).set({ lastBackupAt: "2026-12-01T00:00:00.000Z" });
 await d.backups.replace(parseBackup((await a.backups.export()).text));
 const dSettings = await new SQLiteSettingsRepository(d.ds).getAll();
-assert.equal(dSettings.appLock, "0", "app lock stays as this phone had it");
+assert.equal(dSettings.lastBackupAt, "2026-12-01T00:00:00.000Z", "backup date stays as this phone had it");
 assert.equal(dSettings.hideBalances, "1", "data preferences come from the backup");
 
 // --- Merge maps the other phone's seeded Cash/Food by name, and is idempotent

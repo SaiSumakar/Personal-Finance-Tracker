@@ -68,6 +68,8 @@ export type BudgetStatus = {
   daysLeft: number;
   /** What can be spent per remaining day to land on budget; 0 when nothing is left. */
   perDay: number;
+  /** Share of the budget an even pace would have used by the end of today (0..1). */
+  paceShare: number;
   /** ok: on track; fast: spending ahead of the calendar; over: budget exceeded. */
   state: "ok" | "fast" | "over";
 };
@@ -78,13 +80,15 @@ export function budgetStatus(budget: number, spent: number, today: LocalDay, sta
   const daysLeft = daysBetween(today, cycle.end); // counts today
   const left = budget - spent;
   // By the end of today you'd have used this much if spending evenly.
-  const expected = (budget * (length - daysLeft + 1)) / length;
+  const paceShare = (length - daysLeft + 1) / length;
+  const expected = budget * paceShare;
   return {
     budget,
     spent,
     left,
     daysLeft,
     perDay: left > 0 ? Math.floor(left / daysLeft) : 0,
+    paceShare,
     state: spent > budget ? "over" : spent > expected ? "fast" : "ok",
   };
 }

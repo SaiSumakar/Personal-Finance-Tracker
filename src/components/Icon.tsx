@@ -23,6 +23,13 @@ const ICONS = {
   merge: { ios: "arrow.triangle.merge", android: "merge" },
   check: { ios: "checkmark", android: "check" },
   transfer: { ios: "arrow.left.arrow.right", android: "swap_horiz" },
+  wallet: { ios: "wallet.pass", android: "account_balance_wallet" },
+  note: { ios: "square.and.pencil", android: "edit_note" },
+  search: { ios: "magnifyingglass", android: "search" },
+  filter: { ios: "line.3.horizontal.decrease", android: "filter_list" },
+  warning: { ios: "exclamationmark.circle", android: "info" },
+  down: { ios: "arrow.down.right", android: "trending_down" },
+  up: { ios: "arrow.up.right", android: "trending_up" },
 } satisfies Record<string, { ios: SFSymbol; android: AndroidSymbol }>;
 
 export type IconName = keyof typeof ICONS;

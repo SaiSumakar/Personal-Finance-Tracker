@@ -7,11 +7,12 @@ import { Amount } from "@/components/Amount";
 import { Card } from "@/components/controls";
 import { EmptyState } from "@/components/EmptyState";
 import { Screen } from "@/components/Screen";
+import { CardSkeleton, Skeleton } from "@/components/Skeleton";
 import { container } from "@/di/container";
 import { addDays, fromLocalDay, inRange, periodRange, shiftPeriod, today, type DayRange, type Period } from "@/domain/dates";
 import { cumulativeSpend, spendingByCategory, topSlices, totals } from "@/domain/summary";
-import { FilterPanel, FilterToggle, PeriodNav } from "@/features/activity/components/PeriodControls";
-import { useLedgerQuery } from "@/features/ledger/ledger.store";
+import { ActiveFilters, FilterButton, FilterSheet, PeriodNav, toggleId } from "@/features/activity/components/PeriodControls";
+import { useFreshData, useLedgerQuery } from "@/features/ledger/ledger.store";
 import { useSettingsStore } from "@/features/settings/stores/settings.store";
 import { paletteColor, radius, spacing, type, useColors } from "@/theme";
 
@@ -42,21 +43,29 @@ export function InsightsScreen() {
   const insights = useInsights();
   const previousRange = shiftPeriod(period, range, -1, startDay);
 
-  const { data } = useLedgerQuery(async () => {
-    const { transactionService, accountService, categoryService, budgetService } = container();
-    const [transactions, accounts, categories, budgets] = await Promise.all([
-      transactionService.list({
+  // Names, colors and budgets don't depend on the filters, so the filter sheet never blinks.
+  const refs = useLedgerQuery(async () => {
+    const { accountService, categoryService, budgetService } = container();
+    const [accounts, categories, budgets] = await Promise.all([
+      accountService.list({ includeArchived: true }),
+      categoryService.list({ includeArchived: true }),
+      budgetService.list(),
+    ]);
+    return { accounts, categories, budgets: new Map(budgets.map((b) => [b.categoryId, b.amount])) };
+  }, "insights-refs").data;
+  const query = useLedgerQuery(
+    () =>
+      container().transactionService.list({
         range: { start: previousRange.start, end: range.end },
         types: ["expense", "income"],
         accountIds,
         categoryIds,
       }),
-      accountService.list({ includeArchived: true }),
-      categoryService.list({ includeArchived: true }),
-      budgetService.list(),
-    ]);
-    return { transactions, accounts, categories, budgets: new Map(budgets.map((b) => [b.categoryId, b.amount])) };
-  }, JSON.stringify(["insights-charts", range, previousRange, accountIds, categoryIds]));
+    JSON.stringify(["insights-charts", range, previousRange, accountIds, categoryIds]),
+  );
+  // Undefined while a new period or filter loads and its charts are built: skeletons then.
+  const transactions = useFreshData(query);
+  const data = transactions && refs ? { transactions, ...refs } : undefined;
 
   const now = today();
   const current = data?.transactions.filter((t) => inRange(t.date, range)) ?? [];
@@ -65,7 +74,7 @@ export function InsightsScreen() {
   const previousSeries = cumulativeSpend(data?.transactions ?? [], previousRange, bucket);
   const sums = totals(current);
   const kept = sums.income > 0 ? (sums.income - sums.expense) / sums.income : null;
-  const categories = new Map(data?.categories.map((c) => [c.id, c]) ?? []);
+  const categories = new Map(refs?.categories.map((c) => [c.id, c]) ?? []);
   const bars = topSlices(spendingByCategory(current), 8).map((s) => {
     const category = s.categoryId ? categories.get(s.categoryId) : undefined;
     return {
@@ -86,10 +95,10 @@ export function InsightsScreen() {
 
   return (
     <Screen title="Insights">
-      {insights.data && insights.data.length > 0 && (
+      {insights.data && insights.data.insights.length > 0 && (
         <View style={styles.cards}>
           <Text style={[type.label, styles.section, { color: colors.inkMuted }]}>THIS MONTH</Text>
-          {insights.data.slice(0, MAX_CARDS).map((insight) => (
+          {insights.data.insights.slice(0, MAX_CARDS).map((insight) => (
             <InsightCard key={`${insight.kind}:${insight.categoryId ?? ""}`} insight={insight} />
           ))}
         </View>
@@ -104,20 +113,44 @@ export function InsightsScreen() {
             setPeriod(p);
             setRange(r);
           }}
+          aside={<FilterButton count={accountIds.length + categoryIds.length} onPress={() => setShowFilters(true)} />}
         />
-        <View style={styles.filterRow}>
-          <FilterToggle open={showFilters} count={accountIds.length + categoryIds.length} onPress={() => setShowFilters(!showFilters)} />
-        </View>
-        <FilterPanel
-          open={showFilters}
-          accounts={data?.accounts ?? []}
-          categories={data?.categories.filter((c) => c.kind === "expense") ?? []}
-          accountIds={accountIds}
-          categoryIds={categoryIds}
-          onAccountIds={setAccountIds}
-          onCategoryIds={setCategoryIds}
+        <ActiveFilters
+          filters={[
+            ...accountIds.map((id) => ({
+              key: `a:${id}`,
+              label: refs?.accounts.find((a) => a.id === id)?.name ?? "Account",
+              onRemove: () => setAccountIds(toggleId(accountIds, id)),
+            })),
+            ...categoryIds.map((id) => ({
+              key: `c:${id}`,
+              label: categories.get(id)?.name ?? "Category",
+              onRemove: () => setCategoryIds(toggleId(categoryIds, id)),
+            })),
+          ]}
         />
       </View>
+      <FilterSheet
+        open={showFilters}
+        onClose={() => setShowFilters(false)}
+        accounts={refs?.accounts ?? []}
+        categories={refs?.categories.filter((c) => c.kind === "expense") ?? []}
+        accountIds={accountIds}
+        categoryIds={categoryIds}
+        onAccountIds={setAccountIds}
+        onCategoryIds={setCategoryIds}
+        onClear={() => {
+          setAccountIds([]);
+          setCategoryIds([]);
+        }}
+      />
+
+      {!data && (
+        <Skeleton label="Loading charts" immediate>
+          <CardSkeleton lines={1} tall={160} />
+          <CardSkeleton lines={4} />
+        </Skeleton>
+      )}
 
       {data && current.length === 0 ? (
         <EmptyState title="Nothing to chart here" body="No spending or income in this period with these filters." />
@@ -178,7 +211,6 @@ const styles = StyleSheet.create({
   cards: { marginBottom: spacing.md },
   section: { marginHorizontal: spacing.lg, marginBottom: spacing.sm, letterSpacing: 0.6 },
   controls: { marginHorizontal: spacing.lg, marginBottom: spacing.lg, gap: spacing.md },
-  filterRow: { flexDirection: "row" },
   flow: { gap: spacing.xs },
   flowHead: { flexDirection: "row", justifyContent: "space-between" },
   track: { height: 10, borderRadius: radius.pill, overflow: "hidden" },

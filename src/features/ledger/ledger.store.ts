@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useState } from "react";
+import { useDeferredValue, useEffect, useEffectEvent, useMemo, useState } from "react";
 import { create } from "zustand";
 
 // One counter for "the data changed". Every write bumps it; every read hook re-runs on it.
@@ -7,7 +7,7 @@ const useLedgerStore = create(() => ({ version: 0 }));
 
 export const bumpLedger = () => useLedgerStore.setState((s) => ({ version: s.version + 1 }));
 
-type Result<T> = { stamp: string; data?: T; error: string | null };
+type Result<T> = { stamp: string; key: string | null; data?: T; error: string | null };
 
 /**
  * Runs `load` on mount, whenever `key` changes, and after every ledger write. `key` names what
@@ -15,24 +15,65 @@ type Result<T> = { stamp: string; data?: T; error: string | null };
  */
 export function useLedgerQuery<T>(load: () => Promise<T>, key: string) {
   const version = useLedgerStore((s) => s.version);
-  const [result, setResult] = useState<Result<T>>({ stamp: "", error: null });
+  const [result, setResult] = useState<Result<T>>({ stamp: "", key: null, error: null });
   const stamp = `${key}#${version}`;
   const run = useEffectEvent(load);
 
   useEffect(() => {
     let current = true;
     run()
-      .then((data) => current && setResult({ stamp, data, error: null }))
+      .then((data) => current && setResult({ stamp, key, data, error: null }))
       .catch((error: unknown) =>
-        current && setResult((r) => ({ ...r, stamp, error: error instanceof Error ? error.message : String(error) })),
+        current && setResult((r) => ({ ...r, stamp, key, error: error instanceof Error ? error.message : String(error) })),
       );
     return () => {
       current = false;
     };
+    // key is part of stamp.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stamp]);
 
-  return { data: result.data, error: result.error, loading: result.stamp !== stamp };
+  return {
+    data: result.data,
+    error: result.error,
+    loading: result.stamp !== stamp,
+    /** Which inputs `data` belongs to, and which are current. */
+    dataKey: result.key,
+    key,
+  };
 }
+
+/**
+ * For screens whose inputs change under the person's finger (period, filters, search). Returns
+ * data only when it belongs to the inputs on screen, and lets React build it at low priority so
+ * the tabs answer at once and a long list doesn't block them. Undefined while a new period or
+ * filter loads or renders: draw skeletons then. A ledger write (same inputs) keeps the old data
+ * on screen until the new is ready, so saving never flashes skeletons.
+ */
+export function useFreshData<T>(query: { data?: T; dataKey: string | null; key: string }): T | undefined {
+  const tagged = useMemo(() => ({ key: query.dataKey, data: query.data }), [query.dataKey, query.data]);
+  // useDeferredValue keeps showing the previous value while it renders the next, so check whose it is.
+  const shown = useDeferredValue(tagged);
+  const settled = useSettled(query.key);
+  return shown.key === query.key && settled ? shown.data : undefined;
+}
+
+/**
+ * False for MIN_SKELETON_MS after `key` changes (true from the first render). A local query often
+ * answers in a few frames; without this floor a switch skeleton would only flash.
+ */
+export function useSettled(key: string): boolean {
+  const [settledKey, setSettledKey] = useState(key);
+  useEffect(() => {
+    if (settledKey === key) return;
+    const timer = setTimeout(() => setSettledKey(key), MIN_SKELETON_MS);
+    return () => clearTimeout(timer);
+  }, [key, settledKey]);
+  return settledKey === key;
+}
+
+/** Once inputs change, skeletons stay at least this long so they read as loading, not a flicker. */
+const MIN_SKELETON_MS = 300;
 
 /** The message to show a person for a failed action. */
 export const messageOf = (error: unknown) => (error instanceof Error ? error.message : "Something went wrong.");

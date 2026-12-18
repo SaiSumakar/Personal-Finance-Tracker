@@ -1,61 +1,65 @@
 import { format } from "date-fns";
 import { router } from "expo-router";
-import { StyleSheet, Switch, Text } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 
-import { Group, ListRow } from "@/components/controls";
+import { Group, ListRow, Segmented } from "@/components/controls";
+import { Icon } from "@/components/Icon";
 import { Screen } from "@/components/Screen";
 import { showSnackbar } from "@/components/Snackbar";
-import { messageOf } from "@/features/ledger/ledger.store";
-import { authenticate, canUseAppLock } from "@/features/lock/app-lock";
+import { container } from "@/di/container";
+import { shouldRemindBackup } from "@/domain/backup";
+import { today } from "@/domain/dates";
+import type { Theme } from "@/domain/entities/settings";
+import { messageOf, useLedgerQuery } from "@/features/ledger/ledger.store";
 import { useSettingsStore } from "@/features/settings/stores/settings.store";
 import { spacing, type, useColors } from "@/theme";
 
+const THEME_OPTIONS = [
+  { value: "system", label: "System" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+] as const;
+
 export default function SettingsRoute() {
   const colors = useColors();
-  const { appLock, lastBackupAt } = useSettingsStore((s) => s.settings);
+  const { theme, lastBackupAt } = useSettingsStore((s) => s.settings);
   const update = useSettingsStore((s) => s.update);
+  const { data: oldest } = useLedgerQuery(() => container().transactionService.oldestDate(), "oldest");
+  const remind = oldest !== undefined && shouldRemindBackup(lastBackupAt, oldest, today());
 
-  // Turning the lock on or off both need the person to prove it's them.
-  const toggleLock = async (on: boolean) => {
-    try {
-      if (on && !(await canUseAppLock())) {
-        showSnackbar("Set up a screen lock (PIN, pattern or fingerprint) on your phone first.");
-        return;
-      }
-      if (!(await authenticate(on ? "Turn on app lock" : "Turn off app lock"))) return;
-      await update({ appLock: on });
-      showSnackbar(on ? "App lock on" : "App lock off");
-    } catch (e) {
-      showSnackbar(messageOf(e));
-    }
-  };
+  const setTheme = (next: Theme) => update({ theme: next }).catch((e: unknown) => showSnackbar(messageOf(e)));
 
   return (
     <Screen title="Settings">
       <Group title="Money">
         <ListRow title="Accounts" subtitle="Cash, bank, cards, wallets" onPress={() => router.push("/accounts")} />
         <ListRow title="Categories" subtitle="Rename, recolor, merge" onPress={() => router.push("/categories")} />
-        <ListRow title="Budgets" subtitle="Monthly budget and salary day" onPress={() => router.push("/budgets")} />
+        <ListRow title="Budgets" subtitle="Monthly budget and the day your month starts" onPress={() => router.push("/budgets")} />
       </Group>
-      <Group title="Privacy & data">
-        <ListRow
-          title="App lock"
-          subtitle="Ask for fingerprint, face or PIN to open Trace"
-          right={
-            <Switch
-              accessibilityLabel="App lock"
-              value={appLock}
-              onValueChange={(on) => void toggleLock(on)}
-              trackColor={{ true: colors.accent, false: colors.line }}
-            />
-          }
-        />
+
+      <View style={styles.block}>
+        <Text style={[type.label, styles.heading, { color: colors.inkMuted }]}>Appearance</Text>
+        <Segmented options={THEME_OPTIONS} value={theme} onChange={(t) => void setTheme(t)} />
+      </View>
+
+      <Group title="Your data">
         <ListRow
           title="Backup & restore"
           subtitle={lastBackupAt ? `Last backup ${format(lastBackupAt, "d MMM yyyy")}` : "Never backed up"}
           onPress={() => router.push("/backup")}
         />
       </Group>
+      {remind && (
+        <View style={styles.warning}>
+          <Icon name="warning" color={colors.warning} size={16} />
+          <Text style={[type.label, styles.warningText, { color: colors.warning }]}>
+            {lastBackupAt
+              ? "Your last backup is over a month old. Export a new one to keep recent entries safe."
+              : "Your data lives only on this phone. Export a backup so you don't lose it."}
+          </Text>
+        </View>
+      )}
+
       <Text style={[type.label, styles.privacy, { color: colors.inkMuted }]}>
         Stored only on this phone. Trace never uploads your data.
       </Text>
@@ -64,5 +68,9 @@ export default function SettingsRoute() {
 }
 
 const styles = StyleSheet.create({
+  block: { marginHorizontal: spacing.lg, marginBottom: spacing.xl, gap: spacing.sm },
+  heading: { textTransform: "uppercase", letterSpacing: 0.6 },
+  warning: { flexDirection: "row", gap: spacing.sm, marginHorizontal: spacing.lg + spacing.xs, marginTop: -spacing.md, marginBottom: spacing.xl },
+  warningText: { flex: 1 },
   privacy: { marginHorizontal: spacing.lg },
 });
