@@ -4,6 +4,7 @@ import { check, index, integer, sqliteTable, text } from "drizzle-orm/sqlite-cor
 import { TRANSACTION_TYPES } from "@/domain/entities/transaction";
 
 import { accounts } from "./accounts";
+import { timestamps } from "./columns";
 import { categories } from "./categories";
 
 export const transactions = sqliteTable(
@@ -22,8 +23,7 @@ export const transactions = sqliteTable(
     // Local calendar day, "YYYY-MM-DD".
     date: text("date").notNull(),
     note: text("note"),
-    createdAt: integer("created_at", { mode: "timestamp" }).notNull().default(sql`(unixepoch())`),
-    updatedAt: integer("updated_at", { mode: "timestamp" }).notNull().default(sql`(unixepoch())`),
+    ...timestamps,
   },
   (t) => [
     index("transactions_date_idx").on(t.date),

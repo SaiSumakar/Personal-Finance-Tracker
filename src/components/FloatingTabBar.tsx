@@ -1,17 +1,12 @@
 import type { BottomTabBarProps } from "expo-router/js-tabs";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Pressable, StyleSheet, View, useColorScheme } from "react-native";
-import Animated, {
-  type SharedValue,
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withSpring,
-} from "react-native-reanimated";
+import Animated, { type SharedValue, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Icon, type IconName } from "@/components/Icon";
-import { motion, radius, spacing, tabBar, useColors, type Palette } from "@/theme";
+import { useLiquidPill } from "@/components/useLiquidPill";
+import { radius, spacing, tabBar, useColors, type Palette } from "@/theme";
 
 // Ported from AfterWord's FloatingTabBar; icons and colors follow Trace's theme.
 
@@ -32,27 +27,12 @@ export function FloatingTabBar({ state, descriptors, emitter, navigateToTab, ins
   const colors = useColors();
   const dark = useColorScheme() === "dark";
 
-  // One pill, its two edges in tab units. The edge in the direction of travel leads and the
-  // other trails, so the pill stretches toward the new tab and then settles: a liquid glide.
   const [barWidth, setBarWidth] = useState(0);
-  const tabWidth = Math.max(barWidth - tabBar.padding * 2, 0) / state.routes.length;
-  const left = useSharedValue(state.index);
-  const right = useSharedValue(state.index + 1);
-  const reduceMotion = useReducedMotion();
-  useEffect(() => {
-    if (reduceMotion) {
-      left.set(state.index);
-      right.set(state.index + 1);
-      return;
-    }
-    const forward = state.index >= left.get();
-    left.set(withSpring(state.index, forward ? motion.trail : motion.lead));
-    right.set(withSpring(state.index + 1, forward ? motion.lead : motion.trail));
-  }, [left, right, state.index, reduceMotion]);
-  const glide = useAnimatedStyle(() => ({
-    left: tabBar.padding + left.value * tabWidth,
-    width: Math.max(right.value - left.value, 0) * tabWidth,
-  }));
+  const { style: glide, left, right, reduceMotion } = useLiquidPill(
+    state.index,
+    Math.max(barWidth - tabBar.padding * 2, 0) / state.routes.length,
+    tabBar.padding,
+  );
 
   return (
     <View style={[styles.position, { bottom: tabBarBottom(insets.bottom) }]} pointerEvents="box-none">

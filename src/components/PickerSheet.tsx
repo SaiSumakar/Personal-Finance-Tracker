@@ -1,11 +1,12 @@
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
+import { Dot } from "@/components/controls";
 import { Icon } from "@/components/Icon";
 import { Sheet } from "@/components/Sheet";
-import { radius, spacing, type, useColors } from "@/theme";
+import { radius, spacing, strong, type, useColors } from "@/theme";
 
-export type PickerItem = { id: string; label: string; color?: string; detail?: ReactNode };
+type PickerItem = { id: string; label: string; color?: string; detail?: ReactNode };
 
 /** A sheet listing choices; tapping one picks it and closes the sheet. */
 export function PickerSheet({
@@ -41,8 +42,8 @@ export function PickerSheet({
               }}
               style={[styles.row, selected && { backgroundColor: colors.accentSoft }]}
             >
-              {item.color && <View style={[styles.dot, { backgroundColor: item.color }]} />}
-              <Text numberOfLines={1} style={[type.body, styles.label, { color: colors.ink }, selected && styles.strong]}>
+              {item.color && <Dot color={item.color} size={12} />}
+              <Text numberOfLines={1} style={[type.body, styles.label, { color: colors.ink }, selected && strong]}>
                 {item.label}
               </Text>
               {item.detail}
@@ -66,8 +67,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     overflow: "hidden",
   },
-  dot: { width: 12, height: 12, borderRadius: 6 },
   label: { flex: 1 },
-  strong: { fontWeight: "600" },
   check: { width: 20 },
 });

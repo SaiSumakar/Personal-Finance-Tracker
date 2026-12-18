@@ -2,7 +2,7 @@ import { router } from "expo-router";
 import { StyleSheet, View } from "react-native";
 
 import { Amount } from "@/components/Amount";
-import { ListRow } from "@/components/controls";
+import { Dot, ListRow } from "@/components/controls";
 import { Icon } from "@/components/Icon";
 import type { Account } from "@/domain/entities/account";
 import type { Category } from "@/domain/entities/category";
@@ -37,7 +37,10 @@ export function TransactionRow({ transaction: t, accounts, categories, onLongPre
         t.type === "transfer" ? (
           <Icon name="transfer" color={colors.inkMuted} size={18} />
         ) : (
-          <View style={[styles.dot, { backgroundColor: category ? paletteColor(colors, category.colorIndex) : colors.line }]} />
+          // Two points either side match the 18pt transfer icon, so titles line up.
+          <View style={styles.lead}>
+            <Dot color={category ? paletteColor(colors, category.colorIndex) : colors.line} />
+          </View>
         )
       }
       right={<Amount value={t.amount} kind={t.type === "transfer" ? "plain" : t.type} />}
@@ -46,5 +49,5 @@ export function TransactionRow({ transaction: t, accounts, categories, onLongPre
 }
 
 const styles = StyleSheet.create({
-  dot: { width: 14, height: 14, borderRadius: 7, marginHorizontal: 2 },
+  lead: { marginHorizontal: 2 },
 });

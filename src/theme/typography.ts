@@ -12,3 +12,6 @@ export type TypeRole = keyof typeof type;
 
 /** Every amount uses tabular figures so columns of numbers line up. */
 export const tabular: TextStyle = { fontVariant: ["tabular-nums"] };
+
+/** The one emphasis weight: selected chips and tabs, day headings, figures that lead. */
+export const strong: TextStyle = { fontWeight: "600" };

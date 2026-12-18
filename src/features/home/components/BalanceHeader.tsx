@@ -4,13 +4,13 @@ import Svg, { Circle, Ellipse, G } from "react-native-svg";
 
 import type { AccountWithBalance } from "@/application/account.service";
 import { Amount } from "@/components/Amount";
+import { Dot } from "@/components/controls";
 import { Icon } from "@/components/Icon";
-import { showSnackbar } from "@/components/Snackbar";
 import { formatMoney } from "@/domain/money";
-import { messageOf } from "@/features/ledger/ledger.store";
+import { notifyError } from "@/features/ledger/ledger.store";
 import { useSettingsStore } from "@/features/settings/stores/settings.store";
 import { dark } from "@/theme/colors";
-import { paletteColor, radius, spacing, touchTarget, type, useColors } from "@/theme";
+import { card, paletteColor, radius, spacing, strong, touchTarget, type, useColors } from "@/theme";
 
 type Props = { accounts: AccountWithBalance[]; spent: number; previous: number };
 
@@ -52,7 +52,7 @@ export function BalanceHeader({ accounts, spent, previous }: Props) {
           accessibilityRole="switch"
           accessibilityState={{ checked: hidden }}
           accessibilityLabel="Hide balances"
-          onPress={() => toggle().catch((e: unknown) => showSnackbar(messageOf(e)))}
+          onPress={() => toggle().catch(notifyError)}
           style={styles.eye}
         >
           <Icon name={hidden ? "hide" : "show"} color={colors.onHeader} size={20} />
@@ -87,12 +87,12 @@ export function BalanceHeader({ accounts, spent, previous }: Props) {
             style={[styles.chip, { backgroundColor: colors.headerRaised }]}
           >
             <View style={styles.chipName}>
-              <View style={[styles.dot, { backgroundColor: paletteColor(dark, a.colorIndex) }]} />
+              <Dot color={paletteColor(dark, a.colorIndex)} size={8} />
               <Text numberOfLines={1} style={[type.label, styles.soft, styles.flex, { color: colors.onHeader }]}>
                 {a.name}
               </Text>
             </View>
-            <Amount value={a.balance} role="body" color={colors.onHeader} style={styles.strong} />
+            <Amount value={a.balance} role="body" color={colors.onHeader} style={strong} />
           </Pressable>
         ))}
       </ScrollView>
@@ -101,7 +101,7 @@ export function BalanceHeader({ accounts, spent, previous }: Props) {
 }
 
 const styles = StyleSheet.create({
-  header: { marginHorizontal: spacing.lg, marginBottom: spacing.md, borderRadius: radius.xl, padding: spacing.lg, gap: spacing.xs, overflow: "hidden" },
+  header: { ...card, gap: spacing.xs, overflow: "hidden" },
   guilloche: { position: "absolute", right: -60, top: -40, opacity: 0.16 },
   row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   label: { flexDirection: "row", alignItems: "center", gap: spacing.xs },
@@ -112,7 +112,5 @@ const styles = StyleSheet.create({
   chips: { gap: spacing.sm, paddingTop: spacing.md },
   chip: { borderRadius: radius.lg, paddingHorizontal: spacing.md, paddingVertical: spacing.sm + 2, minWidth: 112, maxWidth: 190, gap: 2 },
   chipName: { flexDirection: "row", alignItems: "center", gap: 6 },
-  dot: { width: 8, height: 8, borderRadius: 4 },
   flex: { flexShrink: 1 },
-  strong: { fontWeight: "600" },
 });

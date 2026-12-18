@@ -1,7 +1,7 @@
 // Pure logic behind the add sheet: guessing the category and account from recent history.
 
 import { daysBetween, type LocalDay } from "./dates";
-import type { TransactionType } from "./entities/transaction";
+import { noteKey, type TransactionType } from "./entities/transaction";
 
 /** What quick entry learns from: recent transactions, newest first. */
 export type HistoryItem = {
@@ -45,7 +45,7 @@ export function rankCategories(categoryIds: string[], history: HistoryItem[], no
     .map((c) => c.id);
 }
 
-const firstWord = (note: string | null) => note?.trim().toLowerCase().split(/\s+/)[0] ?? "";
+const firstWord = (note: string | null) => noteKey(note).split(" ")[0];
 
 /** The category last used with a note that starts with the same word ("swiggy dinner" → Food). */
 export function suggestCategoryForNote(note: string, type: TransactionType, history: HistoryItem[]): string | null {
@@ -55,24 +55,10 @@ export function suggestCategoryForNote(note: string, type: TransactionType, hist
   return match?.categoryId ?? null;
 }
 
-/** The account last used with this category, if it's still active; otherwise the fallback. */
-export function suggestAccount(
-  categoryId: string,
-  history: HistoryItem[],
-  activeAccountIds: string[],
-  fallback: string | null,
-): string | null {
+/** The account last used with this category, if it's still active; otherwise the first active one. */
+export function suggestAccount(categoryId: string, history: HistoryItem[], activeAccountIds: string[]): string | null {
   const last = history.find((item) => item.categoryId === categoryId && activeAccountIds.includes(item.accountId));
-  if (last) return last.accountId;
-  if (fallback && activeAccountIds.includes(fallback)) return fallback;
-  return activeAccountIds[0] ?? null;
-}
-
-/** Minor units back to keypad text, for editing: 125050 → "1250.50", 120000 → "1200". */
-export function minorToInput(minor: number): string {
-  const rupees = Math.trunc(minor / 100);
-  const paise = minor % 100;
-  return paise ? `${rupees}.${String(paise).padStart(2, "0")}` : String(rupees);
+  return last?.accountId ?? activeAccountIds[0] ?? null;
 }
 
 /**

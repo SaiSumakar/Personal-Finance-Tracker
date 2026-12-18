@@ -4,6 +4,7 @@ import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-n
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useTabBarSpace } from "@/components/FloatingTabBar";
+import { HeaderAdd } from "@/components/HeaderAdd";
 import { Icon } from "@/components/Icon";
 import { fabSize, radius, spacing, touchTarget, type, useColors } from "@/theme";
 
@@ -30,9 +31,9 @@ export function Screen({ title, showAdd = false, children }: Props) {
             {title}
           </Text>
           {showAdd && ios && (
-            <Pressable accessibilityRole="button" accessibilityLabel="Add transaction" onPress={openAdd} style={styles.iosAdd}>
-              <Icon name="add" color={colors.accent} size={26} />
-            </Pressable>
+            <View style={styles.iosAdd}>
+              <HeaderAdd label="Add transaction" onPress={openAdd} size={26} />
+            </View>
           )}
         </View>
         {children}

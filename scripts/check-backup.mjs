@@ -34,7 +34,7 @@ const ledger = async (repo) => {
 
 // --- A phone with some history
 const a = await phone();
-const bank = await a.accounts.create({ name: "HDFC", type: "bank", openingBalance: 5_000_00, colorIndex: 1, icon: null });
+const bank = await a.accounts.create({ name: "HDFC", type: "bank", openingBalance: 5_000_00, colorIndex: 1 });
 await a.txs.create({ type: "expense", amount: 420_50, accountId: a.cash.id, categoryId: a.food.id, date: "2026-12-17", note: "Swiggy" });
 await a.txs.create({ type: "transfer", amount: 1_000_00, accountId: bank.id, toAccountId: a.cash.id, date: "2026-12-16" });
 await new SQLiteBudgetRepository(a.ds).upsert({ categoryId: null, amount: 30_000_00 });
@@ -97,6 +97,11 @@ refused(variant((f) => (f.data.budgets[0].categoryId = "nowhere")), /missing cat
 refused(variant((f) => f.data.accounts.push({ ...f.data.accounts[0] })), /share an id/);
 refused(variant((f) => (f.data.accounts[0].extra = "x")), /damaged/);
 await assert.rejects(b.backups.preview("{}"), ValidationError);
+
+// --- Files made before `icon` was dropped still restore, without it
+const legacy = parseBackup(variant((f) => [...f.data.accounts, ...f.data.categories].forEach((r) => (r.icon = null))));
+assert.equal("icon" in legacy.data.accounts[0] || "icon" in legacy.data.categories[0], false, "icon left out");
+await b.backups.replace(legacy);
 
 // --- A file that passes the checks but breaks a database rule changes nothing
 const before = await ledger(b.repo);

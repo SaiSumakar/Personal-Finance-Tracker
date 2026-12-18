@@ -1,9 +1,9 @@
 import { router } from "expo-router";
 import { StyleSheet, Text, View } from "react-native";
-import Svg, { Defs, Line, Pattern, Rect } from "react-native-svg";
 
 import { Amount } from "@/components/Amount";
 import { Button, Card } from "@/components/controls";
+import { HatchedFill } from "@/components/HatchedFill";
 import { Icon, type IconName } from "@/components/Icon";
 import { formatMoney } from "@/domain/money";
 import type { BudgetStatus } from "@/domain/summary";
@@ -22,15 +22,7 @@ function Meter({ status }: { status: BudgetStatus }) {
   return (
     <View>
       <View style={[styles.track, { backgroundColor: colors.track }]}>
-        <Svg width={`${ratio * 100}%`} height={METER_HEIGHT}>
-          <Defs>
-            <Pattern id="hatch" width={6} height={6} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-              <Line x1={0} y1={0} x2={0} y2={6} stroke={colors.surface} strokeWidth={2} />
-            </Pattern>
-          </Defs>
-          <Rect width="100%" height={METER_HEIGHT} rx={METER_HEIGHT / 2} fill={fill} />
-          {status.state === "over" && <Rect width="100%" height={METER_HEIGHT} fill="url(#hatch)" />}
-        </Svg>
+        <HatchedFill id="meter-hatch" ratio={ratio} height={METER_HEIGHT} color={fill} hatched={status.state === "over"} rounded />
       </View>
       {status.state !== "over" && (
         <View style={[styles.tick, { left: `${status.paceShare * 100}%`, backgroundColor: colors.ink }]} />

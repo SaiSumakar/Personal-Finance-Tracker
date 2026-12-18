@@ -1,5 +1,7 @@
 // Typed errors services throw; stores show `message` to the user as-is, so write it for people.
 
+import type { z } from "zod";
+
 /** Input broke a rule. `fields` maps a form field to its message. */
 export class ValidationError extends Error {
   readonly fields: Record<string, string>;
@@ -49,13 +51,23 @@ export function errorChainText(error: unknown): string {
 }
 
 /** A zod failure as a ValidationError: the first issue as the message, one message per field. */
-export function validationErrorFrom(issues: readonly { path: readonly PropertyKey[]; message: string }[]): ValidationError {
+function validationErrorFrom(issues: readonly { path: readonly PropertyKey[]; message: string }[]): ValidationError {
   const fields: Record<string, string> = {};
   for (const issue of issues) {
     const field = String(issue.path[0] ?? "form");
     fields[field] ??= issue.message;
   }
   return new ValidationError(issues[0]?.message ?? "Check the highlighted fields.", fields);
+}
+
+/** One field's error, as both the message and that field's message. */
+export const fieldError = (field: string, message: string) => new ValidationError(message, { [field]: message });
+
+/** Checks input against `schema`: the parsed value, or a ValidationError for the form. */
+export function parseInput<S extends z.ZodType>(schema: S, raw: unknown): z.output<S> {
+  const result = schema.safeParse(raw);
+  if (!result.success) throw validationErrorFrom(result.error.issues);
+  return result.data;
 }
 
 const isTyped = (error: unknown) =>

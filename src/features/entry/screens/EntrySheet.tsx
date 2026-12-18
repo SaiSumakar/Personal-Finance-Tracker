@@ -1,4 +1,3 @@
-import { format } from "date-fns";
 import { router } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
@@ -6,20 +5,21 @@ import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from "react-na
 import type { AccountWithBalance } from "@/application/account.service";
 import { Amount } from "@/components/Amount";
 import { Calendar } from "@/components/Calendar";
-import { Button, Chip, IconButton, Segmented } from "@/components/controls";
+import { Button, Chip, Field, IconButton, Segmented, useInputColors } from "@/components/controls";
 import { Icon, type IconName } from "@/components/Icon";
 import { PickerSheet } from "@/components/PickerSheet";
 import { Sheet } from "@/components/Sheet";
 import { Bone, Skeleton } from "@/components/Skeleton";
 import { showSnackbar } from "@/components/Snackbar";
 import { container } from "@/di/container";
-import { addDays, fromLocalDay, today as todayOf, type LocalDay } from "@/domain/dates";
+import { addDays, dayLabel, today as todayOf, type LocalDay } from "@/domain/dates";
 import type { Category } from "@/domain/entities/category";
 import type { Transaction, TransactionType } from "@/domain/entities/transaction";
-import { formatMoney, parseMoney } from "@/domain/money";
-import { cleanAmountInput, minorToInput, rankCategories, suggestAccount, suggestCategoryForNote, type HistoryItem } from "@/domain/quick-entry";
+import { formatMoney, minorToInput, parseMoney } from "@/domain/money";
+import { cleanAmountInput, rankCategories, suggestAccount, suggestCategoryForNote, type HistoryItem } from "@/domain/quick-entry";
+import { confirmAdded, deleteWithUndo } from "@/features/activity/transaction-actions";
 import { bumpLedger, messageOf, useLedgerQuery } from "@/features/ledger/ledger.store";
-import { useSettingsStore } from "@/features/settings/stores/settings.store";
+import { useRefs, withoutArchived } from "@/features/ledger/use-refs";
 import { paletteColor, radius, spacing, tabular, type, useColors } from "@/theme";
 
 /** Category chips shown before "More". */
@@ -41,35 +41,32 @@ type Data = {
   today: LocalDay;
 };
 
-function dayText(day: LocalDay, today: LocalDay): string {
-  if (day === today) return "Today";
-  if (day === addDays(today, -1)) return "Yesterday";
-  return format(fromLocalDay(day), day.slice(0, 4) === today.slice(0, 4) ? "EEE, d MMM" : "d MMM yyyy");
-}
-
 /** Add (no id) or edit (id) a transaction, in a sheet drawn over the current screen. */
 export function EntrySheet({ id }: { id?: string }) {
   const colors = useColors();
   const [open, setOpen] = useState(true);
   const close = useCallback(() => setOpen(false), []);
-  const query = useLedgerQuery<Data>(async () => {
-    const { accountService, categoryService, transactionService } = container();
+  const refs = useRefs();
+  const query = useLedgerQuery(async () => {
+    const { transactionService } = container();
     const today = todayOf();
-    const [accounts, categories, history, existing] = await Promise.all([
-      accountService.list({ includeArchived: true }),
-      categoryService.list({ includeArchived: true }),
+    const [history, existing] = await Promise.all([
       transactionService.history(today),
       id ? transactionService.get(id) : Promise.resolve(null),
     ]);
-    return { accounts, categories, history, existing, today };
+    return { history, existing, today };
   }, `entry:${id ?? "new"}`);
 
   // Later reloads only refresh props: what was typed is kept.
-  if (query.data) return <EntryForm data={query.data} open={open} close={close} />;
+  if (query.data && refs.data) {
+    const data: Data = { ...query.data, accounts: refs.data.accounts, categories: refs.data.categories };
+    return <EntryForm data={data} open={open} close={close} />;
+  }
+  const error = query.error ?? refs.error;
   return (
     <LoadingSheet open={open} close={close}>
-      {query.error ? (
-        <Text style={[type.body, { color: colors.danger }]}>{query.error}</Text>
+      {error ? (
+        <Text style={[type.body, { color: colors.danger }]}>{error}</Text>
       ) : (
         <Skeleton>
           <View style={styles.loading}>
@@ -101,16 +98,14 @@ function LoadingSheet({ open, close, children }: { open: boolean; close: () => v
 
 function EntryForm({ data, open, close }: { data: Data; open: boolean; close: () => void }) {
   const colors = useColors();
-  const defaultAccountId = useSettingsStore((s) => s.settings.defaultAccountId);
+  const inputColors = useInputColors();
   const { existing, history, today } = data;
   const editing = existing !== null;
 
   // Archived accounts and categories only appear when the edited transaction already uses them.
-  const usable = <T extends { id: string; archivedAt: Date | null }>(items: T[], keep: (string | null | undefined)[]) =>
-    items.filter((item) => !item.archivedAt || keep.includes(item.id));
-  const accounts = usable(data.accounts, [existing?.accountId, existing?.toAccountId]);
+  const accounts = withoutArchived(data.accounts, [existing?.accountId, existing?.toAccountId]);
   const activeAccountIds = accounts.filter((a) => !a.archivedAt).map((a) => a.id);
-  const firstAccount = suggestAccount("", [], activeAccountIds, defaultAccountId);
+  const firstAccount = activeAccountIds[0] ?? null;
 
   const [kind, setKind] = useState<TransactionType>(existing?.type ?? "expense");
   const [text, setText] = useState(existing ? minorToInput(existing.amount) : "");
@@ -142,7 +137,7 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
 
   const categories = useMemo(() => {
     if (isTransfer) return [];
-    const ofKind = usable(data.categories, [existing?.categoryId]).filter((c) => c.kind === kind);
+    const ofKind = withoutArchived(data.categories, [existing?.categoryId]).filter((c) => c.kind === kind);
     const ranked = rankCategories(ofKind.map((c) => c.id), history, new Date(), today);
     const byId = new Map(ofKind.map((c) => [c.id, c]));
     return ranked.map((cid) => byId.get(cid)!);
@@ -175,7 +170,7 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
     setCategoryId(cid);
     setError(null);
     // A new entry follows the account usually used with this category, unless one was chosen.
-    if (!accountTouched) setAccountId(suggestAccount(cid, history, activeAccountIds, defaultAccountId));
+    if (!accountTouched) setAccountId(suggestAccount(cid, history, activeAccountIds));
   };
 
   const openPicker = (which: "from" | "to" | "date") => {
@@ -198,23 +193,16 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
     try {
       const { transactionService } = container();
       const saved = existing ? await transactionService.update(existing.id, input) : await transactionService.create(input);
-      bumpLedger();
       Keyboard.dismiss();
       close();
       if (existing) {
+        bumpLedger();
         showSnackbar("Saved");
       } else {
         const what = isTransfer
           ? `moved to ${accountName(toAccountId)}`
           : (data.categories.find((c) => c.id === categoryId)?.name ?? "");
-        showSnackbar(`${formatMoney(amount)} · ${what}`, {
-          label: "Undo",
-          onPress: () =>
-            transactionService
-              .delete(saved.id)
-              .then(bumpLedger)
-              .catch((e: unknown) => showSnackbar(messageOf(e))),
-        });
+        confirmAdded(saved, `${formatMoney(amount)} · ${what}`);
       }
     } catch (e) {
       busy.current = false;
@@ -227,18 +215,8 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
     if (!existing || busy.current) return;
     busy.current = true;
     try {
-      const { transactionService } = container();
-      const deleted = await transactionService.delete(existing.id);
-      bumpLedger();
+      await deleteWithUndo(existing.id);
       close();
-      showSnackbar(`Deleted ${formatMoney(deleted.amount)}`, {
-        label: "Undo",
-        onPress: () =>
-          transactionService
-            .restore(deleted)
-            .then(bumpLedger)
-            .catch((e: unknown) => showSnackbar(messageOf(e))),
-      });
     } catch (e) {
       busy.current = false;
       setError(messageOf(e));
@@ -293,21 +271,16 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
               setError(null);
             }}
             placeholder="0"
-            placeholderTextColor={colors.inkMuted}
+            {...inputColors}
             keyboardType="decimal-pad"
             inputMode="decimal"
             returnKeyType="done"
-            selectionColor={colors.accent}
-            cursorColor={colors.accent}
             style={[styles.amount, tabular, { color: colors.ink }]}
           />
         </Pressable>
 
         {!isTransfer && (
-          <View style={styles.section}>
-            <Text style={[type.label, { color: colors.inkMuted }]}>
-              {suggestedId ? "Category · first one matches your note" : "Category"}
-            </Text>
+          <Field label={suggestedId ? "Category · first one matches your note" : "Category"}>
             <View style={styles.wrap}>
               {visible.map((c) => (
                 <Chip
@@ -322,7 +295,7 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
                 <Chip label={showAll ? "Fewer" : `${ordered.length - TOP_CATEGORIES} more`} onPress={() => setShowAll(!showAll)} />
               )}
             </View>
-          </View>
+          </Field>
         )}
 
         <View style={[styles.details, { backgroundColor: colors.track }]}>
@@ -344,20 +317,18 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
             </>
           )}
           <Divider />
-          <DetailRow icon="calendar" label="Date" value={dayText(date, today)} onPress={() => openPicker("date")} />
+          <DetailRow icon="calendar" label="Date" value={dayLabel(date, today)} onPress={() => openPicker("date")} />
           <Divider />
           <View style={styles.detail}>
             <Icon name="note" color={colors.inkMuted} size={20} />
             <TextInput
               accessibilityLabel="Note"
               placeholder="Add a note"
-              placeholderTextColor={colors.inkMuted}
+              {...inputColors}
               value={note}
               onChangeText={setNote}
               maxLength={200}
               returnKeyType="done"
-              selectionColor={colors.accent}
-              cursorColor={colors.accent}
               style={[type.body, styles.noteInput, { color: colors.ink }]}
             />
           </View>
@@ -389,7 +360,7 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
           {[today, addDays(today, -1)].map((d) => (
             <Chip
               key={d}
-              label={dayText(d, today)}
+              label={dayLabel(d, today)}
               selected={date === d}
               onPress={() => {
                 setDate(d);
@@ -441,7 +412,6 @@ const styles = StyleSheet.create({
   amountRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: spacing.xs, paddingVertical: spacing.sm },
   currency: { fontSize: 32, lineHeight: 40, fontWeight: "500" },
   amount: { fontSize: 48, lineHeight: 56, fontWeight: "700", minWidth: 48, paddingVertical: 0, textAlign: "center" },
-  section: { gap: spacing.sm },
   wrap: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   details: { borderRadius: radius.xl, overflow: "hidden" },
   detail: { minHeight: 52, flexDirection: "row", alignItems: "center", gap: spacing.md, paddingHorizontal: spacing.lg },

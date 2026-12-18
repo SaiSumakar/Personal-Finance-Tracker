@@ -2,7 +2,7 @@ import type { Category, CategoryKind } from "@/domain/entities/category";
 import type { CategoryRepository } from "@/domain/repositories/category.repository";
 import { categoryInputSchema } from "@/domain/schemas";
 
-import { ConflictError, NotFoundError, storage, ValidationError, validationErrorFrom } from "./errors";
+import { ConflictError, NotFoundError, parseInput, storage, ValidationError } from "./errors";
 
 export class CategoryService {
   private readonly categories: CategoryRepository;
@@ -21,7 +21,7 @@ export class CategoryService {
   }
 
   async create(raw: unknown): Promise<Category> {
-    const input = this.parse(raw);
+    const input = parseInput(categoryInputSchema, raw);
     return storage(
       () => this.categories.create(input),
       "Couldn't save the category.",
@@ -30,7 +30,7 @@ export class CategoryService {
   }
 
   async update(id: string, raw: unknown): Promise<Category> {
-    const input = this.parse(raw);
+    const input = parseInput(categoryInputSchema, raw);
     const existing = await this.get(id);
     if (input.kind !== existing.kind && (await this.inUse(id))) {
       throw new ConflictError(`${existing.name} already has ${existing.kind} transactions, so it has to stay an ${existing.kind} category.`);
@@ -69,11 +69,5 @@ export class CategoryService {
 
   private inUse(id: string): Promise<boolean> {
     return storage(() => this.categories.hasTransactions(id), "Couldn't check the category.");
-  }
-
-  private parse(raw: unknown) {
-    const result = categoryInputSchema.safeParse(raw);
-    if (!result.success) throw validationErrorFrom(result.error.issues);
-    return result.data;
   }
 }

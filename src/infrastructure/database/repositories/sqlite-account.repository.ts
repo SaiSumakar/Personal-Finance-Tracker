@@ -6,11 +6,11 @@ import type { AccountInput } from "@/domain/schemas";
 
 import type { DataSource } from "../data-source";
 import { accounts, transactions } from "../schema";
+import { ArchivableRepository } from "./archivable.repository";
 
-export class SQLiteAccountRepository implements AccountRepository {
-  private readonly ds: DataSource;
+export class SQLiteAccountRepository extends ArchivableRepository<Account, AccountInput> implements AccountRepository {
   constructor(ds: DataSource) {
-    this.ds = ds;
+    super(ds, accounts);
   }
 
   async list(options: { includeArchived?: boolean } = {}): Promise<Account[]> {
@@ -19,39 +19,6 @@ export class SQLiteAccountRepository implements AccountRepository {
       .from(accounts)
       .where(options.includeArchived ? undefined : isNull(accounts.archivedAt))
       .orderBy(asc(accounts.sortOrder), sql`lower(${accounts.name})`);
-  }
-
-  async getById(id: string): Promise<Account | null> {
-    const rows = await this.ds.db.select().from(accounts).where(eq(accounts.id, id)).limit(1);
-    return rows[0] ?? null;
-  }
-
-  async create(input: AccountInput): Promise<Account> {
-    const rows = await this.ds.db
-      .insert(accounts)
-      .values({ id: this.ds.newId(), ...input })
-      .returning();
-    return rows[0];
-  }
-
-  async update(id: string, input: AccountInput): Promise<Account | null> {
-    const rows = await this.ds.db
-      .update(accounts)
-      .set({ ...input, updatedAt: new Date() })
-      .where(eq(accounts.id, id))
-      .returning();
-    return rows[0] ?? null;
-  }
-
-  async setArchived(id: string, archived: boolean): Promise<void> {
-    await this.ds.db
-      .update(accounts)
-      .set({ archivedAt: archived ? new Date() : null, updatedAt: new Date() })
-      .where(eq(accounts.id, id));
-  }
-
-  async delete(id: string): Promise<void> {
-    await this.ds.db.delete(accounts).where(eq(accounts.id, id));
   }
 
   async hasTransactions(id: string): Promise<boolean> {

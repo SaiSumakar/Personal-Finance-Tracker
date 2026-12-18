@@ -2,9 +2,9 @@ import { format } from "date-fns";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
-import { IconButton } from "@/components/controls";
+import { Stepper } from "@/components/controls";
 import { fromLocalDay, toLocalDay, type LocalDay } from "@/domain/dates";
-import { radius, spacing, tabular, type, useColors } from "@/theme";
+import { radius, spacing, strong, tabular, type, useColors } from "@/theme";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const CELL = 44;
@@ -45,7 +45,7 @@ function DayCell({
             type.body,
             tabular,
             { color: selected ? colors.onAccent : disabled ? colors.line : colors.ink },
-            (selected || today) && styles.strong,
+            (selected || today) && strong,
           ]}
         >
           {label}
@@ -72,17 +72,14 @@ export function Calendar({ value, max, onChange }: { value: LocalDay; max?: Loca
 
   return (
     <View style={styles.calendar}>
-      <View style={styles.monthRow}>
-        <View style={styles.flip}>
-          <IconButton icon="chevron" label="Previous month" onPress={() => shift(-1)} color={colors.ink} />
-        </View>
-        <Text accessibilityRole="header" style={[type.title, { color: colors.ink }]}>
-          {format(month, "MMMM yyyy")}
-        </Text>
-        <View style={{ opacity: canGoForward ? 1 : 0.3 }} pointerEvents={canGoForward ? "auto" : "none"}>
-          <IconButton icon="chevron" label="Next month" onPress={() => shift(1)} color={colors.ink} />
-        </View>
-      </View>
+      <Stepper
+        title={format(month, "MMMM yyyy")}
+        onPrev={() => shift(-1)}
+        onNext={() => shift(1)}
+        canNext={canGoForward}
+        prevLabel="Previous month"
+        nextLabel="Next month"
+      />
       <View style={styles.grid}>
         {WEEKDAYS.map((d) => (
           <View key={d} style={styles.cellWrap}>
@@ -128,12 +125,9 @@ export function DayOfMonthGrid({ value, onChange }: { value: number; onChange: (
 
 const styles = StyleSheet.create({
   calendar: { gap: spacing.sm },
-  monthRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  flip: { transform: [{ scaleX: -1 }] },
   grid: { flexDirection: "row", flexWrap: "wrap" },
   // A hair under 1/7 so pixel rounding never pushes the seventh day to the next row.
   cellWrap: { width: "14.28%", alignItems: "center", paddingVertical: 2 },
   cell: { width: CELL, height: CELL, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" },
   weekday: { paddingVertical: spacing.xs },
-  strong: { fontWeight: "600" },
 });

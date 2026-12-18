@@ -3,7 +3,6 @@ import { Screen } from "@/components/Screen";
 import { CardSkeleton, Skeleton } from "@/components/Skeleton";
 import { container } from "@/di/container";
 import { today as todayOf, weekRange } from "@/domain/dates";
-import { OVERALL_BUDGET_ID } from "@/domain/entities/budget";
 import { budgetStatus, expenseByDay, pace, paceWindow } from "@/domain/summary";
 import { InsightCard } from "@/features/insights/components/InsightCard";
 import { useInsights } from "@/features/insights/use-insights";
@@ -30,21 +29,21 @@ export function HomeScreen() {
   const { data } = useLedgerQuery(async () => {
     const { accountService, transactionService, budgetService } = container();
     const today = todayOf();
-    const [accounts, window, any, budgets] = await Promise.all([
+    const [accounts, window, oldest, budgets] = await Promise.all([
       accountService.list(),
       transactionService.list({ range: paceWindow(today, startDay), types: ["expense"] }),
-      transactionService.list({ limit: 1 }),
-      budgetService.list(),
+      transactionService.oldestDate(),
+      budgetService.byCategory(),
     ]);
     const spending = pace(window, today, startDay);
-    const overall = budgets.find((b) => b.id === OVERALL_BUDGET_ID);
+    const overall = budgets.get(null);
     // The pace window starts at least a month back, so it always covers this week.
     const week = weekRange(today);
     return {
       accounts,
-      empty: any.length === 0,
+      empty: oldest === null,
       spending,
-      status: overall ? budgetStatus(overall.amount, spending.spent, today, startDay) : null,
+      status: overall ? budgetStatus(overall, spending.spent, today, startDay) : null,
       week: { start: week.start, byDay: expenseByDay(window) },
       today,
     };

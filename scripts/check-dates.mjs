@@ -33,8 +33,12 @@ assert.deepEqual(d.previousCycleRange("2027-01-05"), { start: "2026-12-01", end:
 // Out-of-range start days are clamped, so February still has a cycle start
 assert.deepEqual(d.cycleRange("2027-02-28", 31), { start: "2027-02-28", end: "2027-03-28" });
 
-assert.equal(d.daysLeftInCycle("2026-12-17"), 15);
-assert.equal(d.daysLeftInCycle("2026-12-31"), 1);
+assert.equal(d.cycleSoFar("2026-12-17", 1).elapsed, 17);
+assert.deepEqual(d.cycleSoFar("2026-12-17", 1).soFar, { start: "2026-12-01", end: "2026-12-18" });
+assert.deepEqual(d.previousCycles("2026-12-17", 1, 2).map((c) => c.start), ["2026-11-01", "2026-10-01"]);
+assert.equal(d.dayLabel("2026-12-17", "2026-12-17"), "Today");
+assert.equal(d.dayLabel("2026-12-16", "2026-12-17"), "Yesterday");
+assert.equal(d.dayLabel("2025-12-16", "2026-12-17"), "Tue, 16 Dec 2025");
 
 // Monday-start weeks across a year boundary
 assert.deepEqual(d.weekRange("2027-01-01"), { start: "2026-12-28", end: "2027-01-04" });

@@ -8,15 +8,32 @@ import { container } from "@/di/container";
 import { today } from "@/domain/dates";
 import type { Transaction } from "@/domain/entities/transaction";
 import { formatMoney } from "@/domain/money";
-import { bumpLedger, messageOf } from "@/features/ledger/ledger.store";
+import { bumpLedger, notifyError } from "@/features/ledger/ledger.store";
 import { spacing, type, useColors } from "@/theme";
 
-const fail = (e: unknown) => showSnackbar(messageOf(e));
+/** After adding `added`: refreshes the ledger and offers Undo, which deletes it again. */
+export function confirmAdded(added: Transaction, message: string) {
+  bumpLedger();
+  showSnackbar(message, {
+    label: "Undo",
+    onPress: () => container().transactionService.delete(added.id).then(bumpLedger).catch(notifyError),
+  });
+}
+
+/** Deletes a transaction and offers Undo, which puts the same one back. Rejects if the delete fails. */
+export async function deleteWithUndo(id: string): Promise<void> {
+  const { transactionService } = container();
+  const deleted = await transactionService.delete(id);
+  bumpLedger();
+  showSnackbar(`Deleted ${formatMoney(deleted.amount)}`, {
+    label: "Undo",
+    onPress: () => transactionService.restore(deleted).then(bumpLedger).catch(notifyError),
+  });
+}
 
 function repeat(t: Transaction) {
-  const { transactionService } = container();
-  transactionService
-    .create({
+  container()
+    .transactionService.create({
       type: t.type,
       amount: t.amount,
       accountId: t.accountId,
@@ -24,29 +41,11 @@ function repeat(t: Transaction) {
       date: today(),
       note: t.note,
     })
-    .then((added) => {
-      bumpLedger();
-      showSnackbar(`Added ${formatMoney(added.amount)} for today`, {
-        label: "Undo",
-        onPress: () => transactionService.delete(added.id).then(bumpLedger).catch(fail),
-      });
-    })
-    .catch(fail);
+    .then((added) => confirmAdded(added, `Added ${formatMoney(added.amount)} for today`))
+    .catch(notifyError);
 }
 
-function remove(t: Transaction) {
-  const { transactionService } = container();
-  transactionService
-    .delete(t.id)
-    .then((deleted) => {
-      bumpLedger();
-      showSnackbar(`Deleted ${formatMoney(deleted.amount)}`, {
-        label: "Undo",
-        onPress: () => transactionService.restore(deleted).then(bumpLedger).catch(fail),
-      });
-    })
-    .catch(fail);
-}
+const remove = (t: Transaction) => void deleteWithUndo(t.id).catch(notifyError);
 
 /** Long-press actions for a transaction: repeat it today, or delete it (with Undo). */
 export function TransactionActionsSheet({

@@ -1,9 +1,9 @@
-import { router } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { Icon, type IconName } from "@/components/Icon";
 import type { Insight } from "@/domain/insights";
-import { radius, spacing, type, useColors } from "@/theme";
+import { openActivity } from "@/features/activity/open-activity";
+import { card, radius, spacing, strong, type, useColors } from "@/theme";
 
 const TONE: Record<Insight["tone"], { word: string; icon: IconName }> = {
   good: { word: "Good news", icon: "check" },
@@ -16,9 +16,8 @@ export function InsightCard({ insight }: { insight: Insight }) {
   const colors = useColors();
   const tone = insight.tone === "good" ? colors.income : insight.tone === "warn" ? colors.warning : colors.accent;
   const { word, icon } = TONE[insight.tone];
-  const open = insight.categoryId
-    ? () => router.navigate({ pathname: "/activity", params: { period: "month", categoryId: insight.categoryId } })
-    : undefined;
+  const { categoryId } = insight;
+  const open = categoryId ? () => openActivity("month", categoryId) : undefined;
 
   return (
     <Pressable
@@ -33,7 +32,7 @@ export function InsightCard({ insight }: { insight: Insight }) {
         {/* Tone color at 14% for the chip bed; the label itself keeps full contrast. */}
         <View style={[styles.chip, { backgroundColor: `${tone}24` }]}>
           <Icon name={icon} color={tone} size={14} />
-          <Text style={[type.label, styles.chipText, { color: tone }]}>{word}</Text>
+          <Text style={[type.label, strong, { color: tone }]}>{word}</Text>
         </View>
         {open && <Icon name="chevron" color={colors.inkMuted} size={18} />}
       </View>
@@ -44,8 +43,7 @@ export function InsightCard({ insight }: { insight: Insight }) {
 }
 
 const styles = StyleSheet.create({
-  card: { marginHorizontal: spacing.lg, marginBottom: spacing.md, borderRadius: radius.xl, padding: spacing.lg, gap: spacing.xs, overflow: "hidden" },
+  card: { ...card, gap: spacing.xs, overflow: "hidden" },
   head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: spacing.xs },
   chip: { flexDirection: "row", alignItems: "center", gap: 6, borderRadius: radius.pill, paddingHorizontal: spacing.sm + 2, paddingVertical: 4 },
-  chipText: { fontWeight: "600" },
 });

@@ -47,3 +47,10 @@ export function parseMoney(text: string): number | null {
   const minor = rupees * 100 + paise;
   return Number.isSafeInteger(minor) && minor <= MAX_AMOUNT ? minor : null;
 }
+
+/** Minor units back to keypad text, for editing: 125050 → "1250.50", 120000 → "1200". */
+export function minorToInput(minor: number): string {
+  const rupees = Math.trunc(minor / 100);
+  const paise = minor % 100;
+  return paise ? `${rupees}.${String(paise).padStart(2, "0")}` : String(rupees);
+}

@@ -1,4 +1,4 @@
-import type { LocalDay } from "../dates";
+import type { DayRange, LocalDay } from "../dates";
 
 export const TRANSACTION_TYPES = ["expense", "income", "transfer"] as const;
 export type TransactionType = (typeof TRANSACTION_TYPES)[number];
@@ -22,12 +22,13 @@ export type Transaction = {
 };
 
 export type TransactionFilter = {
-  /** Half-open day range. */
-  range?: { start: LocalDay; end: LocalDay };
+  range?: DayRange;
   types?: TransactionType[];
   accountIds?: string[];
   categoryIds?: string[];
   /** Case-insensitive match on the note. */
   search?: string;
-  limit?: number;
 };
+
+/** A note as matching sees it: trimmed, lower case, single spaces. "" when there is none. */
+export const noteKey = (note: string | null | undefined) => note?.trim().toLowerCase().replace(/\s+/g, " ") ?? "";

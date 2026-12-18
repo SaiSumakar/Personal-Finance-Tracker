@@ -2,7 +2,7 @@ import type { Account } from "@/domain/entities/account";
 import type { AccountRepository } from "@/domain/repositories/account.repository";
 import { accountInputSchema } from "@/domain/schemas";
 
-import { ConflictError, NotFoundError, storage, validationErrorFrom } from "./errors";
+import { ConflictError, NotFoundError, parseInput, storage } from "./errors";
 
 export type AccountWithBalance = Account & { balance: number };
 
@@ -28,12 +28,12 @@ export class AccountService {
   }
 
   async create(raw: unknown): Promise<Account> {
-    const input = this.parse(raw);
+    const input = parseInput(accountInputSchema, raw);
     return storage(() => this.accounts.create(input), "Couldn't save the account.", `You already have an account named ${input.name}.`);
   }
 
   async update(id: string, raw: unknown): Promise<Account> {
-    const input = this.parse(raw);
+    const input = parseInput(accountInputSchema, raw);
     const updated = await storage(
       () => this.accounts.update(id, input),
       "Couldn't save the account.",
@@ -59,12 +59,6 @@ export class AccountService {
 
   async canDelete(id: string): Promise<boolean> {
     return !(await storage(() => this.accounts.hasTransactions(id), "Couldn't check the account."));
-  }
-
-  private parse(raw: unknown) {
-    const result = accountInputSchema.safeParse(raw);
-    if (!result.success) throw validationErrorFrom(result.error.issues);
-    return result.data;
   }
 
   /** Quick entry always needs somewhere to put money. */

@@ -3,13 +3,14 @@
 
 import { format } from "date-fns";
 
-import { addDays, cycleRange, daysBetween, fromLocalDay, inRange, previousCycleRange, type DayRange, type LocalDay } from "./dates";
-import type { Transaction } from "./entities/transaction";
+import { addDays, cycleSoFar, daysBetween, fromLocalDay, inRange, previousCycles, type DayRange, type LocalDay } from "./dates";
+import { noteKey as normalNote, type Transaction } from "./entities/transaction";
 import { formatMoney } from "./money";
+import { sumOf } from "./summary";
 
 type Tx = Pick<Transaction, "type" | "amount" | "categoryId" | "date" | "note">;
 
-export type InsightKind = "budget-risk" | "unusual" | "recurring" | "biggest" | "no-spend" | "savings";
+type InsightKind = "budget-risk" | "unusual" | "recurring" | "biggest" | "no-spend" | "savings";
 
 export type Insight = {
   kind: InsightKind;
@@ -21,7 +22,7 @@ export type Insight = {
   categoryId?: string;
 };
 
-export type InsightInput = {
+type InsightInput = {
   /** Expenses and income from `insightWindow`, all accounts. */
   transactions: Tx[];
   today: LocalDay;
@@ -33,9 +34,7 @@ export type InsightInput = {
 
 /** Enough history for every rule: the current cycle plus the three before it. */
 export function insightWindow(today: LocalDay, startDay: number): DayRange {
-  let start = cycleRange(today, startDay).start;
-  for (let i = 0; i < 3; i++) start = previousCycleRange(start, startDay).start;
-  return { start, end: addDays(today, 1) };
+  return { start: previousCycles(today, startDay, 3)[2].start, end: addDays(today, 1) };
 }
 
 /** Too little data to say anything useful. */
@@ -49,22 +48,13 @@ const RECURRING_GAP = { min: 25, max: 35 };
 const RECURRING_AMOUNT_TOLERANCE = 0.1;
 const SAVINGS_MIN_CHANGE = 0.05;
 
-const spend = (txs: Tx[], range: DayRange, categoryId?: string) =>
-  txs.reduce(
-    (total, t) =>
-      t.type === "expense" && inRange(t.date, range) && (categoryId === undefined || t.categoryId === categoryId)
-        ? total + t.amount
-        : total,
-    0,
-  );
-const income = (txs: Tx[], range: DayRange) =>
-  txs.reduce((total, t) => (t.type === "income" && inRange(t.date, range) ? total + t.amount : total), 0);
+const spend = (txs: Tx[], range: DayRange, categoryId?: string) => sumOf(txs, "expense", range, categoryId);
 const shortDate = (day: LocalDay) => format(fromLocalDay(day), "d MMM");
 const percent = (ratio: number) => `${Math.round(ratio * 100)}%`;
 
-const noteKey = (t: Tx) => (t.type === "expense" ? t.note?.trim().toLowerCase().replace(/\s+/g, " ") : undefined);
+const noteKey = (t: Tx) => (t.type === "expense" ? normalNote(t.note) || undefined : undefined);
 
-export type Recurring = {
+type Recurring = {
   /** The normalised note that ties the payments together. */
   key: string;
   name: string;
@@ -80,7 +70,7 @@ export type Recurring = {
  * Regular payments: expenses with the same note, a similar amount (within 10% of the latest)
  * and about a month apart, at least three times in a row up to the latest one.
  */
-export function findRecurring(txs: Tx[]): Recurring[] {
+function findRecurring(txs: Tx[]): Recurring[] {
   const byNote = new Map<string, Tx[]>();
   for (const t of txs) {
     const key = noteKey(t);
@@ -134,15 +124,8 @@ export function buildInsights(input: InsightInput): Insight[] {
   if (history < MIN_HISTORY_DAYS) return [];
 
   const money = (minor: number) => formatMoney(minor);
-  const current = cycleRange(today, startDay);
-  const length = daysBetween(current.start, current.end);
-  const elapsed = daysBetween(current.start, today) + 1;
-  const soFar = { start: current.start, end: addDays(today, 1) };
-  const previous: DayRange[] = [];
-  for (let c = current, i = 0; i < 3; i++) {
-    c = previousCycleRange(c.start, startDay);
-    previous.push(c);
-  }
+  const { cycle: current, length, elapsed, soFar } = cycleSoFar(today, startDay);
+  const previous = previousCycles(today, startDay, 3);
   const spentSoFar = spend(txs, soFar);
   const insights: Insight[] = [];
 
@@ -239,7 +222,7 @@ export function buildInsights(input: InsightInput): Insight[] {
   // Share of income kept last month, against the month before.
   if (history >= daysBetween(previous[0].start, today)) {
     const rate = (range: DayRange) => {
-      const earned = income(txs, range);
+      const earned = sumOf(txs, "income", range);
       return earned > 0 ? { rate: (earned - spend(txs, range)) / earned, earned } : null;
     };
     const last = rate(previous[0]);

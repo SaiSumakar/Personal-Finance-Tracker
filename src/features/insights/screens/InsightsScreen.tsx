@@ -1,21 +1,22 @@
 import { format } from "date-fns";
-import { router } from "expo-router";
-import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
 import { Amount } from "@/components/Amount";
-import { Card } from "@/components/controls";
+import { Card, SectionTitle } from "@/components/controls";
 import { EmptyState } from "@/components/EmptyState";
+import { HatchedFill } from "@/components/HatchedFill";
 import { Screen } from "@/components/Screen";
 import { CardSkeleton, Skeleton } from "@/components/Skeleton";
 import { container } from "@/di/container";
-import { addDays, fromLocalDay, inRange, periodRange, shiftPeriod, today, type DayRange, type Period } from "@/domain/dates";
+import { addDays, fromLocalDay, inRange, shiftPeriod, today, type Period } from "@/domain/dates";
 import { cumulativeSpend, spendingByCategory, topSlices, totals } from "@/domain/summary";
-import { ActiveFilters, FilterButton, FilterSheet, PeriodNav, toggleId } from "@/features/activity/components/PeriodControls";
+import { ActiveFilters, FilterButton, FilterSheet, PeriodNav } from "@/features/activity/components/PeriodControls";
+import { usePeriodFilters } from "@/features/activity/use-period-filters";
 import { useFreshData, useLedgerQuery } from "@/features/ledger/ledger.store";
-import { useSettingsStore } from "@/features/settings/stores/settings.store";
-import { paletteColor, radius, spacing, type, useColors } from "@/theme";
+import { useRefs } from "@/features/ledger/use-refs";
+import { radius, spacing, type, useColors } from "@/theme";
 
+import { toCategoryRows } from "../category-rows";
 import { CategoryBars } from "../components/CategoryBars";
 import { InsightCard } from "../components/InsightCard";
 import { TrendChart } from "../components/TrendChart";
@@ -23,6 +24,7 @@ import { useInsights } from "../use-insights";
 
 /** Cards above the charts; the rest are noise. */
 const MAX_CARDS = 3;
+const FLOW_HEIGHT = 10;
 
 const PERIOD_WORDS: Record<Period, [string, string]> = {
   week: ["This week", "Last week"],
@@ -33,26 +35,12 @@ const PERIOD_WORDS: Record<Period, [string, string]> = {
 /** "Where does my money go?" A few ranked insights, then charts that follow the filters. */
 export function InsightsScreen() {
   const colors = useColors();
-  const startDay = useSettingsStore((s) => s.settings.cycleStartDay);
-  const [period, setPeriod] = useState<Period>("month");
-  const [range, setRange] = useState<DayRange>(() => periodRange("month", today(), startDay));
-  const [accountIds, setAccountIds] = useState<string[]>([]);
-  const [categoryIds, setCategoryIds] = useState<string[]>([]);
-  const [showFilters, setShowFilters] = useState(false);
+  const filters = usePeriodFilters();
+  const { period, range, accountIds, categoryIds } = filters;
+  const previousRange = shiftPeriod(period, range, -1, filters.navProps.startDay);
 
   const insights = useInsights();
-  const previousRange = shiftPeriod(period, range, -1, startDay);
-
-  // Names, colors and budgets don't depend on the filters, so the filter sheet never blinks.
-  const refs = useLedgerQuery(async () => {
-    const { accountService, categoryService, budgetService } = container();
-    const [accounts, categories, budgets] = await Promise.all([
-      accountService.list({ includeArchived: true }),
-      categoryService.list({ includeArchived: true }),
-      budgetService.list(),
-    ]);
-    return { accounts, categories, budgets: new Map(budgets.map((b) => [b.categoryId, b.amount])) };
-  }, "insights-refs").data;
+  const refs = useRefs().data;
   const query = useLedgerQuery(
     () =>
       container().transactionService.list({
@@ -65,29 +53,16 @@ export function InsightsScreen() {
   );
   // Undefined while a new period or filter loads and its charts are built: skeletons then.
   const transactions = useFreshData(query);
-  const data = transactions && refs ? { transactions, ...refs } : undefined;
+  const ready = transactions !== undefined && refs !== undefined;
 
   const now = today();
-  const current = data?.transactions.filter((t) => inRange(t.date, range)) ?? [];
+  const current = transactions?.filter((t) => inRange(t.date, range)) ?? [];
   const bucket = period === "year" ? "month" : "day";
   const currentSeries = cumulativeSpend(current, range, bucket, inRange(now, range) ? now : undefined);
-  const previousSeries = cumulativeSpend(data?.transactions ?? [], previousRange, bucket);
+  const previousSeries = cumulativeSpend(transactions ?? [], previousRange, bucket);
   const sums = totals(current);
   const kept = sums.income > 0 ? (sums.income - sums.expense) / sums.income : null;
-  const categories = new Map(refs?.categories.map((c) => [c.id, c]) ?? []);
-  const bars = topSlices(spendingByCategory(current), 8).map((s) => {
-    const category = s.categoryId ? categories.get(s.categoryId) : undefined;
-    return {
-      key: s.categoryId ?? "other",
-      name: category?.name ?? "Other",
-      color: category ? paletteColor(colors, category.colorIndex) : colors.inkMuted,
-      amount: s.amount,
-      budget: period === "month" && s.categoryId ? (data?.budgets.get(s.categoryId) ?? null) : null,
-      onPress: s.categoryId
-        ? () => router.navigate({ pathname: "/activity", params: { period, categoryId: s.categoryId! } })
-        : undefined,
-    };
-  });
+  const bars = refs ? toCategoryRows(topSlices(spendingByCategory(current), 8), period, refs, colors) : [];
   const pointLabel = (i: number) =>
     bucket === "month" ? format(fromLocalDay(range.start).setMonth(i), "MMM") : format(fromLocalDay(addDays(range.start, i)), "d MMM");
   const [currentName, previousName] = PERIOD_WORDS[period];
@@ -97,7 +72,7 @@ export function InsightsScreen() {
     <Screen title="Insights">
       {insights.data && insights.data.insights.length > 0 && (
         <View style={styles.cards}>
-          <Text style={[type.label, styles.section, { color: colors.inkMuted }]}>THIS MONTH</Text>
+          <SectionTitle style={styles.section}>This month</SectionTitle>
           {insights.data.insights.slice(0, MAX_CARDS).map((insight) => (
             <InsightCard key={`${insight.kind}:${insight.categoryId ?? ""}`} insight={insight} />
           ))}
@@ -106,56 +81,29 @@ export function InsightsScreen() {
 
       <View style={styles.controls}>
         <PeriodNav
-          period={period}
-          range={range}
-          startDay={startDay}
-          onChange={(p, r) => {
-            setPeriod(p);
-            setRange(r);
-          }}
-          aside={<FilterButton count={accountIds.length + categoryIds.length} onPress={() => setShowFilters(true)} />}
+          {...filters.navProps}
+          aside={<FilterButton count={accountIds.length + categoryIds.length} onPress={filters.openFilters} />}
         />
-        <ActiveFilters
-          filters={[
-            ...accountIds.map((id) => ({
-              key: `a:${id}`,
-              label: refs?.accounts.find((a) => a.id === id)?.name ?? "Account",
-              onRemove: () => setAccountIds(toggleId(accountIds, id)),
-            })),
-            ...categoryIds.map((id) => ({
-              key: `c:${id}`,
-              label: categories.get(id)?.name ?? "Category",
-              onRemove: () => setCategoryIds(toggleId(categoryIds, id)),
-            })),
-          ]}
-        />
+        <ActiveFilters filters={filters.chips(refs)} />
       </View>
       <FilterSheet
-        open={showFilters}
-        onClose={() => setShowFilters(false)}
+        {...filters.sheetProps}
         accounts={refs?.accounts ?? []}
         categories={refs?.categories.filter((c) => c.kind === "expense") ?? []}
-        accountIds={accountIds}
-        categoryIds={categoryIds}
-        onAccountIds={setAccountIds}
-        onCategoryIds={setCategoryIds}
-        onClear={() => {
-          setAccountIds([]);
-          setCategoryIds([]);
-        }}
+        onClear={filters.clear}
       />
 
-      {!data && (
+      {!ready && (
         <Skeleton label="Loading charts" immediate>
           <CardSkeleton lines={1} tall={160} />
           <CardSkeleton lines={4} />
         </Skeleton>
       )}
 
-      {data && current.length === 0 ? (
+      {ready && current.length === 0 ? (
         <EmptyState title="Nothing to chart here" body="No spending or income in this period with these filters." />
       ) : (
-        data && (
+        ready && (
           <>
             <Card title="Are you spending faster?">
               <TrendChart
@@ -188,7 +136,7 @@ export function InsightsScreen() {
                     <Amount value={value} role="label" />
                   </View>
                   <View style={[styles.track, { backgroundColor: colors.line }]}>
-                    <View style={[styles.fill, { width: `${(value / maxFlow) * 100}%`, backgroundColor: color }]} />
+                    <HatchedFill id={`flow-${label}`} ratio={value / maxFlow} height={FLOW_HEIGHT} color={color} hatched={false} />
                   </View>
                 </View>
               ))}
@@ -209,10 +157,9 @@ export function InsightsScreen() {
 
 const styles = StyleSheet.create({
   cards: { marginBottom: spacing.md },
-  section: { marginHorizontal: spacing.lg, marginBottom: spacing.sm, letterSpacing: 0.6 },
+  section: { marginHorizontal: spacing.lg, marginBottom: spacing.sm },
   controls: { marginHorizontal: spacing.lg, marginBottom: spacing.lg, gap: spacing.md },
   flow: { gap: spacing.xs },
   flowHead: { flexDirection: "row", justifyContent: "space-between" },
-  track: { height: 10, borderRadius: radius.pill, overflow: "hidden" },
-  fill: { height: "100%" },
+  track: { height: FLOW_HEIGHT, borderRadius: radius.pill, overflow: "hidden" },
 });

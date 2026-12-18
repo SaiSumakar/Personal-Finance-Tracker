@@ -1,19 +1,27 @@
-// Pure money summaries for Home and Activity. Transfers move money between your own
+// Pure money summaries for Home, Activity and Insights. Transfers move money between your own
 // accounts, so they never count as spending or income.
 
-import { addDays, cycleRange, daysBetween, inRange, previousCycleRange, type DayRange, type LocalDay } from "./dates";
+import { addDays, cycleSoFar, daysBetween, inRange, previousCycleRange, type DayRange, type LocalDay } from "./dates";
 import type { Transaction } from "./entities/transaction";
 
 type Tx = Pick<Transaction, "type" | "amount" | "categoryId" | "date">;
 
-const sum = (txs: Tx[], type: "expense" | "income") =>
-  txs.reduce((total, t) => (t.type === type ? total + t.amount : total), 0);
-
-export function totals(txs: Tx[]): { income: number; expense: number } {
-  return { income: sum(txs, "income"), expense: sum(txs, "expense") };
+/** Total of one type, optionally only inside `range` and only for one category. */
+export function sumOf(txs: Tx[], type: "expense" | "income", range?: DayRange, categoryId?: string): number {
+  let total = 0;
+  for (const t of txs) {
+    if (t.type === type && (!range || inRange(t.date, range)) && (categoryId === undefined || t.categoryId === categoryId)) {
+      total += t.amount;
+    }
+  }
+  return total;
 }
 
-export type CategoryAmount = { categoryId: string | null; amount: number };
+export function totals(txs: Tx[]): { income: number; expense: number } {
+  return { income: sumOf(txs, "income"), expense: sumOf(txs, "expense") };
+}
+
+type CategoryAmount = { categoryId: string | null; amount: number };
 
 /** Spending per category, largest first. */
 export function spendingByCategory(txs: Tx[]): CategoryAmount[] {
@@ -48,15 +56,12 @@ export function paceWindow(today: LocalDay, startDay: number): DayRange {
  * ("₹2,310 less than this point last month").
  */
 export function pace(txs: Tx[], today: LocalDay, startDay: number): { spent: number; previous: number } {
-  const current = cycleRange(today, startDay);
+  const { elapsed, soFar } = cycleSoFar(today, startDay);
   const prev = previousCycleRange(today, startDay);
-  const elapsed = daysBetween(current.start, today) + 1;
   const cut = addDays(prev.start, elapsed);
-  const prevSoFar = { start: prev.start, end: cut < prev.end ? cut : prev.end };
-  const soFar = { start: current.start, end: addDays(today, 1) };
   return {
-    spent: sum(txs.filter((t) => inRange(t.date, soFar)), "expense"),
-    previous: sum(txs.filter((t) => inRange(t.date, prevSoFar)), "expense"),
+    spent: sumOf(txs, "expense", soFar),
+    previous: sumOf(txs, "expense", { start: prev.start, end: cut < prev.end ? cut : prev.end }),
   };
 }
 
@@ -75,12 +80,11 @@ export type BudgetStatus = {
 };
 
 export function budgetStatus(budget: number, spent: number, today: LocalDay, startDay: number): BudgetStatus {
-  const cycle = cycleRange(today, startDay);
-  const length = daysBetween(cycle.start, cycle.end);
-  const daysLeft = daysBetween(today, cycle.end); // counts today
+  const { length, elapsed } = cycleSoFar(today, startDay);
+  const daysLeft = length - elapsed + 1; // counts today
   const left = budget - spent;
   // By the end of today you'd have used this much if spending evenly.
-  const paceShare = (length - daysLeft + 1) / length;
+  const paceShare = elapsed / length;
   const expected = budget * paceShare;
   return {
     budget,

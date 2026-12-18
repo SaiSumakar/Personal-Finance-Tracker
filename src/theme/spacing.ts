@@ -20,6 +20,9 @@ export const tabBar = {
 
 export const fabSize = 56;
 
+/** A surface card in a page: cards, insight cards, the balance header, their skeletons. */
+export const card = { marginHorizontal: spacing.lg, marginBottom: spacing.md, padding: spacing.lg, borderRadius: radius.xl } as const;
+
 /** Buttons and inputs: one height everywhere. */
 export const controlHeight = 48;
 

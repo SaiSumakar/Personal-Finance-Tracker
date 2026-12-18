@@ -2,11 +2,13 @@
 
 import m0000 from './20261217160612_init/migration.sql';
 import m0001 from './20261217162859_ledger/migration.sql';
+import m0002 from './20261218195040_drop_icon/migration.sql';
 
   export default {
     migrations: {
       "20261217160612_init": m0000,
-"20261217162859_ledger": m0001
+"20261217162859_ledger": m0001,
+"20261218195040_drop_icon": m0002
 }
   }
   

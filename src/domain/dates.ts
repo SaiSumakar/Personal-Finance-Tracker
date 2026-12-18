@@ -2,6 +2,8 @@
 // Every range is half-open: start is included, end is not. Never use toISOString for days:
 // it converts to UTC and moves late-evening entries in India to the previous day.
 
+import { format } from "date-fns";
+
 export type LocalDay = string;
 
 /** A period of days: `start` included, `end` excluded. */
@@ -55,7 +57,7 @@ export function weekRange(day: LocalDay): DayRange {
 }
 
 /** Day of the month a budget cycle starts on (e.g. salary day). Capped at 28 so every month has it. */
-export function clampCycleStartDay(startDay: number): number {
+function clampCycleStartDay(startDay: number): number {
   return Math.min(28, Math.max(1, Math.trunc(startDay) || 1));
 }
 
@@ -80,9 +82,32 @@ export function yearRange(day: LocalDay): DayRange {
   return { start: `${y}-01-01`, end: `${y + 1}-01-01` };
 }
 
-/** Days left in the cycle, counting today. */
-export function daysLeftInCycle(day: LocalDay, startDay = 1): number {
-  return daysBetween(day, cycleRange(day, startDay).end);
+/** The `count` cycles before the one containing `day`, most recent first. */
+export function previousCycles(day: LocalDay, startDay: number, count: number): DayRange[] {
+  const cycles: DayRange[] = [];
+  for (let c = cycleRange(day, startDay); cycles.length < count; ) {
+    c = previousCycleRange(c.start, startDay);
+    cycles.push(c);
+  }
+  return cycles;
+}
+
+/** The cycle containing `today`, its length, and how much of it has passed (today included). */
+export function cycleSoFar(today: LocalDay, startDay: number) {
+  const cycle = cycleRange(today, startDay);
+  return {
+    cycle,
+    length: daysBetween(cycle.start, cycle.end),
+    elapsed: daysBetween(cycle.start, today) + 1,
+    soFar: { start: cycle.start, end: addDays(today, 1) } as DayRange,
+  };
+}
+
+/** "Today", "Yesterday", or the date ("Wed, 3 Dec"; another year adds the year). */
+export function dayLabel(day: LocalDay, today: LocalDay): string {
+  if (day === today) return "Today";
+  if (day === addDays(today, -1)) return "Yesterday";
+  return format(fromLocalDay(day), day.slice(0, 4) === today.slice(0, 4) ? "EEE, d MMM" : "EEE, d MMM yyyy");
 }
 
 export type Period = "week" | "month" | "year";

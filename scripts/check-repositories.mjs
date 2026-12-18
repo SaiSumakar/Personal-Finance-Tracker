@@ -41,11 +41,11 @@ const rent = expenseCats.find((c) => c.name === "Rent");
 const salary = incomeCats.find((c) => c.name === "Salary");
 
 // --- Accounts
-const bank = await accountsRepo.create({ name: "HDFC", type: "bank", openingBalance: 10_000_00, colorIndex: 1, icon: null });
-const card = await accountsRepo.create({ name: "Credit card", type: "card", openingBalance: -2_000_00, colorIndex: 2, icon: null });
+const bank = await accountsRepo.create({ name: "HDFC", type: "bank", openingBalance: 10_000_00, colorIndex: 1 });
+const card = await accountsRepo.create({ name: "Credit card", type: "card", openingBalance: -2_000_00, colorIndex: 2 });
 assert.ok(bank.createdAt instanceof Date);
 await failsWith(
-  accountsRepo.create({ name: "hdfc", type: "bank", openingBalance: 0, colorIndex: 0, icon: null }),
+  accountsRepo.create({ name: "hdfc", type: "bank", openingBalance: 0, colorIndex: 0 }),
   /UNIQUE/,
   "account names are unique ignoring case",
 );
@@ -87,7 +87,6 @@ assert.equal(cashActivity.length, 2, "includes transfers into the account");
 assert.equal((await txRepo.list({ search: "50%_" })).length, 1, "search matches % and _ literally");
 assert.equal((await txRepo.list({ search: "swiggy" })).length, 1, "search ignores case");
 assert.equal((await txRepo.list({ categoryIds: [food.id], types: ["expense"] })).length, 2);
-assert.equal((await txRepo.list({ limit: 2 })).length, 2);
 
 // --- Delete + undo restores the same row
 const swiggy = (await txRepo.list({ search: "swiggy" }))[0];
@@ -102,7 +101,7 @@ assert.equal(await txRepo.delete("missing"), null);
 // --- Accounts in use can't be deleted; unused ones can
 assert.equal(await accountsRepo.hasTransactions(card.id), true);
 await failsWith(accountsRepo.delete(card.id), /FOREIGN KEY/);
-const spare = await accountsRepo.create({ name: "Spare", type: "wallet", openingBalance: 0, colorIndex: 0, icon: null });
+const spare = await accountsRepo.create({ name: "Spare", type: "wallet", openingBalance: 0, colorIndex: 0 });
 assert.equal(await accountsRepo.hasTransactions(spare.id), false);
 await accountsRepo.delete(spare.id);
 await accountsRepo.setArchived(card.id, true);

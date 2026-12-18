@@ -2,6 +2,7 @@ import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import Svg, { Circle, Line, Polyline } from "react-native-svg";
 
+import { HIDDEN_AMOUNT } from "@/components/Amount";
 import { formatMoney } from "@/domain/money";
 import { useSettingsStore } from "@/features/settings/stores/settings.store";
 import { spacing, type, useColors } from "@/theme";
@@ -30,7 +31,7 @@ export function TrendChart({ current, previous, pointLabel, currentName, previou
   const x = (i: number) => PAD + (i / (points - 1)) * (width - PAD * 2);
   const y = (v: number) => HEIGHT - PAD - (v / max) * (HEIGHT - PAD * 2);
   const line = (series: number[]) => series.map((v, i) => `${x(i)},${y(v)}`).join(" ");
-  const money = (v: number | undefined) => (v === undefined ? "—" : hidden ? "₹ • • • •" : formatMoney(v));
+  const money = (v: number | undefined) => (v === undefined ? "—" : hidden ? HIDDEN_AMOUNT : formatMoney(v));
 
   const nowValue = current.at(-1) ?? 0;
   const sameDayBefore = previous[Math.max(current.length - 1, 0)];

@@ -9,7 +9,6 @@ export type Account = {
   openingBalance: number;
   /** Index into the theme's category palette, so dark mode can lift it. */
   colorIndex: number;
-  icon: string | null;
   sortOrder: number;
   archivedAt: Date | null;
   createdAt: Date;

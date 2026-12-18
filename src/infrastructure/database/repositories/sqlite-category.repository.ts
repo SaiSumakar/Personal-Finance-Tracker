@@ -6,11 +6,11 @@ import type { CategoryInput } from "@/domain/schemas";
 
 import type { DataSource } from "../data-source";
 import { budgets, categories, transactions } from "../schema";
+import { ArchivableRepository } from "./archivable.repository";
 
-export class SQLiteCategoryRepository implements CategoryRepository {
-  private readonly ds: DataSource;
+export class SQLiteCategoryRepository extends ArchivableRepository<Category, CategoryInput> implements CategoryRepository {
   constructor(ds: DataSource) {
-    this.ds = ds;
+    super(ds, categories);
   }
 
   async list(options: { kind?: CategoryKind; includeArchived?: boolean } = {}): Promise<Category[]> {
@@ -24,39 +24,6 @@ export class SQLiteCategoryRepository implements CategoryRepository {
         ),
       )
       .orderBy(asc(categories.sortOrder), sql`lower(${categories.name})`);
-  }
-
-  async getById(id: string): Promise<Category | null> {
-    const rows = await this.ds.db.select().from(categories).where(eq(categories.id, id)).limit(1);
-    return rows[0] ?? null;
-  }
-
-  async create(input: CategoryInput): Promise<Category> {
-    const rows = await this.ds.db
-      .insert(categories)
-      .values({ id: this.ds.newId(), ...input })
-      .returning();
-    return rows[0];
-  }
-
-  async update(id: string, input: CategoryInput): Promise<Category | null> {
-    const rows = await this.ds.db
-      .update(categories)
-      .set({ ...input, updatedAt: new Date() })
-      .where(eq(categories.id, id))
-      .returning();
-    return rows[0] ?? null;
-  }
-
-  async setArchived(id: string, archived: boolean): Promise<void> {
-    await this.ds.db
-      .update(categories)
-      .set({ archivedAt: archived ? new Date() : null, updatedAt: new Date() })
-      .where(eq(categories.id, id));
-  }
-
-  async delete(id: string): Promise<void> {
-    await this.ds.db.delete(categories).where(eq(categories.id, id));
   }
 
   async hasTransactions(id: string): Promise<boolean> {

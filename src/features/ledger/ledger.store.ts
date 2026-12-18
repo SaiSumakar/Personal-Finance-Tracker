@@ -1,6 +1,8 @@
 import { useDeferredValue, useEffect, useEffectEvent, useMemo, useState } from "react";
 import { create } from "zustand";
 
+import { showSnackbar } from "@/components/Snackbar";
+
 // One counter for "the data changed". Every write bumps it; every read hook re-runs on it.
 // This replaces stores that refetch each other.
 const useLedgerStore = create(() => ({ version: 0 }));
@@ -24,7 +26,7 @@ export function useLedgerQuery<T>(load: () => Promise<T>, key: string) {
     run()
       .then((data) => current && setResult({ stamp, key, data, error: null }))
       .catch((error: unknown) =>
-        current && setResult((r) => ({ ...r, stamp, key, error: error instanceof Error ? error.message : String(error) })),
+        current && setResult((r) => ({ ...r, stamp, key, error: messageOf(error) })),
       );
     return () => {
       current = false;
@@ -50,7 +52,7 @@ export function useLedgerQuery<T>(load: () => Promise<T>, key: string) {
  * filter loads or renders: draw skeletons then. A ledger write (same inputs) keeps the old data
  * on screen until the new is ready, so saving never flashes skeletons.
  */
-export function useFreshData<T>(query: { data?: T; dataKey: string | null; key: string }): T | undefined {
+export function useFreshData<T>(query: Query<T>): T | undefined {
   const tagged = useMemo(() => ({ key: query.dataKey, data: query.data }), [query.dataKey, query.data]);
   // useDeferredValue keeps showing the previous value while it renders the next, so check whose it is.
   const shown = useDeferredValue(tagged);
@@ -58,11 +60,19 @@ export function useFreshData<T>(query: { data?: T; dataKey: string | null; key: 
   return shown.key === query.key && settled ? shown.data : undefined;
 }
 
+/** Like useFreshData without the low-priority render: for screens that defer only part of the data. */
+export function useCurrentData<T>(query: Query<T>): T | undefined {
+  const settled = useSettled(query.key);
+  return query.dataKey === query.key && settled ? query.data : undefined;
+}
+
+type Query<T> = { data?: T; dataKey: string | null; key: string };
+
 /**
  * False for MIN_SKELETON_MS after `key` changes (true from the first render). A local query often
  * answers in a few frames; without this floor a switch skeleton would only flash.
  */
-export function useSettled(key: string): boolean {
+function useSettled(key: string): boolean {
   const [settledKey, setSettledKey] = useState(key);
   useEffect(() => {
     if (settledKey === key) return;
@@ -77,3 +87,6 @@ const MIN_SKELETON_MS = 300;
 
 /** The message to show a person for a failed action. */
 export const messageOf = (error: unknown) => (error instanceof Error ? error.message : "Something went wrong.");
+
+/** Shows a failed action's message in a snackbar; use as `.catch(notifyError)`. */
+export const notifyError = (error: unknown) => showSnackbar(messageOf(error));

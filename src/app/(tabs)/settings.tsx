@@ -2,15 +2,14 @@ import { format } from "date-fns";
 import { router } from "expo-router";
 import { StyleSheet, Text, View } from "react-native";
 
-import { Group, ListRow, Segmented } from "@/components/controls";
+import { Group, ListRow, SectionTitle, Segmented } from "@/components/controls";
 import { Icon } from "@/components/Icon";
 import { Screen } from "@/components/Screen";
-import { showSnackbar } from "@/components/Snackbar";
 import { container } from "@/di/container";
 import { shouldRemindBackup } from "@/domain/backup";
 import { today } from "@/domain/dates";
 import type { Theme } from "@/domain/entities/settings";
-import { messageOf, useLedgerQuery } from "@/features/ledger/ledger.store";
+import { notifyError, useLedgerQuery } from "@/features/ledger/ledger.store";
 import { useSettingsStore } from "@/features/settings/stores/settings.store";
 import { spacing, type, useColors } from "@/theme";
 
@@ -27,7 +26,7 @@ export default function SettingsRoute() {
   const { data: oldest } = useLedgerQuery(() => container().transactionService.oldestDate(), "oldest");
   const remind = oldest !== undefined && shouldRemindBackup(lastBackupAt, oldest, today());
 
-  const setTheme = (next: Theme) => update({ theme: next }).catch((e: unknown) => showSnackbar(messageOf(e)));
+  const setTheme = (next: Theme) => update({ theme: next }).catch(notifyError);
 
   return (
     <Screen title="Settings">
@@ -38,7 +37,7 @@ export default function SettingsRoute() {
       </Group>
 
       <View style={styles.block}>
-        <Text style={[type.label, styles.heading, { color: colors.inkMuted }]}>Appearance</Text>
+        <SectionTitle>Appearance</SectionTitle>
         <Segmented options={THEME_OPTIONS} value={theme} onChange={(t) => void setTheme(t)} />
       </View>
 
@@ -69,7 +68,6 @@ export default function SettingsRoute() {
 
 const styles = StyleSheet.create({
   block: { marginHorizontal: spacing.lg, marginBottom: spacing.xl, gap: spacing.sm },
-  heading: { textTransform: "uppercase", letterSpacing: 0.6 },
   warning: { flexDirection: "row", gap: spacing.sm, marginHorizontal: spacing.lg + spacing.xs, marginTop: -spacing.md, marginBottom: spacing.xl },
   warningText: { flex: 1 },
   privacy: { marginHorizontal: spacing.lg },

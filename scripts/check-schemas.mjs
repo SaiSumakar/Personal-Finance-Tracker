@@ -43,7 +43,6 @@ assert.deepEqual(accountInputSchema.parse({ name: " HDFC ", type: "bank" }), {
   type: "bank",
   openingBalance: 0,
   colorIndex: 0,
-  icon: null,
 });
 assert.equal(accountInputSchema.parse({ name: "Card", type: "card", openingBalance: -794000 }).openingBalance, -794000);
 assert.equal(accountInputSchema.safeParse({ name: "", type: "bank" }).success, false);

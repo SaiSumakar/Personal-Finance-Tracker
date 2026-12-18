@@ -27,15 +27,6 @@
       "expo-router",
       "expo-sqlite",
       "expo-status-bar",
-      "@react-native-community/datetimepicker",
-      [
-        "expo-image-picker",
-        {
-          "photosPermission": "Allow Finance Tracker to access your photos so you can set a profile picture.",
-          "microphonePermission": false
-        }
-      ],
-      "expo-image",
       [
         "expo-build-properties",
         {
@@ -46,11 +37,17 @@
         }
       ],
       "expo-sharing",
-      "expo-splash-screen",
       [
-        "expo-local-authentication",
+        "expo-splash-screen",
         {
-          "faceIDPermission": "Trace uses Face ID to unlock your financial data."
+          "image": "./assets/icon.png",
+          "imageWidth": 160,
+          "resizeMode": "contain",
+          "backgroundColor": "#F4F1EA",
+          "dark": {
+            "image": "./assets/icon.png",
+            "backgroundColor": "#121A20"
+          }
         }
       ],
       "./plugins/with-add-shortcut"

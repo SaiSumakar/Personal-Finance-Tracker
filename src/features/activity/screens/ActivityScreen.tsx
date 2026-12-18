@@ -1,24 +1,24 @@
-import { format } from "date-fns";
 import { useDeferredValue, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { Amount } from "@/components/Amount";
-import { Button, Group, Segmented } from "@/components/controls";
+import { Button, Field, Group, Segmented, useInputColors } from "@/components/controls";
 import { EmptyState } from "@/components/EmptyState";
 import { Icon } from "@/components/Icon";
 import { Screen } from "@/components/Screen";
 import { Bone, RowsSkeleton, Skeleton } from "@/components/Skeleton";
 import { container } from "@/di/container";
-import { addDays, fromLocalDay, periodRange, today, type DayRange, type LocalDay, type Period } from "@/domain/dates";
+import { dayLabel, today, type LocalDay, type Period } from "@/domain/dates";
 import type { Transaction, TransactionType } from "@/domain/entities/transaction";
 import { expenseByDay, totals } from "@/domain/summary";
-import { useLedgerQuery, useSettled } from "@/features/ledger/ledger.store";
-import { useSettingsStore } from "@/features/settings/stores/settings.store";
-import { radius, spacing, touchTarget, type, useColors } from "@/theme";
+import { useCurrentData, useLedgerQuery } from "@/features/ledger/ledger.store";
+import { useRefs } from "@/features/ledger/use-refs";
+import { radius, spacing, strong, touchTarget, type, useColors } from "@/theme";
 
-import { ActiveFilters, FilterButton, FilterSection, FilterSheet, PeriodNav, toggleId, type ActiveFilter } from "../components/PeriodControls";
+import { ActiveFilters, FilterButton, FilterSheet, PeriodNav } from "../components/PeriodControls";
 import { TransactionRow } from "../components/TransactionRow";
 import { TransactionActionsSheet } from "../transaction-actions";
+import { usePeriodFilters } from "../use-period-filters";
 
 /** Rows drawn straight away; the rest follow at low priority. */
 const FIRST_ROWS = 40;
@@ -30,45 +30,26 @@ const TYPES = [
   { value: "transfer", label: "Moved" },
 ] as const;
 
-function dayLabel(day: LocalDay, now: LocalDay): string {
-  if (day === now) return "Today";
-  if (day === addDays(now, -1)) return "Yesterday";
-  return format(fromLocalDay(day), day.slice(0, 4) === now.slice(0, 4) ? "EEE, d MMM" : "EEE, d MMM yyyy");
-}
-
 type Props = { initialPeriod?: Period; initialCategoryId?: string };
 
 /** Every transaction for a period, grouped by day. Search on top; filters live in a sheet. */
 export function ActivityScreen({ initialPeriod = "month", initialCategoryId }: Props) {
   const colors = useColors();
-  const startDay = useSettingsStore((s) => s.settings.cycleStartDay);
+  const inputColors = useInputColors();
   const now = today();
-
-  const [period, setPeriod] = useState<Period>(initialPeriod);
-  const [range, setRange] = useState<DayRange>(() => periodRange(initialPeriod, now, startDay));
+  const filters = usePeriodFilters(initialPeriod, initialCategoryId);
+  const { range, accountIds, categoryIds } = filters;
   const [kind, setKind] = useState<"all" | TransactionType>("all");
   const [search, setSearch] = useState("");
-  const [categoryIds, setCategoryIds] = useState<string[]>(initialCategoryId ? [initialCategoryId] : []);
-  const [accountIds, setAccountIds] = useState<string[]>([]);
-  const [showFilters, setShowFilters] = useState(false);
   const [acting, setActing] = useState<Transaction | null>(null);
 
-  // Names and colors don't depend on the filters, so the filter sheet never blinks while results load.
-  const refs = useLedgerQuery(async () => {
-    const { accountService, categoryService } = container();
-    const [accounts, categories] = await Promise.all([
-      accountService.list({ includeArchived: true }),
-      categoryService.list({ includeArchived: true }),
-    ]);
-    return { accounts: new Map(accounts.map((a) => [a.id, a])), categories: new Map(categories.map((c) => [c.id, c])) };
-  }, "activity-refs").data;
+  const refs = useRefs().data;
   const query = useLedgerQuery(
     () => container().transactionService.list({ range, types: kind === "all" ? undefined : [kind], accountIds, categoryIds, search }),
     JSON.stringify([range, kind, accountIds, categoryIds, search]),
   );
   // Only data for the inputs on screen; undefined (skeletons) while a new period or filter loads.
-  const settled = useSettled(query.key);
-  const transactions = query.dataKey === query.key && settled ? query.data : undefined;
+  const transactions = useCurrentData(query);
   const error = query.error;
   const ready = transactions !== undefined && refs !== undefined;
   // A year is hundreds of rows. Totals and the first rows show at once; the full list is built at
@@ -88,21 +69,11 @@ export function ActivityScreen({ initialPeriod = "month", initialCategoryId }: P
 
   const clearFilters = () => {
     setKind("all");
-    setCategoryIds([]);
-    setAccountIds([]);
+    filters.clear();
   };
-  const active: ActiveFilter[] = [
+  const active = [
     ...(kind === "all" ? [] : [{ key: "kind", label: TYPES.find((t) => t.value === kind)!.label, onRemove: () => setKind("all") }]),
-    ...accountIds.map((id) => ({
-      key: `a:${id}`,
-      label: refs?.accounts.get(id)?.name ?? "Account",
-      onRemove: () => setAccountIds(toggleId(accountIds, id)),
-    })),
-    ...categoryIds.map((id) => ({
-      key: `c:${id}`,
-      label: refs?.categories.get(id)?.name ?? "Category",
-      onRemove: () => setCategoryIds(toggleId(categoryIds, id)),
-    })),
+    ...filters.chips(refs),
   ];
   const narrowed = active.length > 0 || search.trim() !== "";
 
@@ -115,12 +86,10 @@ export function ActivityScreen({ initialPeriod = "month", initialCategoryId }: P
             <TextInput
               accessibilityLabel="Search notes"
               placeholder="Search notes"
-              placeholderTextColor={colors.inkMuted}
+              {...inputColors}
               value={search}
               onChangeText={setSearch}
               returnKeyType="search"
-              selectionColor={colors.accent}
-              cursorColor={colors.accent}
               style={[type.body, styles.searchInput, { color: colors.ink }]}
             />
             {search !== "" && (
@@ -129,19 +98,11 @@ export function ActivityScreen({ initialPeriod = "month", initialCategoryId }: P
               </Pressable>
             )}
           </View>
-          <FilterButton count={active.length} onPress={() => setShowFilters(true)} />
+          <FilterButton count={active.length} onPress={filters.openFilters} />
         </View>
         <ActiveFilters filters={active} />
 
-        <PeriodNav
-          period={period}
-          range={range}
-          startDay={startDay}
-          onChange={(p, r) => {
-            setPeriod(p);
-            setRange(r);
-          }}
-        />
+        <PeriodNav {...filters.navProps} />
 
         <View style={[styles.summary, { backgroundColor: colors.surface }]}>
           <View style={styles.flex}>
@@ -187,7 +148,7 @@ export function ActivityScreen({ initialPeriod = "month", initialCategoryId }: P
         days.map(([day, items]) => (
           <View key={day}>
             <View style={styles.dayHead}>
-              <Text style={[type.label, styles.strong, { color: colors.ink }]}>{dayLabel(day, now)}</Text>
+              <Text style={[type.label, strong, { color: colors.ink }]}>{dayLabel(day, now)}</Text>
               {dayTotals.get(day) ? <Amount value={dayTotals.get(day)!} role="label" color={colors.inkMuted} /> : null}
             </View>
             <Group>
@@ -195,8 +156,8 @@ export function ActivityScreen({ initialPeriod = "month", initialCategoryId }: P
                 <TransactionRow
                   key={t.id}
                   transaction={t}
-                  accounts={refs.accounts}
-                  categories={refs.categories}
+                  accounts={refs.accountById}
+                  categories={refs.categoryById}
                   onLongPress={() => setActing(t)}
                 />
               ))}
@@ -210,19 +171,14 @@ export function ActivityScreen({ initialPeriod = "month", initialCategoryId }: P
         onClose={() => setActing(null)}
       />
       <FilterSheet
-        open={showFilters}
-        onClose={() => setShowFilters(false)}
-        accounts={[...(refs?.accounts.values() ?? [])]}
-        categories={[...(refs?.categories.values() ?? [])]}
-        accountIds={accountIds}
-        categoryIds={categoryIds}
-        onAccountIds={setAccountIds}
-        onCategoryIds={setCategoryIds}
+        {...filters.sheetProps}
+        accounts={refs?.accounts ?? []}
+        categories={refs?.categories ?? []}
         onClear={clearFilters}
       >
-        <FilterSection title="Type">
+        <Field label="Type">
           <Segmented options={TYPES} value={kind} onChange={setKind} />
-        </FilterSection>
+        </Field>
       </FilterSheet>
     </Screen>
   );
@@ -257,6 +213,5 @@ const styles = StyleSheet.create({
   rule: { width: StyleSheet.hairlineWidth, alignSelf: "stretch" },
   flex: { flex: 1, gap: 2 },
   dayHead: { flexDirection: "row", justifyContent: "space-between", marginHorizontal: spacing.lg, marginBottom: spacing.sm },
-  strong: { fontWeight: "600" },
   clear: { marginHorizontal: spacing.lg, flexDirection: "row" },
 });

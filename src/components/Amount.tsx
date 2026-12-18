@@ -4,6 +4,9 @@ import { formatMoney } from "@/domain/money";
 import { useSettingsStore } from "@/features/settings/stores/settings.store";
 import { tabular, type, useColors, type TypeRole } from "@/theme";
 
+/** What an amount shows while balances are hidden. */
+export const HIDDEN_AMOUNT = "₹ • • • •";
+
 type Props = {
   /** Integer minor units (paise). */
   value: number;
@@ -20,7 +23,7 @@ export function Amount({ value, kind = "plain", role = "body", color, style }: P
 
   const signed = kind === "expense" ? -Math.abs(value) : value;
   const text = formatMoney(signed);
-  const shown = hidden ? "₹ • • • •" : kind === "income" ? `+${text}` : text;
+  const shown = hidden ? HIDDEN_AMOUNT : kind === "income" ? `+${text}` : text;
   const tint = color ?? (kind === "income" ? colors.income : colors.ink);
 
   return (

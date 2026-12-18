@@ -1,9 +1,9 @@
-import { OVERALL_BUDGET_ID, type Budget } from "@/domain/entities/budget";
+import { OVERALL_BUDGET_ID } from "@/domain/entities/budget";
 import type { BudgetRepository } from "@/domain/repositories/budget.repository";
 import type { CategoryRepository } from "@/domain/repositories/category.repository";
 import { budgetInputSchema } from "@/domain/schemas";
 
-import { storage, ValidationError, validationErrorFrom } from "./errors";
+import { parseInput, storage, ValidationError } from "./errors";
 
 export class BudgetService {
   private readonly budgets: BudgetRepository;
@@ -13,8 +13,10 @@ export class BudgetService {
     this.categories = deps.categories;
   }
 
-  async list(): Promise<Budget[]> {
-    return storage(() => this.budgets.list(), "Couldn't load your budgets.");
+  /** Amount per category id; the overall budget is under `null`. */
+  async byCategory(): Promise<Map<string | null, number>> {
+    const budgets = await storage(() => this.budgets.list(), "Couldn't load your budgets.");
+    return new Map(budgets.map((b) => [b.categoryId, b.amount]));
   }
 
   /**
@@ -26,14 +28,13 @@ export class BudgetService {
       await storage(() => this.budgets.delete(categoryId ?? OVERALL_BUDGET_ID), "Couldn't remove the budget.");
       return;
     }
-    const result = budgetInputSchema.safeParse({ categoryId, amount });
-    if (!result.success) throw validationErrorFrom(result.error.issues);
+    const input = parseInput(budgetInputSchema, { categoryId, amount });
 
     if (categoryId) {
       const category = await storage(() => this.categories.getById(categoryId), "Couldn't check the category.");
       if (!category) throw new ValidationError("That category no longer exists.");
       if (category.kind !== "expense") throw new ValidationError("Budgets are for expense categories.");
     }
-    await storage(() => this.budgets.upsert(result.data), "Couldn't save the budget.");
+    await storage(() => this.budgets.upsert(input), "Couldn't save the budget.");
   }
 }

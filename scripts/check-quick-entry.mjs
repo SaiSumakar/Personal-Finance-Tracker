@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 const q = await import("@/domain/quick-entry");
 
-const { parseMoney } = await import("@/domain/money");
+const { minorToInput, parseMoney } = await import("@/domain/money");
 
 assert.equal(q.cleanAmountInput("120"), "120");
 assert.equal(q.cleanAmountInput("007"), "7", "no leading zeros");
@@ -54,15 +54,14 @@ assert.equal(q.suggestCategoryForNote("s", "expense", notes), null);
 assert.equal(q.suggestCategoryForNote("zomato", "expense", notes), null);
 
 // Account for a category: last used if still active, else the default, else the first
-assert.equal(q.suggestAccount("rent", history, ["cash", "bank"], "cash"), "bank");
-assert.equal(q.suggestAccount("rent", history, ["cash"], "cash"), "cash", "archived account skipped");
-assert.equal(q.suggestAccount("bills", history, ["cash", "bank"], "bank"), "bank");
-assert.equal(q.suggestAccount("bills", history, ["cash", "bank"], "gone"), "cash");
-assert.equal(q.suggestAccount("bills", history, [], null), null);
+assert.equal(q.suggestAccount("rent", history, ["cash", "bank"]), "bank");
+assert.equal(q.suggestAccount("rent", history, ["cash"]), "cash", "archived account skipped");
+assert.equal(q.suggestAccount("bills", history, ["cash", "bank"]), "cash");
+assert.equal(q.suggestAccount("bills", history, []), null);
 
-assert.equal(q.minorToInput(125050), "1250.50");
-assert.equal(q.minorToInput(120000), "1200");
-assert.equal(q.minorToInput(5), "0.05");
-for (const minor of [1, 99, 100, 125050, 99999999]) assert.equal(parseMoney(q.cleanAmountInput(q.minorToInput(minor))), minor, "round trip");
+assert.equal(minorToInput(125050), "1250.50");
+assert.equal(minorToInput(120000), "1200");
+assert.equal(minorToInput(5), "0.05");
+for (const minor of [1, 99, 100, 125050, 99999999]) assert.equal(parseMoney(q.cleanAmountInput(minorToInput(minor))), minor, "round trip");
 
 console.log("check-quick-entry: ok");

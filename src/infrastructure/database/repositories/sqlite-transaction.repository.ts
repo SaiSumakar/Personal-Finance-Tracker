@@ -41,8 +41,8 @@ export class SQLiteTransactionRepository implements TransactionRepository {
   }
 
   async list(filter: TransactionFilter = {}): Promise<Transaction[]> {
-    const { range, types, accountIds, categoryIds, search, limit } = filter;
-    const query = this.ds.db
+    const { range, types, accountIds, categoryIds, search } = filter;
+    return this.ds.db
       .select()
       .from(transactions)
       .where(
@@ -58,7 +58,6 @@ export class SQLiteTransactionRepository implements TransactionRepository {
         ),
       )
       .orderBy(desc(transactions.date), desc(transactions.createdAt), desc(transactions.id));
-    return limit ? query.limit(limit) : query;
   }
 
   async oldestDate(): Promise<string | null> {

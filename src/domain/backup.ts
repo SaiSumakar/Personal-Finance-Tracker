@@ -6,9 +6,10 @@ import { z } from "zod";
 import { daysBetween, isLocalDay, toLocalDay, type LocalDay } from "./dates";
 import { ACCOUNT_TYPES, type Account } from "./entities/account";
 import type { Budget } from "./entities/budget";
-import { CATEGORY_COLOR_COUNT, CATEGORY_KINDS, type Category } from "./entities/category";
+import { CATEGORY_KINDS, type Category } from "./entities/category";
 import { TRANSACTION_TYPES, type Transaction } from "./entities/transaction";
 import { MAX_AMOUNT } from "./money";
+import { accountName, categoryName, colorIndex } from "./schemas";
 
 export const BACKUP_FORMAT = "trace-backup";
 export const BACKUP_VERSION = 2;
@@ -27,31 +28,37 @@ const id = z.string().min(1).max(100);
 const date = z.coerce.date().refine((d) => !Number.isNaN(d.getTime()), "Invalid date");
 const minor = z.number().int().min(-MAX_AMOUNT).max(MAX_AMOUNT);
 const positive = z.number().int().positive().max(MAX_AMOUNT);
-const colorIndex = z.number().int().min(0).max(CATEGORY_COLOR_COUNT - 1);
 const stamps = { createdAt: date, updatedAt: date };
+// Files made before the unused `icon` field was dropped still carry it: accept it and leave it out.
+const legacyIcon = { icon: z.string().nullable().optional() };
+const withoutIcon = <T extends { icon?: unknown }>({ icon: _icon, ...rest }: T) => rest;
 
-const account = z.strictObject({
-  id,
-  name: z.string().trim().min(1).max(40),
-  type: z.enum(ACCOUNT_TYPES),
-  openingBalance: minor,
-  colorIndex,
-  icon: z.string().nullable(),
-  sortOrder: z.number().int(),
-  archivedAt: date.nullable(),
-  ...stamps,
-});
+const account = z
+  .strictObject({
+    id,
+    name: accountName,
+    type: z.enum(ACCOUNT_TYPES),
+    openingBalance: minor,
+    colorIndex,
+    ...legacyIcon,
+    sortOrder: z.number().int(),
+    archivedAt: date.nullable(),
+    ...stamps,
+  })
+  .transform(withoutIcon);
 
-const category = z.strictObject({
-  id,
-  name: z.string().trim().min(1).max(30),
-  kind: z.enum(CATEGORY_KINDS),
-  colorIndex,
-  icon: z.string().nullable(),
-  sortOrder: z.number().int(),
-  archivedAt: date.nullable(),
-  ...stamps,
-});
+const category = z
+  .strictObject({
+    id,
+    name: categoryName,
+    kind: z.enum(CATEGORY_KINDS),
+    colorIndex,
+    ...legacyIcon,
+    sortOrder: z.number().int(),
+    archivedAt: date.nullable(),
+    ...stamps,
+  })
+  .transform(withoutIcon);
 
 const transaction = z
   .strictObject({
@@ -76,7 +83,7 @@ const transaction = z
 const budget = z.strictObject({ id, categoryId: id.nullable(), amount: positive });
 const setting = z.strictObject({ key: z.string().min(1).max(100), value: z.string().max(1000).nullable() });
 
-export const backupFileSchema = z.strictObject({
+const backupFileSchema = z.strictObject({
   format: z.literal(BACKUP_FORMAT, { error: "This isn't a Trace backup file." }),
   version: z.literal(BACKUP_VERSION, { error: "This backup was made by a different version of Trace." }),
   exportedAt: date,
@@ -137,6 +144,20 @@ export function backupCounts(data: BackupData) {
 
 const nameKey = (name: string) => name.trim().toLowerCase();
 
+/** Pairs each incoming record with one here (same id, or same `key`); the rest are new. */
+function matchExisting<T extends { id: string }>(existing: T[], incoming: T[], key: (record: T) => string) {
+  const ids = new Map<string, string>();
+  const byKey = new Map(existing.map((r) => [key(r), r.id]));
+  const existingIds = new Set(existing.map((r) => r.id));
+  const added: T[] = [];
+  for (const r of incoming) {
+    const match = existingIds.has(r.id) ? r.id : byKey.get(key(r));
+    if (match) ids.set(r.id, match);
+    else added.push(r);
+  }
+  return { added, map: (id: string) => ids.get(id) ?? id };
+}
+
 /**
  * What a merge adds. Records already here (same id) are skipped. An account or category with
  * the same name as one here but another id (every install seeds its own "Cash" and "Food") is
@@ -144,28 +165,8 @@ const nameKey = (name: string) => name.trim().toLowerCase();
  * Existing data is never changed. Settings are not merged.
  */
 export function planMerge(existing: Pick<BackupData, "accounts" | "categories" | "transactions" | "budgets">, backup: BackupData): Omit<BackupData, "settings"> {
-  const accountIds = new Map<string, string>();
-  const byAccountName = new Map(existing.accounts.map((a) => [nameKey(a.name), a.id]));
-  const existingAccountIds = new Set(existing.accounts.map((a) => a.id));
-  const accounts: Account[] = [];
-  for (const a of backup.accounts) {
-    const match = existingAccountIds.has(a.id) ? a.id : byAccountName.get(nameKey(a.name));
-    if (match) accountIds.set(a.id, match);
-    else accounts.push(a);
-  }
-
-  const categoryIds = new Map<string, string>();
-  const byCategoryName = new Map(existing.categories.map((c) => [`${c.kind}:${nameKey(c.name)}`, c.id]));
-  const existingCategoryIds = new Set(existing.categories.map((c) => c.id));
-  const categories: Category[] = [];
-  for (const c of backup.categories) {
-    const match = existingCategoryIds.has(c.id) ? c.id : byCategoryName.get(`${c.kind}:${nameKey(c.name)}`);
-    if (match) categoryIds.set(c.id, match);
-    else categories.push(c);
-  }
-
-  const mapAccount = (id: string) => accountIds.get(id) ?? id;
-  const mapCategory = (id: string) => categoryIds.get(id) ?? id;
+  const { added: accounts, map: mapAccount } = matchExisting(existing.accounts, backup.accounts, (a) => nameKey(a.name));
+  const { added: categories, map: mapCategory } = matchExisting(existing.categories, backup.categories, (c) => `${c.kind}:${nameKey(c.name)}`);
   const existingTransactionIds = new Set(existing.transactions.map((t) => t.id));
   const transactions = backup.transactions
     .filter((t) => !existingTransactionIds.has(t.id))
@@ -186,9 +187,9 @@ export function planMerge(existing: Pick<BackupData, "accounts" | "categories" |
 }
 
 /** Days after the last backup before Home reminds. */
-export const BACKUP_REMINDER_DAYS = 30;
+const BACKUP_REMINDER_DAYS = 30;
 /** Never backed up: remind once there's a week of history to lose. */
-export const FIRST_BACKUP_AFTER_DAYS = 7;
+const FIRST_BACKUP_AFTER_DAYS = 7;
 
 export function shouldRemindBackup(lastBackupAt: Date | null, oldestTransaction: LocalDay | null, today: LocalDay): boolean {
   if (!oldestTransaction) return false;

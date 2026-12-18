@@ -22,7 +22,9 @@ const note = z
   .max(200, "Keep the note under 200 characters.")
   .nullish()
   .transform((value) => value || null);
-const colorIndex = z.number().int().min(0).max(CATEGORY_COLOR_COUNT - 1);
+export const colorIndex = z.number().int().min(0).max(CATEGORY_COLOR_COUNT - 1);
+export const accountName = z.string().trim().min(1, "Give the account a name.").max(40, "Keep the name under 40 characters.");
+export const categoryName = z.string().trim().min(1, "Give the category a name.").max(30, "Keep the name under 30 characters.");
 
 const moneyMovement = z.strictObject({
   type: z.enum(["expense", "income"]),
@@ -62,7 +64,7 @@ export const transactionInputSchema = z
 export type TransactionInput = z.output<typeof transactionInputSchema>;
 
 export const accountInputSchema = z.strictObject({
-  name: z.string().trim().min(1, "Give the account a name.").max(40, "Keep the name under 40 characters."),
+  name: accountName,
   type: z.enum(ACCOUNT_TYPES),
   openingBalance: z
     .number()
@@ -71,15 +73,13 @@ export const accountInputSchema = z.strictObject({
     .max(MAX_AMOUNT, "That balance is too large.")
     .default(0),
   colorIndex: colorIndex.default(0),
-  icon: z.string().trim().min(1).nullish().transform((value) => value ?? null),
 });
 export type AccountInput = z.output<typeof accountInputSchema>;
 
 export const categoryInputSchema = z.strictObject({
-  name: z.string().trim().min(1, "Give the category a name.").max(30, "Keep the name under 30 characters."),
+  name: categoryName,
   kind: z.enum(CATEGORY_KINDS),
   colorIndex: colorIndex.default(0),
-  icon: z.string().trim().min(1).nullish().transform((value) => value ?? null),
 });
 export type CategoryInput = z.output<typeof categoryInputSchema>;
 
@@ -94,7 +94,6 @@ export const settingsUpdateSchema = z
   .strictObject({
     theme: z.enum(THEMES),
     cycleStartDay: z.number().int().min(1).max(28, "Pick a day from 1 to 28."),
-    defaultAccountId: id.nullable(),
     hideBalances: z.boolean(),
     lastBackupAt: z.date().nullable(),
   })

@@ -2,19 +2,15 @@ import { format } from "date-fns";
 import type { ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
-import { Button, Chip, IconButton, Segmented } from "@/components/controls";
+import { Button, Chip, Field, Segmented, Stepper } from "@/components/controls";
 import { Icon } from "@/components/Icon";
 import { Sheet } from "@/components/Sheet";
 import { addDays, fromLocalDay, periodRange, shiftPeriod, today, type DayRange, type Period } from "@/domain/dates";
 import type { Account } from "@/domain/entities/account";
 import type { Category } from "@/domain/entities/category";
-import { paletteColor, radius, spacing, touchTarget, type, useColors } from "@/theme";
-
-const PERIODS = [
-  { value: "week", label: "Week" },
-  { value: "month", label: "Month" },
-  { value: "year", label: "Year" },
-] as const;
+import { withoutArchived } from "@/features/ledger/use-refs";
+import { PERIOD_OPTIONS } from "@/features/shared/options";
+import { paletteColor, radius, spacing, strong, touchTarget, type, useColors } from "@/theme";
 
 function periodLabel(period: Period, range: DayRange, startDay: number): string {
   const start = fromLocalDay(range.start);
@@ -35,38 +31,22 @@ type PeriodProps = {
 
 /** Week / Month / Year pills, then the period with arrows to step back and forward (never past today). */
 export function PeriodNav({ period, range, startDay, onChange, aside }: PeriodProps) {
-  const colors = useColors();
-  const canGoForward = range.end <= today();
-
   return (
     <View style={styles.nav}>
       <View style={styles.tabsRow}>
         <View style={styles.flex}>
-          <Segmented options={PERIODS} value={period} onChange={(p) => onChange(p, periodRange(p, today(), startDay))} />
+          <Segmented options={PERIOD_OPTIONS} value={period} onChange={(p) => onChange(p, periodRange(p, today(), startDay))} />
         </View>
         {aside}
       </View>
-      <View style={styles.row}>
-        <View style={styles.flip}>
-          <IconButton
-            icon="chevron"
-            label="Previous period"
-            color={colors.ink}
-            onPress={() => onChange(period, shiftPeriod(period, range, -1, startDay))}
-          />
-        </View>
-        <Text accessibilityRole="header" style={[type.title, { color: colors.ink }]}>
-          {periodLabel(period, range, startDay)}
-        </Text>
-        <View style={{ opacity: canGoForward ? 1 : 0.3 }} pointerEvents={canGoForward ? "auto" : "none"}>
-          <IconButton
-            icon="chevron"
-            label="Next period"
-            color={colors.ink}
-            onPress={() => onChange(period, shiftPeriod(period, range, 1, startDay))}
-          />
-        </View>
-      </View>
+      <Stepper
+        title={periodLabel(period, range, startDay)}
+        onPrev={() => onChange(period, shiftPeriod(period, range, -1, startDay))}
+        onNext={() => onChange(period, shiftPeriod(period, range, 1, startDay))}
+        canNext={range.end <= today()}
+        prevLabel="Previous period"
+        nextLabel="Next period"
+      />
     </View>
   );
 }
@@ -137,8 +117,8 @@ export function FilterSheet({
   children,
 }: FilterSheetProps) {
   const colors = useColors();
-  const shownAccounts = accounts.filter((a) => !a.archivedAt || accountIds.includes(a.id));
-  const shownCategories = categories.filter((c) => !c.archivedAt || categoryIds.includes(c.id));
+  const shownAccounts = withoutArchived(accounts, accountIds);
+  const shownCategories = withoutArchived(categories, categoryIds);
 
   return (
     <Sheet
@@ -148,13 +128,13 @@ export function FilterSheet({
       heightFraction={0.75}
       headerRight={
         <Pressable accessibilityRole="button" onPress={onClear} hitSlop={8} style={styles.clear}>
-          <Text style={[type.label, styles.strong, { color: colors.accent }]}>Clear all</Text>
+          <Text style={[type.label, strong, { color: colors.accent }]}>Clear all</Text>
         </Pressable>
       }
       footer={<Button label="Done" onPress={onClose} />}
     >
       {children}
-      <FilterSection title="Accounts">
+      <Field label="Accounts">
         <View style={styles.wrap}>
           {shownAccounts.map((a) => (
             <Chip
@@ -166,12 +146,12 @@ export function FilterSheet({
             />
           ))}
         </View>
-      </FilterSection>
+      </Field>
       {(["expense", "income"] as const).map((kind) => {
         const ofKind = shownCategories.filter((c) => c.kind === kind);
         if (ofKind.length === 0) return null;
         return (
-          <FilterSection key={kind} title={kind === "expense" ? "Spending categories" : "Income categories"}>
+          <Field key={kind} label={kind === "expense" ? "Spending categories" : "Income categories"}>
             <View style={styles.wrap}>
               {ofKind.map((c) => (
                 <Chip
@@ -183,21 +163,10 @@ export function FilterSheet({
                 />
               ))}
             </View>
-          </FilterSection>
+          </Field>
         );
       })}
     </Sheet>
-  );
-}
-
-/** One titled block inside the filter sheet. */
-export function FilterSection({ title, children }: { title: string; children: ReactNode }) {
-  const colors = useColors();
-  return (
-    <View style={styles.section}>
-      <Text style={[type.label, { color: colors.inkMuted }]}>{title}</Text>
-      {children}
-    </View>
   );
 }
 
@@ -205,14 +174,10 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   nav: { gap: spacing.xs },
   tabsRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
-  row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  flip: { transform: [{ scaleX: -1 }] },
   filterButton: { width: touchTarget, height: touchTarget, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" },
   badge: { position: "absolute", top: 4, right: 4, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, alignItems: "center", justifyContent: "center" },
   badgeText: { fontSize: 11, lineHeight: 14, fontWeight: "700" },
   chips: { gap: spacing.sm },
-  section: { gap: spacing.sm },
   wrap: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   clear: { minHeight: touchTarget, justifyContent: "center", paddingHorizontal: spacing.sm },
-  strong: { fontWeight: "600" },
 });

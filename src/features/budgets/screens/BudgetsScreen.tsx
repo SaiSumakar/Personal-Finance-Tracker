@@ -11,18 +11,17 @@ import { showSnackbar } from "@/components/Snackbar";
 import { container } from "@/di/container";
 import { addDays, cycleRange, fromLocalDay, today } from "@/domain/dates";
 import type { Category } from "@/domain/entities/category";
-import { parseMoney } from "@/domain/money";
-import { minorToInput } from "@/domain/quick-entry";
-import { bumpLedger, messageOf, useLedgerQuery } from "@/features/ledger/ledger.store";
+import { minorToInput, parseMoney } from "@/domain/money";
+import { bumpLedger, messageOf, notifyError, useLedgerQuery } from "@/features/ledger/ledger.store";
 import { useSettingsStore } from "@/features/settings/stores/settings.store";
-import { paletteColor, spacing, type, useColors } from "@/theme";
+import { paletteColor, spacing, strong, type, useColors } from "@/theme";
 
 export function BudgetsScreen() {
   const colors = useColors();
   const { data, error } = useLedgerQuery(async () => {
     const { budgetService, categoryService } = container();
-    const [budgets, categories] = await Promise.all([budgetService.list(), categoryService.list({ kind: "expense" })]);
-    return { byCategory: new Map(budgets.map((b) => [b.categoryId, b.amount])), categories };
+    const [byCategory, categories] = await Promise.all([budgetService.byCategory(), categoryService.list({ kind: "expense" })]);
+    return { byCategory, categories };
   }, "budgets");
   const [editing, setEditing] = useState<string | null>(null);
 
@@ -140,7 +139,7 @@ function CycleStart() {
     if (draft === day) return;
     update({ cycleStartDay: draft })
       .then(bumpLedger)
-      .catch((e: unknown) => showSnackbar(messageOf(e)));
+      .catch(notifyError);
   };
 
   return (
@@ -149,7 +148,7 @@ function CycleStart() {
         <ListRow
           title="Month starts on"
           subtitle="Set it to your salary day to track budgets from payday to payday."
-          right={<Text style={[type.body, styles.value, { color: colors.ink }]}>{day === 1 ? "1st" : `Day ${day}`}</Text>}
+          right={<Text style={[type.body, strong, { color: colors.ink }]}>{day === 1 ? "1st" : `Day ${day}`}</Text>}
           onPress={() => {
             setDraft(day);
             setOpen(true);
@@ -178,5 +177,4 @@ const styles = StyleSheet.create({
   editor: { gap: spacing.sm },
   actions: { flexDirection: "row", gap: spacing.sm },
   flex: { flex: 1 },
-  value: { fontWeight: "600" },
 });

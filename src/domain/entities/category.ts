@@ -10,7 +10,6 @@ export type Category = {
   kind: CategoryKind;
   /** Index into the theme's category palette (0..CATEGORY_COLOR_COUNT-1). */
   colorIndex: number;
-  icon: string | null;
   sortOrder: number;
   archivedAt: Date | null;
   createdAt: Date;

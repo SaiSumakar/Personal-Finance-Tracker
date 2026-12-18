@@ -1,9 +1,21 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from "react-native";
-import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from "react-native-reanimated";
+import { useState, type ReactNode } from "react";
+import {
+  ActivityIndicator,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  type StyleProp,
+  type TextInputProps,
+  type TextStyle,
+} from "react-native";
+import Animated from "react-native-reanimated";
 
 import { Icon, type IconName } from "@/components/Icon";
-import { controlHeight, motion, radius, spacing, touchTarget, type, useColors } from "@/theme";
+import { useLiquidPill } from "@/components/useLiquidPill";
+import { card, controlHeight, radius, spacing, strong, touchTarget, type, useColors } from "@/theme";
 
 // Small shared controls, one look everywhere.
 
@@ -71,6 +83,38 @@ export function IconButton({ icon, label, onPress, color, tone = "plain" }: { ic
   );
 }
 
+/** A title between back and forward arrows (a month, a period). Forward dims when `canNext` is false. */
+export function Stepper({
+  title,
+  onPrev,
+  onNext,
+  canNext = true,
+  prevLabel,
+  nextLabel,
+}: {
+  title: string;
+  onPrev: () => void;
+  onNext: () => void;
+  canNext?: boolean;
+  prevLabel: string;
+  nextLabel: string;
+}) {
+  const colors = useColors();
+  return (
+    <View style={styles.stepper}>
+      <View style={styles.flip}>
+        <IconButton icon="chevron" label={prevLabel} onPress={onPrev} color={colors.ink} />
+      </View>
+      <Text accessibilityRole="header" style={[type.title, { color: colors.ink }]}>
+        {title}
+      </Text>
+      <View style={{ opacity: canNext ? 1 : 0.3 }} pointerEvents={canNext ? "auto" : "none"}>
+        <IconButton icon="chevron" label={nextLabel} onPress={onNext} color={colors.ink} />
+      </View>
+    </View>
+  );
+}
+
 type ChipProps = { label: string; selected?: boolean; onPress: () => void; color?: string; hint?: string; icon?: IconName };
 
 /** A choice chip. `color` adds the category's note-color dot. */
@@ -91,8 +135,8 @@ export function Chip({ label, selected = false, onPress, color, hint, icon }: Ch
           : { backgroundColor: colors.surface, borderColor: colors.line },
       ]}
     >
-      {color && <View style={[styles.dot, { backgroundColor: color }]} />}
-      <Text numberOfLines={1} style={[type.label, { color: selected ? colors.accent : colors.ink }, selected && styles.strong]}>
+      {color && <Dot color={color} size={10} />}
+      <Text numberOfLines={1} style={[type.label, { color: selected ? colors.accent : colors.ink }, selected && strong]}>
         {label}
       </Text>
       {icon && <Icon name={icon} color={selected ? colors.accent : colors.inkMuted} size={16} />}
@@ -106,34 +150,14 @@ type SegmentedProps<T extends string> = {
   onChange: (value: T) => void;
 };
 
-/**
- * Pill tabs. One pill slides to the chosen option; its leading edge runs ahead and the
- * trailing edge catches up, so it stretches and settles like a drop of liquid.
- */
+const SEGMENT_PAD = 4;
+
+/** Pill tabs: one pill slides to the chosen option (see useLiquidPill). */
 export function Segmented<T extends string>({ options, value, onChange }: SegmentedProps<T>) {
   const colors = useColors();
-  const reduceMotion = useReducedMotion();
   const [width, setWidth] = useState(0);
   const index = Math.max(0, options.findIndex((o) => o.value === value));
-  const segment = Math.max(width - SEGMENT_PAD * 2, 0) / options.length;
-  const left = useSharedValue(index);
-  const right = useSharedValue(index + 1);
-
-  useEffect(() => {
-    if (reduceMotion) {
-      left.set(index);
-      right.set(index + 1);
-      return;
-    }
-    const forward = index >= left.get();
-    left.set(withSpring(index, forward ? motion.trail : motion.lead));
-    right.set(withSpring(index + 1, forward ? motion.lead : motion.trail));
-  }, [index, left, right, reduceMotion]);
-
-  const pill = useAnimatedStyle(() => ({
-    left: SEGMENT_PAD + left.value * segment,
-    width: Math.max(right.value - left.value, 0) * segment,
-  }));
+  const pill = useLiquidPill(index, Math.max(width - SEGMENT_PAD * 2, 0) / options.length, SEGMENT_PAD);
 
   return (
     <View
@@ -141,7 +165,7 @@ export function Segmented<T extends string>({ options, value, onChange }: Segmen
       onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
       style={[styles.segmented, { backgroundColor: colors.track }]}
     >
-      {width > 0 && <Animated.View style={[styles.pill, { backgroundColor: colors.accentSoft }, pill]} />}
+      {width > 0 && <Animated.View style={[styles.pill, { backgroundColor: colors.accentSoft }, pill.style]} />}
       {options.map((option) => {
         const selected = option.value === value;
         return (
@@ -152,7 +176,7 @@ export function Segmented<T extends string>({ options, value, onChange }: Segmen
             onPress={() => onChange(option.value)}
             style={styles.segment}
           >
-            <Text numberOfLines={1} style={[type.label, { color: selected ? colors.accent : colors.inkMuted }, selected && styles.strong]}>
+            <Text numberOfLines={1} style={[type.label, { color: selected ? colors.accent : colors.inkMuted }, selected && strong]}>
               {option.label}
             </Text>
           </Pressable>
@@ -162,18 +186,34 @@ export function Segmented<T extends string>({ options, value, onChange }: Segmen
   );
 }
 
-const SEGMENT_PAD = 4;
+/** Placeholder, selection and cursor colors every text input shares. */
+export function useInputColors() {
+  const colors = useColors();
+  return { placeholderTextColor: colors.inkMuted, selectionColor: colors.accent, cursorColor: colors.accent };
+}
+
+/** A muted label over a control or a group of chips. */
+export function Field({ label, children }: { label: string; children: ReactNode }) {
+  const colors = useColors();
+  return (
+    <View style={styles.field}>
+      <Text style={[type.label, { color: colors.inkMuted }]}>{label}</Text>
+      {children}
+    </View>
+  );
+}
 
 type FieldProps = TextInputProps & { label: string; error?: string };
 
 export function TextField({ label, error, style, ...input }: FieldProps) {
   const colors = useColors();
+  const inputColors = useInputColors();
   return (
-    <View style={styles.field}>
+    <View style={styles.textField}>
       <Text style={[type.label, { color: colors.inkMuted }]}>{label}</Text>
       <TextInput
         accessibilityLabel={label}
-        placeholderTextColor={colors.inkMuted}
+        {...inputColors}
         style={[
           type.body,
           styles.input,
@@ -185,6 +225,12 @@ export function TextField({ label, error, style, ...input }: FieldProps) {
       {error && <Text style={[type.label, { color: colors.danger }]}>{error}</Text>}
     </View>
   );
+}
+
+/** An uppercase heading over a group of rows or a block of controls. */
+export function SectionTitle({ children, style }: { children: string; style?: StyleProp<TextStyle> }) {
+  const colors = useColors();
+  return <Text style={[type.label, styles.sectionTitle, { color: colors.inkMuted }, style]}>{children}</Text>;
 }
 
 type RowProps = {
@@ -231,7 +277,7 @@ export function Group({ title, children }: { title?: string; children: ReactNode
   const colors = useColors();
   return (
     <View style={styles.groupWrap}>
-      {title && <Text style={[type.label, styles.groupTitle, { color: colors.inkMuted }]}>{title}</Text>}
+      {title && <SectionTitle>{title}</SectionTitle>}
       <View style={[styles.group, { backgroundColor: colors.line }]}>{children}</View>
     </View>
   );
@@ -257,8 +303,9 @@ export function Card({ title, action, children }: { title?: string; action?: Rea
   );
 }
 
-export function Dot({ color }: { color: string }) {
-  return <View style={[styles.bigDot, { backgroundColor: color }]} />;
+/** A category's or account's color as a round dot. */
+export function Dot({ color, size = 14 }: { color: string; size?: number }) {
+  return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: color }} />;
 }
 
 const styles = StyleSheet.create({
@@ -277,6 +324,8 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.4 },
   pressed: { opacity: 0.75 },
   iconButton: { width: touchTarget, height: touchTarget, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" },
+  stepper: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  flip: { transform: [{ scaleX: -1 }] },
   chip: {
     minHeight: 40,
     borderRadius: radius.pill,
@@ -288,14 +337,13 @@ const styles = StyleSheet.create({
     maxWidth: 220,
     overflow: "hidden",
   },
-  strong: { fontWeight: "600" },
-  dot: { width: 10, height: 10, borderRadius: 5 },
-  bigDot: { width: 14, height: 14, borderRadius: 7 },
   segmented: { flexDirection: "row", borderRadius: radius.pill, padding: SEGMENT_PAD },
   pill: { position: "absolute", top: SEGMENT_PAD, bottom: SEGMENT_PAD, borderRadius: radius.pill },
   segment: { flex: 1, minHeight: 40, paddingHorizontal: spacing.sm, alignItems: "center", justifyContent: "center" },
-  field: { gap: spacing.xs },
+  field: { gap: spacing.sm },
+  textField: { gap: spacing.xs },
   input: { minHeight: controlHeight, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: spacing.md },
+  sectionTitle: { textTransform: "uppercase", letterSpacing: 0.6 },
   row: {
     minHeight: 56,
     flexDirection: "row",
@@ -306,9 +354,8 @@ const styles = StyleSheet.create({
   },
   rowText: { flex: 1, gap: 2 },
   // Filled, no outline: the surface against the ground is the edge.
-  card: { marginHorizontal: spacing.lg, marginBottom: spacing.md, padding: spacing.lg, borderRadius: radius.xl, gap: spacing.md },
+  card: { ...card, gap: spacing.md },
   cardHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.sm },
   groupWrap: { marginHorizontal: spacing.lg, marginBottom: spacing.xl, gap: spacing.sm },
-  groupTitle: { textTransform: "uppercase", letterSpacing: 0.6 },
   group: { borderRadius: radius.xl, overflow: "hidden", gap: StyleSheet.hairlineWidth },
 });

@@ -3,6 +3,8 @@ import { check, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqli
 
 import { ACCOUNT_TYPES } from "@/domain/entities/account";
 
+import { MAX_COLOR_INDEX, sqlList, timestamps } from "./columns";
+
 export const accounts = sqliteTable(
   "accounts",
   {
@@ -12,15 +14,13 @@ export const accounts = sqliteTable(
     // Minor units; may be negative (card debt). No current balance column: it is derived.
     openingBalance: integer("opening_balance").notNull().default(0),
     colorIndex: integer("color_index").notNull().default(0),
-    icon: text("icon"),
     sortOrder: integer("sort_order").notNull().default(0),
     archivedAt: integer("archived_at", { mode: "timestamp" }),
-    createdAt: integer("created_at", { mode: "timestamp" }).notNull().default(sql`(unixepoch())`),
-    updatedAt: integer("updated_at", { mode: "timestamp" }).notNull().default(sql`(unixepoch())`),
+    ...timestamps,
   },
   (t) => [
     uniqueIndex("accounts_name_unique").on(sql`lower(${t.name})`),
-    check("accounts_type_check", sql`${t.type} IN ('cash', 'bank', 'card', 'wallet')`),
-    check("accounts_color_check", sql`${t.colorIndex} BETWEEN 0 AND 7`),
+    check("accounts_type_check", sql`${t.type} IN (${sqlList(ACCOUNT_TYPES)})`),
+    check("accounts_color_check", sql`${t.colorIndex} BETWEEN 0 AND ${MAX_COLOR_INDEX}`),
   ],
 );
