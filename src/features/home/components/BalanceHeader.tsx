@@ -101,7 +101,7 @@ export function BalanceHeader({ accounts, spent, previous }: Props) {
 }
 
 const styles = StyleSheet.create({
-  header: { ...card, gap: spacing.xs, overflow: "hidden" },
+  header: { ...card, gap: spacing.sm, overflow: "hidden" },
   guilloche: { position: "absolute", right: -60, top: -40, opacity: 0.16 },
   row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   label: { flexDirection: "row", alignItems: "center", gap: spacing.xs },

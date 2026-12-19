@@ -43,7 +43,7 @@ export function InsightCard({ insight }: { insight: Insight }) {
 }
 
 const styles = StyleSheet.create({
-  card: { ...card, gap: spacing.xs, overflow: "hidden" },
+  card: { ...card, gap: spacing.sm, overflow: "hidden" },
   head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: spacing.xs },
   chip: { flexDirection: "row", alignItems: "center", gap: 6, borderRadius: radius.pill, paddingHorizontal: spacing.sm + 2, paddingVertical: 4 },
 });

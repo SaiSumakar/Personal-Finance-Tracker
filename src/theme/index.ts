@@ -3,7 +3,7 @@ import { useColorScheme } from "react-native";
 import { dark, light, type Palette } from "./colors";
 
 export { strong, tabular, type, type TypeRole } from "./typography";
-export { card, controlHeight, fabSize, motion, radius, spacing, tabBar, touchTarget } from "./spacing";
+export { card, cardGap, controlHeight, fabSize, motion, radius, spacing, tabBar, touchTarget } from "./spacing";
 export type { Palette } from "./colors";
 
 // The theme setting reaches here through Appearance.setColorScheme (settings store).

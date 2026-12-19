@@ -69,7 +69,7 @@ System face (Roboto / SF Pro). Four roles in `src/theme/typography.ts`; sizes sc
 
 ## Space and shape
 
-`src/theme/spacing.ts`: a 4-pt grid (`xs 4 · sm 8 · md 12 · lg 16 · xl 24 · xxl 32`), radii `sm 8 · md 12 · lg 16 · pill`, touch target and control height 48 (covers 44pt on iOS). Anything you choose between or press is a pill: buttons, chips, tabs, the tab bar, the search field. Containers (cards, groups, sheets) keep `lg` corners. Screens use `lg` side margins. Cards and groups are filled `surface` with `xl` (20) corners and no outline: the surface against the ground is the edge. No shadows (the floating tab bar is the only shadowed object, light theme only). Inside a sheet, grouped rows sit on a `track` fill instead of a border.
+`src/theme/spacing.ts`: a 4-pt grid (`xs 4 · sm 8 · md 12 · lg 16 · xl 24 · xxl 32`), radii `sm 8 · md 12 · lg 16 · pill`, touch target and control height 48 (covers 44pt on iOS). Anything you choose between or press is a pill: buttons, chips, tabs, the tab bar, the search field. Containers (cards, groups, sheets) keep `lg` corners. Screens use `lg` side margins. Cards and groups are filled `surface` with `xl` (20) corners and no outline: the surface against the ground is the edge. Cards pad 20 (matching the corner), space their content `lg` apart, and sit `lg` apart from each other. No shadows (the floating tab bar is the only shadowed object, light theme only). Inside a sheet, grouped rows sit on a `track` fill instead of a border.
 
 ## Signature: the guilloche balance header
 

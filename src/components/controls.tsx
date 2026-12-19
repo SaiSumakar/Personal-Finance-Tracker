@@ -15,7 +15,7 @@ import Animated from "react-native-reanimated";
 
 import { Icon, type IconName } from "@/components/Icon";
 import { useLiquidPill } from "@/components/useLiquidPill";
-import { card, controlHeight, radius, spacing, strong, touchTarget, type, useColors } from "@/theme";
+import { card, cardGap, controlHeight, radius, spacing, strong, touchTarget, type, useColors } from "@/theme";
 
 // Small shared controls, one look everywhere.
 
@@ -350,11 +350,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: spacing.md,
     paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
+    paddingVertical: spacing.md,
   },
   rowText: { flex: 1, gap: 2 },
   // Filled, no outline: the surface against the ground is the edge.
-  card: { ...card, gap: spacing.md },
+  card: { ...card, gap: cardGap },
   cardHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.sm },
   groupWrap: { marginHorizontal: spacing.lg, marginBottom: spacing.xl, gap: spacing.sm },
   group: { borderRadius: radius.xl, overflow: "hidden", gap: StyleSheet.hairlineWidth },

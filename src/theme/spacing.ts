@@ -20,8 +20,12 @@ export const tabBar = {
 
 export const fabSize = 56;
 
-/** A surface card in a page: cards, insight cards, the balance header, their skeletons. */
-export const card = { marginHorizontal: spacing.lg, marginBottom: spacing.md, padding: spacing.lg, borderRadius: radius.xl } as const;
+/**
+ * A surface card in a page: cards, insight cards, the balance header, their skeletons. Padding
+ * matches the 20 corner so content sits evenly inside the curve; `cardGap` spaces what's inside.
+ */
+export const card = { marginHorizontal: spacing.lg, marginBottom: spacing.lg, padding: radius.lg, borderRadius: radius.xl } as const;
+export const cardGap = spacing.lg;
 
 /** Buttons and inputs: one height everywhere. */
 export const controlHeight = 48;

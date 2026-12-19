@@ -10,7 +10,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 
-import { card, radius, spacing, useColors } from "@/theme";
+import { card, cardGap, radius, spacing, useColors } from "@/theme";
 
 // Placeholders shaped like the content that is coming. They wait a moment before showing,
 // so a fast load (the usual case on a local database) never flickers.
@@ -92,7 +92,7 @@ export function RowsSkeleton({ rows = 5 }: { rows?: number }) {
 }
 
 const styles = StyleSheet.create({
-  card: { ...card, gap: spacing.md },
+  card: { ...card, gap: cardGap },
   group: { marginHorizontal: spacing.lg, marginBottom: spacing.lg, borderRadius: radius.xl, paddingVertical: spacing.sm },
   row: { flexDirection: "row", alignItems: "center", gap: spacing.md, paddingHorizontal: spacing.lg, minHeight: 56 },
   rowText: { flex: 1, gap: spacing.sm },
