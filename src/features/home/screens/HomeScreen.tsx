@@ -3,6 +3,7 @@ import { Screen } from "@/components/Screen";
 import { CardSkeleton, Skeleton } from "@/components/Skeleton";
 import { container } from "@/di/container";
 import { today as todayOf, weekRange } from "@/domain/dates";
+import { quickCards } from "@/domain/quick-entry";
 import { budgetStatus, expenseByDay, pace, paceWindow } from "@/domain/summary";
 import { InsightCard } from "@/features/insights/components/InsightCard";
 import { useInsights } from "@/features/insights/use-insights";
@@ -11,36 +12,45 @@ import { useSettingsStore } from "@/features/settings/stores/settings.store";
 
 import { BalanceHeader } from "../components/BalanceHeader";
 import { ComingUpCard } from "../components/ComingUpCard";
+import { QuickCards } from "../components/QuickCards";
 import { SafeToSpendCard } from "../components/SafeToSpendCard";
 import { WeekCard } from "../components/WeekCard";
 import { WhereItWentCard } from "../components/WhereItWentCard";
 
 /**
- * "Am I okay this month, and where is my money going?" Balance and pace, what's safe to spend,
- * this week, where it went, what's coming up, and the one insight worth reading. Individual
+ * "Am I okay this month, and where is my money going?" Balance and pace, one-tap repeats of
+ * common purchases, what's safe to spend, this week, where it went, what's coming up, and the one insight worth reading. Individual
  * transactions live in Activity.
  */
 export function HomeScreen() {
   const startDay = useSettingsStore((s) => s.settings.cycleStartDay);
+  const showQuickCards = useSettingsStore((s) => s.settings.showQuickCards);
   const insights = useInsights().data;
   // Coming up already lists regular payments, so Home's one insight is something else.
   const top = insights?.insights.find((i) => i.kind !== "recurring");
 
   const { data } = useLedgerQuery(async () => {
-    const { accountService, transactionService, budgetService } = container();
+    const { accountService, categoryService, transactionService, budgetService } = container();
     const today = todayOf();
-    const [accounts, window, oldest, budgets] = await Promise.all([
+    const [accounts, categories, window, oldest, budgets, history] = await Promise.all([
       accountService.list(),
+      categoryService.list(),
       transactionService.list({ range: paceWindow(today, startDay), types: ["expense"] }),
       transactionService.oldestDate(),
       budgetService.byCategory(),
+      transactionService.history(today),
     ]);
+    // Both lists leave out archived items, which can't take new entries.
+    const active = new Set([...accounts, ...categories].map((x) => x.id));
+    const usable = history.filter((t) => active.has(t.accountId) && t.categoryId && active.has(t.categoryId));
     const spending = pace(window, today, startDay);
     const overall = budgets.get(null);
     // The pace window starts at least a month back, so it always covers this week.
     const week = weekRange(today);
     return {
       accounts,
+      categories,
+      quick: quickCards(usable, new Date(), today),
       empty: oldest === null,
       spending,
       status: overall ? budgetStatus(overall, spending.spent, today, startDay) : null,
@@ -65,6 +75,7 @@ export function HomeScreen() {
             <EmptyState title="Add your first expense" body="Tap add, type the amount, pick a category. That's it." />
           ) : (
             <>
+              {showQuickCards && <QuickCards cards={data.quick} accounts={data.accounts} categories={data.categories} />}
               <SafeToSpendCard status={data.status} />
               <WeekCard start={data.week.start} today={data.today} byDay={data.week.byDay} />
               <WhereItWentCard />

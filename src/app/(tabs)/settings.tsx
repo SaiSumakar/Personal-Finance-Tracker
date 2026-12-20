@@ -21,7 +21,7 @@ const THEME_OPTIONS = [
 
 export default function SettingsRoute() {
   const colors = useColors();
-  const { theme, lastBackupAt } = useSettingsStore((s) => s.settings);
+  const { theme, lastBackupAt, showQuickCards } = useSettingsStore((s) => s.settings);
   const update = useSettingsStore((s) => s.update);
   const { data: oldest } = useLedgerQuery(() => container().transactionService.oldestDate(), "oldest");
   const remind = oldest !== undefined && shouldRemindBackup(lastBackupAt, oldest, today());
@@ -40,6 +40,15 @@ export default function SettingsRoute() {
         <SectionTitle>Appearance</SectionTitle>
         <Segmented options={THEME_OPTIONS} value={theme} onChange={(t) => void setTheme(t)} />
       </View>
+
+      <Group title="Home">
+        <ListRow
+          title="Quick cards"
+          subtitle="Add purchases you make often with one tap"
+          on={showQuickCards}
+          onPress={() => void update({ showQuickCards: !showQuickCards }).catch(notifyError)}
+        />
+      </Group>
 
       <Group title="Your data">
         <ListRow

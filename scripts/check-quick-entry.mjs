@@ -59,6 +59,42 @@ assert.equal(q.suggestAccount("rent", history, ["cash"]), "cash", "archived acco
 assert.equal(q.suggestAccount("bills", history, ["cash", "bank"]), "cash");
 assert.equal(q.suggestAccount("bills", history, []), null);
 
+// Quick cards: habits only, likeliest for this time of day first
+{
+  const today = "2026-12-17";
+  const buy = (note, rupees, days, hour, extra) => days.map((d) => item("food", `2026-12-${d}`, hour, { note, amount: rupees * 100, ...extra }));
+  const cards = (items, hour = 8) =>
+    q.quickCards([...items].sort((a, b) => (a.date < b.date ? 1 : -1)), at(today, hour), today).map((c) => `${c.note} ${c.amount / 100}`);
+  const chai = buy("Chai", 20, ["14", "15", "16"], 8);
+  const dinner = buy("Dinner", 150, ["14", "15", "16"], 21);
+
+  assert.deepEqual(cards([...dinner, ...chai], 8), ["Chai 20", "Dinner 150"]);
+  assert.deepEqual(cards([...chai, ...dinner], 21), ["Dinner 150", "Chai 20"]);
+  assert.deepEqual(cards(chai.slice(1)), [], "two days aren't a habit");
+  assert.deepEqual(cards(buy("Chai", 20, ["16", "16", "16"], 8)), [], "three on one day aren't either");
+  assert.deepEqual(cards([...chai.slice(1), ...buy("Chai", 20, ["17"], 8)]), [], "today doesn't count yet");
+  assert.deepEqual(cards(buy("Chai", 20, ["01", "02"], 8).concat(buy("Chai", 40, ["15"], 8))), [], "another price is another habit");
+  assert.deepEqual(cards(buy("Juice", 60, ["01", "02"], 8)), []);
+  assert.deepEqual(cards(buy("Juice", 60, ["01", "02", "03"], 8)), ["Juice 60"], "last used 14 days ago");
+  const stopped = ["2026-12-02", "2026-12-01", "2026-11-30"].map((d) => item("food", d, 8, { note: "Juice", amount: 6000 }));
+  assert.deepEqual(cards(stopped), [], "not used for 15 days");
+  assert.deepEqual(cards(chai.map((c) => ({ ...c, type: "income" }))), [], "expenses only");
+  // A rent-like monthly payment never qualifies
+  assert.deepEqual(cards(["2026-12-05", "2026-11-05", "2026-10-19"].map((d) => item("rent", d, 8, { note: "Rent", amount: 12000_00 }))), []);
+  // Notes match loosely; the latest spelling and account win
+  const [card] = q.quickCards(
+    [item("food", "2026-12-16", 8, { note: " chai ", amount: 2000, accountId: "upi" }), item("food", "2026-12-15", 8, { note: "CHAI", amount: 2000 }), item("food", "2026-12-14", 8, { note: "Chai", amount: 2000 })],
+    at(today, 8), today);
+  assert.deepEqual({ ...card, key: 0 }, { key: 0, note: "chai", amount: 2000, categoryId: "food", accountId: "upi" });
+  // Entries added on a later day get no time-of-day boost
+  const late = chai.map((c) => ({ ...c, createdAt: at("2026-12-16", 21) })).slice(0, 2).concat(buy("Chai", 20, ["13"], 12));
+  assert.deepEqual(cards([...late, ...buy("Dinner", 150, ["12", "13", "14"], 21)], 21)[0], "Dinner 150");
+  // At most four, and adding one today leaves the order alone
+  const many = ["A", "B", "C", "D", "E"].flatMap((n, i) => buy(n, 10 + i, ["12", "13", "14", "15", "16"].slice(0, 5 - (i % 3)), 8));
+  assert.equal(cards(many).length, 4);
+  assert.deepEqual(cards([...many, ...buy("D", 13, ["17", "17", "17", "17"], 8)]), cards(many));
+}
+
 assert.equal(minorToInput(125050), "1250.50");
 assert.equal(minorToInput(120000), "1200");
 assert.equal(minorToInput(5), "0.05");

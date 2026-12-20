@@ -81,7 +81,7 @@ System face (Roboto / SF Pro). Four roles in `src/theme/typography.ts`; sizes sc
 |---|---|
 | `Screen` | Large title, scroll body padded clear of the tab bar; Add entry point: title-row `+` on iOS, FAB above the tab bar on Android |
 | `FloatingTabBar` | A pill bar with one `accentSoft` pill that glides between tabs: the leading edge runs ahead and the trailing edge catches up, so it stretches and settles. Each icon turns accent as the pill covers it. Press dip; reduced motion jumps |
-| `controls.tsx` | `Button` (pill; filled = the one main action, tonal = secondary, outline = neutral, danger; `busy` shows a spinner), `IconButton` (round 48), `Chip` (pill, optional color dot or trailing icon; selected = `accentSoft` + accent edge), `Segmented` (pill tabs with the same liquid glide as the tab bar), `TextField`, `ListRow` (2-line subtitle, chevron unless `chevron={false}`, long-press as an accessibility action), `Group`, `Card`, `Dot` |
+| `controls.tsx` | `Button` (pill; filled = the one main action, tonal = secondary, outline = neutral, danger; `busy` shows a spinner), `IconButton` (round 48), `Chip` (pill, optional color dot or trailing icon; selected = `accentSoft` + accent edge), `Segmented` (pill tabs with the same liquid glide as the tab bar), `TextField`, `ListRow` (2-line subtitle, chevron unless `chevron={false}`, long-press as an accessibility action, `on` makes the row a switch), `Group`, `Card`, `Dot` |
 | `Sheet` | Bottom sheet after AfterWord: only the handle and title drag it, so scrolling never closes it; rides the keyboard; footer slot keeps the main button pinned. `inline` for the add route (a transparent modal), Modal otherwise |
 | `PickerSheet`, `Calendar`, `DayOfMonthGrid` | One-choice lists in a sheet; a month grid for dates (no future days); days 1–28 for the month start |
 | `Skeleton` (`Bone`, `CardSkeleton`, `RowsSkeleton`) | Shaped placeholders. First loads wait 180 ms so fast local loads never flicker; when a period, filter or search changes (`useFreshData` in `ledger.store`), the old numbers are hidden and skeletons show at once (`immediate`) until the new ones are on screen. Pulse is still under reduced motion |
@@ -108,11 +108,12 @@ Comparisons are like for like (`sameStretch` in `domain/dates.ts`): a running pe
 Answers "am I okay this month, and where is my money going?" in this order, one card each:
 
 1. **Balance header** (the guilloche signature).
-2. **Safe to spend today**: whole rupees a day, a budget bar with a tick where an even pace would be today, what's left of the budget, and the state as icon + words ("On track for the month", "Ahead of an even pace", "Over budget by ₹X").
-3. **This week**: seven slim bars Monday to Sunday, today in accent, days ahead dashed, a daily average.
-4. **Where it went**: Week / Month / Year pills, one stacked bar in category colors, then ranked rows (tap opens Activity filtered). Skeletons on every pill switch.
-5. **Coming up**: regular payments expected in the next 30 days (or a few days overdue), from `upcomingPayments` in `domain/insights.ts`, with a date tile.
-6. **One insight**, never the "monthly payments" one (Coming up already says it). Insight tone is a tinted chip with icon and word, never a side bar.
+2. **Quick cards**: up to four small dashed pills (32 high, 48 to touch, faint outline, muted text, no heading), one tap each to add a common purchase ("Chai ₹20") again for today. A convenience: they stay quieter than every card. Same note, category and amount on 3 different days in the last 30, used in the last 14; ranked by recency and time of day (`quickCards` in `domain/quick-entry.ts`). A tap shows a tick for 1.5 s (which also stops double adds) and a snackbar with Undo. The cards never reorder after a tap. No habits, no row; Settings → Home → Quick cards hides it.
+3. **Safe to spend today**: whole rupees a day, a budget bar with a tick where an even pace would be today, what's left of the budget, and the state as icon + words ("On track for the month", "Ahead of an even pace", "Over budget by ₹X").
+4. **This week**: seven slim bars Monday to Sunday, today in accent, days ahead dashed, a daily average.
+5. **Where it went**: Week / Month / Year pills, one stacked bar in category colors, then ranked rows (tap opens Activity filtered). Skeletons on every pill switch.
+6. **Coming up**: regular payments expected in the next 30 days (or a few days overdue), from `upcomingPayments` in `domain/insights.ts`, with a date tile.
+7. **One insight**, never the "monthly payments" one (Coming up already says it). Insight tone is a tinted chip with icon and word, never a side bar.
 
 Individual transactions live in Activity, one tap away.
 

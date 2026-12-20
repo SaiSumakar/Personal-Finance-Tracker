@@ -4,6 +4,7 @@ import {
   Platform,
   Pressable,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
@@ -242,13 +243,16 @@ type RowProps = {
   onLongPress?: () => void;
   /** The trailing arrow on tappable rows; lists where every row opens something leave it off. */
   chevron?: boolean;
+  /** Makes the whole row an on/off switch that `onPress` flips. */
+  on?: boolean;
 };
 
-export function ListRow({ title, subtitle, left, right, onPress, onLongPress, chevron = true }: RowProps) {
+export function ListRow({ title, subtitle, left, right, onPress, onLongPress, chevron = true, on }: RowProps) {
   const colors = useColors();
   return (
     <Pressable
-      accessibilityRole={onPress ? "button" : undefined}
+      accessibilityRole={on !== undefined ? "switch" : onPress ? "button" : undefined}
+      accessibilityState={on !== undefined ? { checked: on } : undefined}
       accessibilityActions={onLongPress ? [{ name: "longpress", label: "More actions" }] : undefined}
       onAccessibilityAction={onLongPress ? () => onLongPress() : undefined}
       onPress={onPress}
@@ -267,7 +271,13 @@ export function ListRow({ title, subtitle, left, right, onPress, onLongPress, ch
         ) : null}
       </View>
       {right}
-      {onPress && chevron && <Icon name="chevron" color={colors.inkMuted} size={18} />}
+      {on !== undefined && (
+        // The row takes the tap and speaks for it; this only shows the state.
+        <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <Switch value={on} trackColor={{ false: colors.line, true: colors.accent }} thumbColor={on ? colors.onAccent : colors.inkMuted} />
+        </View>
+      )}
+      {onPress && chevron && on === undefined && <Icon name="chevron" color={colors.inkMuted} size={18} />}
     </Pressable>
   );
 }

@@ -12,6 +12,7 @@ function parse(key: Key, raw: string | null | undefined): unknown {
   if (raw === undefined) return DEFAULT_SETTINGS[key];
   switch (key) {
     case "hideBalances":
+    case "showQuickCards":
       return raw === "1";
     case "cycleStartDay":
       return Number(raw);

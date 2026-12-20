@@ -95,6 +95,7 @@ export const settingsUpdateSchema = z
     theme: z.enum(THEMES),
     cycleStartDay: z.number().int().min(1).max(28, "Pick a day from 1 to 28."),
     hideBalances: z.boolean(),
+    showQuickCards: z.boolean(),
     lastBackupAt: z.date().nullable(),
   })
   .partial();
