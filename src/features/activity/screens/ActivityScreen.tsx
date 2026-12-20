@@ -8,7 +8,7 @@ import { Icon } from "@/components/Icon";
 import { Screen } from "@/components/Screen";
 import { Bone, RowsSkeleton, Skeleton } from "@/components/Skeleton";
 import { container } from "@/di/container";
-import { dayLabel, today, type LocalDay, type Period } from "@/domain/dates";
+import { dayLabel, today, type LocalDay } from "@/domain/dates";
 import type { Transaction, TransactionType } from "@/domain/entities/transaction";
 import { expenseByDay, totals } from "@/domain/summary";
 import { useCurrentData, useLedgerQuery } from "@/features/ledger/ledger.store";
@@ -17,6 +17,7 @@ import { radius, spacing, strong, touchTarget, type, useColors } from "@/theme";
 
 import { ActiveFilters, FilterButton, FilterSheet, PeriodNav } from "../components/PeriodControls";
 import { TransactionRow } from "../components/TransactionRow";
+import type { ActivityLink } from "../open-activity";
 import { TransactionActionsSheet } from "../transaction-actions";
 import { usePeriodFilters } from "../use-period-filters";
 
@@ -30,14 +31,12 @@ const TYPES = [
   { value: "transfer", label: "Moved" },
 ] as const;
 
-type Props = { initialPeriod?: Period; initialCategoryId?: string };
-
 /** Every transaction for a period, grouped by day. Search on top; filters live in a sheet. */
-export function ActivityScreen({ initialPeriod = "month", initialCategoryId }: Props) {
+export function ActivityScreen({ initial }: { initial?: Partial<ActivityLink> }) {
   const colors = useColors();
   const inputColors = useInputColors();
   const now = today();
-  const filters = usePeriodFilters(initialPeriod, initialCategoryId);
+  const filters = usePeriodFilters(initial);
   const { range, accountIds, categoryIds } = filters;
   const [kind, setKind] = useState<"all" | TransactionType>("all");
   const [search, setSearch] = useState("");

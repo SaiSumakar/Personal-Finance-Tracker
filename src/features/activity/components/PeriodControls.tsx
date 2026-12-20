@@ -12,7 +12,7 @@ import { withoutArchived } from "@/features/ledger/use-refs";
 import { PERIOD_OPTIONS } from "@/features/shared/options";
 import { paletteColor, radius, spacing, strong, touchTarget, type, useColors } from "@/theme";
 
-function periodLabel(period: Period, range: DayRange, startDay: number): string {
+export function periodLabel(period: Period, range: DayRange, startDay: number): string {
   const start = fromLocalDay(range.start);
   const last = fromLocalDay(addDays(range.end, -1));
   if (period === "year") return format(start, "yyyy");

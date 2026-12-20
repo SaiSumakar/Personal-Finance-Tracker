@@ -60,4 +60,16 @@ assert.equal(over.perDay, 0);
 assert.equal(over.left, -4_779_50);
 assert.equal(s.budgetStatus(30_000_00, 0, "2026-12-31", 1).daysLeft, 1, "last day still counts");
 
+// Changes against an earlier stretch: "Other" takes every category the named slices leave out
+const december3 = s.topSlices(s.spendingByCategory(december), 3); // rent, shopping, Other
+assert.deepEqual(s.withBefore(december3, s.spendingByCategory(november)).map((x) => [x.categoryId, x.before]), [
+  ["rent", 0],
+  ["shopping", 1_200_00],
+  [null, 1_300_00],
+]);
+assert.deepEqual(s.withBefore([{ categoryId: "food", amount: 1 }], []), [{ categoryId: "food", amount: 1, before: 0 }]);
+
+// Chart maximum: a round number at or above the data
+assert.deepEqual([0, 100, 101, 18_768_00, 20_000_00, 50_001_00].map(s.axisTop), [100, 100, 200, 20_000_00, 20_000_00, 100_000_00]);
+
 console.log("check-summary: ok");

@@ -53,4 +53,18 @@ assert.deepEqual(d.shiftPeriod("month", d.periodRange("month", "2026-12-17", 25)
 assert.deepEqual(d.shiftPeriod("year", d.periodRange("year", "2026-12-17"), -1), { start: "2025-01-01", end: "2026-01-01" });
 assert.deepEqual(d.shiftPeriod("week", d.periodRange("week", "2027-01-01"), -1), { start: "2026-12-21", end: "2026-12-28" });
 
+// Like-for-like stretches: cut at the same point while the period is running, whole once it is over
+const stretch = (period, day, today, startDay = 1) => {
+  const range = d.periodRange(period, day, startDay);
+  return d.sameStretch(period, range, d.shiftPeriod(period, range, -1, startDay), today);
+};
+assert.deepEqual(stretch("month", "2026-12-17", "2026-12-17"), { start: "2026-11-01", end: "2026-11-18" });
+assert.deepEqual(stretch("month", "2026-12-31", "2026-12-31"), { start: "2026-11-01", end: "2026-12-01" }, "cut at the shorter month's end");
+assert.deepEqual(stretch("month", "2026-11-05", "2026-12-17"), { start: "2026-10-01", end: "2026-11-01" }, "a past month compares whole");
+assert.deepEqual(stretch("month", "2026-12-17", "2026-12-17", 25), { start: "2026-10-25", end: "2026-11-17" });
+assert.deepEqual(stretch("week", "2026-12-17", "2026-12-17"), { start: "2026-12-07", end: "2026-12-11" });
+assert.deepEqual(stretch("year", "2026-12-17", "2026-12-17"), { start: "2025-01-01", end: "2025-12-18" });
+assert.deepEqual(stretch("year", "2026-12-31", "2026-12-31"), { start: "2025-01-01", end: "2026-01-01" });
+assert.deepEqual(stretch("year", "2028-02-28", "2028-02-28"), { start: "2027-01-01", end: "2027-03-01" }, "leap day");
+
 console.log("check-dates: ok");

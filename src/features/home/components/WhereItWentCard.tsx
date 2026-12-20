@@ -30,7 +30,7 @@ export function WhereItWentCard() {
   }, `where:${period}:${startDay}`);
   // Undefined while another period loads: the skeleton shows instead of the old numbers.
   const slices = useFreshData(query);
-  const rows = slices && refs ? toCategoryRows(slices, period, refs, colors) : undefined;
+  const rows = slices && refs ? toCategoryRows(slices, { period }, refs, colors) : undefined;
   const total = rows?.reduce((t, r) => t + r.amount, 0) ?? 0;
 
   return (

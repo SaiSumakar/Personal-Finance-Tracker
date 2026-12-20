@@ -90,7 +90,18 @@ System face (Roboto / SF Pro). Four roles in `src/theme/typography.ts`; sizes sc
 | `Snackbar` | Slate bar with optional action; 6 s with an action, 3 s without; announced to screen readers; sits above the Android FAB |
 | `ColorPicker`, `EmptyState`, `HeaderAdd` | |
 
-Charts (`src/features/insights/components`): `TrendChart` (solid = this period, dashed = last; drag to read; screen-reader summary), `CategoryBars` (scaled to the largest; over budget = red + stripes + words). Cards always title charts with a question ("Are you spending faster?").
+Charts (`src/features/insights/components`) are titled with the question they answer ("Are you spending faster?"), have a screen-reader summary, and respect hidden balances (`useMoney`).
+
+## Insights
+
+Answers "where does my money go?". The period tabs and filters come first because they control everything below them:
+
+1. **Are you spending faster?** `TrendChart`: the total (the screen's hero number), a sentence against the period before, then running spend (solid, soft flat fill) against the last one (dashed). Drag to read values.
+2. **Where it went** `CategoryBars`: bars on one scale, share, and the change from the period before. In the month view without an account filter, a tick marks the category's budget; over budget = red + stripes + words. A tap opens Activity on the same period, category and accounts.
+3. **Are you keeping what you earn?** `FlowChart`: received and spent for up to six periods ending with the one on screen; its totals are the legend. A tap goes to that period. Hidden under a category filter, which covers spending only.
+4. **Worth knowing**: up to three insights as compact rows. They are about this month across all accounts, so they show only for the current month without filters.
+
+Comparisons are like for like (`sameStretch` in `domain/dates.ts`): a running period is measured against the same point of the one before, a finished one against all of it. With no earlier spending, changes are left out.
 
 ## Home
 

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { periodRange, today, type DayRange, type Period } from "@/domain/dates";
 import { useSettingsStore } from "@/features/settings/stores/settings.store";
 
+import type { ActivityLink } from "./open-activity";
 import { toggleId, type ActiveFilter } from "./components/PeriodControls";
 
 type Names = { accountById: Map<string, { name: string }>; categoryById: Map<string, { name: string }> };
@@ -11,12 +12,12 @@ type Names = { accountById: Map<string, { name: string }>; categoryById: Map<str
  * The period and the account and category filters Activity and Insights share, with the props
  * their PeriodNav and FilterSheet take and the removable chips for the filters that are on.
  */
-export function usePeriodFilters(initialPeriod: Period = "month", initialCategoryId?: string) {
+export function usePeriodFilters(initial: Partial<ActivityLink> = {}) {
   const startDay = useSettingsStore((s) => s.settings.cycleStartDay);
-  const [period, setPeriod] = useState<Period>(initialPeriod);
-  const [range, setRange] = useState<DayRange>(() => periodRange(initialPeriod, today(), startDay));
-  const [accountIds, setAccountIds] = useState<string[]>([]);
-  const [categoryIds, setCategoryIds] = useState<string[]>(initialCategoryId ? [initialCategoryId] : []);
+  const [period, setPeriod] = useState<Period>(initial.period ?? "month");
+  const [range, setRange] = useState<DayRange>(() => periodRange(period, initial.day ?? today(), startDay));
+  const [accountIds, setAccountIds] = useState<string[]>(initial.accountIds ?? []);
+  const [categoryIds, setCategoryIds] = useState<string[]>(initial.categoryId ? [initial.categoryId] : []);
   const [showFilters, setShowFilters] = useState(false);
 
   return {

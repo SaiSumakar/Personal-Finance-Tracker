@@ -123,3 +123,19 @@ export function periodRange(period: Period, day: LocalDay, startDay = 1): DayRan
 export function shiftPeriod(period: Period, range: DayRange, step: -1 | 1, startDay = 1): DayRange {
   return periodRange(period, step < 0 ? addDays(range.start, -1) : range.end, startDay);
 }
+
+/**
+ * The part of `previous` that is comparable with `range`: all of it once `range` is over, or up
+ * to the same point while `today` is inside it (the same date for a year, the same day count for
+ * a week or month).
+ */
+export function sameStretch(period: Period, range: DayRange, previous: DayRange, today: LocalDay): DayRange {
+  if (!inRange(today, range)) return previous;
+  const tomorrow = addDays(today, 1);
+  const end =
+    period === "year"
+      ? // addDays(…, 0) turns a 29 Feb that the other year lacks into 1 Mar.
+        addDays(`${Number(tomorrow.slice(0, 4)) - 1}${tomorrow.slice(4)}`, 0)
+      : addDays(previous.start, daysBetween(range.start, tomorrow));
+  return { start: previous.start, end: end < previous.end ? end : previous.end };
+}

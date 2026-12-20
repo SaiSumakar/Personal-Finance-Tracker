@@ -7,6 +7,12 @@ import { tabular, type, useColors, type TypeRole } from "@/theme";
 /** What an amount shows while balances are hidden. */
 export const HIDDEN_AMOUNT = "₹ • • • •";
 
+/** Formats amounts for sentences and labels, respecting hidden balances. Use <Amount> for a lone figure. */
+export function useMoney(): (value: number) => string {
+  const hidden = useSettingsStore((s) => s.settings.hideBalances);
+  return (value) => (hidden ? HIDDEN_AMOUNT : formatMoney(value));
+}
+
 type Props = {
   /** Integer minor units (paise). */
   value: number;

@@ -39,6 +39,28 @@ export function topSlices(rows: CategoryAmount[], max = 6): CategoryAmount[] {
   return [...rows.slice(0, max - 1), { categoryId: null, amount: rest }];
 }
 
+/**
+ * Adds what each slice came to in an earlier stretch. "Other" gets everything the named slices
+ * don't cover, so the earlier amounts of all slices still add up to the earlier total.
+ */
+export function withBefore(slices: CategoryAmount[], earlier: CategoryAmount[]): (CategoryAmount & { before: number })[] {
+  const named = new Set(slices.map((s) => s.categoryId));
+  return slices.map((s) => ({
+    ...s,
+    before: earlier.reduce(
+      (total, e) => (s.categoryId === null ? !named.has(e.categoryId) : e.categoryId === s.categoryId) ? total + e.amount : total,
+      0,
+    ),
+  }));
+}
+
+/** A round chart maximum at or above `max`: 1, 2 or 5 times a power of ten, at least ₹1. */
+export function axisTop(max: number): number {
+  let unit = 100;
+  while (unit * 10 <= max) unit *= 10;
+  return [1, 2, 5, 10].map((n) => n * unit).find((n) => n >= max)!;
+}
+
 /** Expense total per day. */
 export function expenseByDay(txs: Tx[]): Map<LocalDay, number> {
   const days = new Map<LocalDay, number>();
