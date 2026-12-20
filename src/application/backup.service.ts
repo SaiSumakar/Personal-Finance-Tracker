@@ -30,6 +30,16 @@ export class BackupService {
     return { text, counts: backupCounts(data) };
   }
 
+  /** How much is on this phone. */
+  async counts(): Promise<ReturnType<typeof backupCounts>> {
+    return backupCounts(await storage(() => this.backups.readAll(), "Couldn't read your data."));
+  }
+
+  /** Deletes everything, settings included: the app is as it was at first launch. Can't be undone. */
+  async reset(): Promise<void> {
+    await storage(() => this.backups.reset(), "Couldn't delete your data. Nothing was changed.");
+  }
+
   /** Checks a file and says what's in it. Nothing is written. */
   async preview(text: string): Promise<BackupPreview> {
     let file: BackupFile;

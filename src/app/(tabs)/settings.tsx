@@ -68,6 +68,15 @@ export default function SettingsRoute() {
         </View>
       )}
 
+      <Group title="Start over">
+        <ListRow
+          title="Delete all data"
+          subtitle="Erase everything and go back to a new app"
+          left={<Icon name="delete" color={colors.danger} size={20} />}
+          onPress={() => router.push("/delete-data")}
+        />
+      </Group>
+
       <Text style={[type.label, styles.privacy, { color: colors.inkMuted }]}>
         Stored only on this phone. Trace never uploads your data.
       </Text>

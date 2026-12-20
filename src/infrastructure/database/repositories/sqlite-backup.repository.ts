@@ -5,7 +5,7 @@ import type { BackupRepository } from "@/domain/repositories/backup.repository";
 
 import type { DataSource, Db } from "../data-source";
 import { accounts, budgets, categories, settings, transactions } from "../schema";
-import { SEEDED_KEY } from "../seed";
+import { insertDefaults, SEEDED_KEY } from "../seed";
 
 /** Rows per INSERT: stays far below SQLite's bound-parameter limit. */
 const CHUNK = 100;
@@ -20,6 +20,15 @@ async function insertAll(tx: Db, data: Omit<BackupData, "settings">) {
   await insertChunked(data.categories, (rows) => tx.insert(categories).values(rows));
   await insertChunked(data.transactions, (rows) => tx.insert(transactions).values(rows));
   await insertChunked(data.budgets, (rows) => tx.insert(budgets).values(rows));
+}
+
+async function deleteAll(tx: Db) {
+  // Children before parents.
+  await tx.delete(transactions);
+  await tx.delete(budgets);
+  await tx.delete(categories);
+  await tx.delete(accounts);
+  await tx.delete(settings);
 }
 
 async function assertConsistent(tx: Db) {
@@ -47,17 +56,19 @@ export class SQLiteBackupRepository implements BackupRepository {
 
   async replaceAll(data: BackupData): Promise<void> {
     await this.ds.exclusive(async (tx) => {
-      // Children before parents.
-      await tx.delete(transactions);
-      await tx.delete(budgets);
-      await tx.delete(categories);
-      await tx.delete(accounts);
-      await tx.delete(settings);
+      await deleteAll(tx);
       await insertAll(tx, data);
       await insertChunked(data.settings, (rows) => tx.insert(settings).values(rows).onConflictDoNothing());
       // Restored data must never be topped up with first-launch defaults.
       await tx.insert(settings).values({ key: SEEDED_KEY, value: "1" }).onConflictDoUpdate({ target: settings.key, set: { value: "1" } });
       await assertConsistent(tx);
+    });
+  }
+
+  async reset(): Promise<void> {
+    await this.ds.exclusive(async (tx) => {
+      await deleteAll(tx);
+      await insertDefaults(tx, this.ds.newId);
     });
   }
 

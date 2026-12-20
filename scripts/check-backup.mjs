@@ -143,6 +143,41 @@ const clash = parseBackup(variant((f) => f.data.accounts.push({ ...f.data.accoun
 await assert.rejects(b.backups.replace(clash), RepositoryError);
 assert.deepEqual(await ledger(b.repo), before, "failed replace rolled back");
 
+// --- Delete everything: exactly a first launch again, settings included, and usable straight away
+{
+  const { SettingsService } = await import("@/application/settings.service");
+  const { DEFAULT_SETTINGS } = await import("@/domain/entities/settings");
+  const shape = async (p) => {
+    const d = await p.repo.readAll();
+    const plain = (rows) => rows.map(({ id: _id, createdAt: _c, updatedAt: _u, ...rest }) => JSON.stringify(rest)).sort();
+    return { ...Object.fromEntries(["accounts", "categories", "transactions", "budgets"].map((k) => [k, plain(d[k])])), settings: d.settings };
+  };
+  const used = await phone();
+  const settings = new SettingsService(new SQLiteSettingsRepository(used.ds));
+  await used.backups.replace(parseBackup(text));
+  const [cashThere] = await used.accounts.list();
+  await used.txs.recordUnrecorded([{ accountId: cashThere.id, amount: 100 }], "2026-12-01", "2026-12-01", 1);
+  await settings.update({ theme: "dark", hideBalances: true, showQuickCards: false, cycleStartDay: 25, caughtUpTo: "2026-12-01", lastBackupAt: new Date() });
+  assert.notDeepEqual(await shape(used), await shape(await phone()));
+
+  // A failure half way leaves everything as it was
+  const whole = await used.repo.readAll();
+  const { newId } = used.ds;
+  used.ds.newId = () => { throw new Error("out of ids"); };
+  await assert.rejects(used.backups.reset(), RepositoryError);
+  used.ds.newId = newId;
+  assert.deepEqual(await used.repo.readAll(), whole, "failed reset rolled back");
+
+  await used.backups.reset();
+  assert.deepEqual(await shape(used), await shape(await phone()), "same as a new phone");
+  assert.deepEqual(await settings.get(), DEFAULT_SETTINGS);
+  await seedOnce(used.ds);
+  assert.equal((await used.accounts.list()).length, 1, "the next launch adds nothing twice");
+  const [cashNow] = await used.accounts.list();
+  const foodNow = (await used.categories.list({ kind: "expense" })).find((c) => c.name === "Food");
+  await used.txs.create({ type: "expense", amount: 100, accountId: cashNow.id, categoryId: foodNow.id, date: "2026-12-17" });
+}
+
 // --- Backup reminder
 assert.equal(shouldRemindBackup(null, null, "2026-12-17"), false, "nothing to lose yet");
 assert.equal(shouldRemindBackup(null, "2026-12-12", "2026-12-17"), false, "under a week of history");

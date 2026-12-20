@@ -79,9 +79,9 @@ System face (Roboto / SF Pro). Four roles in `src/theme/typography.ts`; sizes sc
 
 | Component | Notes |
 |---|---|
-| `Screen` | Large title, scroll body padded clear of the tab bar; Add entry point: title-row `+` on iOS, FAB above the tab bar on Android |
+| `Screen` | Large title, scroll body padded clear of the tab bar; tapping the open tab again scrolls to the top; Add entry point: title-row `+` on iOS, FAB above the tab bar on Android |
 | `FloatingTabBar` | A pill bar with one `accentSoft` pill that glides between tabs: the leading edge runs ahead and the trailing edge catches up, so it stretches and settles. Each icon turns accent as the pill covers it. Press dip; reduced motion jumps |
-| `controls.tsx` | `Button` (pill; filled = the one main action, tonal = secondary, outline = neutral, danger; `busy` shows a spinner), `IconButton` (round 48), `Chip` (pill, optional color dot or trailing icon; selected = `accentSoft` + accent edge), `Segmented` (pill tabs with the same liquid glide as the tab bar), `TextField`, `ListRow` (2-line subtitle, chevron unless `chevron={false}`, long-press as an accessibility action, `on` makes the row a switch), `Group`, `Card`, `Dot` |
+| `controls.tsx` | `Button` (pill; filled = the one main action, tonal = secondary, outline = neutral, danger = red outline, dangerFilled = only the last tap of something irreversible; `busy` shows a spinner), `IconButton` (round 48), `Chip` (pill, optional color dot or trailing icon; selected = `accentSoft` + accent edge), `Segmented` (pill tabs with the same liquid glide as the tab bar), `TextField`, `ListRow` (2-line subtitle, chevron unless `chevron={false}`, long-press as an accessibility action, `on` makes the row a switch), `Group`, `Card`, `Dot` |
 | `Sheet` | Bottom sheet after AfterWord: only the handle and title drag it, so scrolling never closes it; rides the keyboard; footer slot keeps the main button pinned. `inline` for the add route (a transparent modal), Modal otherwise |
 | `PickerSheet`, `Calendar`, `DayOfMonthGrid` | One-choice lists in a sheet; a month grid for dates (no future days); days 1–28 for the month start |
 | `Skeleton` (`Bone`, `CardSkeleton`, `RowsSkeleton`) | Shaped placeholders. First loads wait 180 ms so fast local loads never flicker; when a period, filter or search changes (`useFreshData` in `ledger.store`), the old numbers are hidden and skeletons show at once (`immediate`) until the new ones are on screen. Pulse is still under reduced motion |
@@ -135,6 +135,10 @@ Cash, wallets and banks can't really be below zero (cards and accounts that star
 
 - **The payment that crosses zero** asks in the add sheet (`TopUpQuestion`): "Paytm has ₹200, so this is ₹100 short". The person enters the full amount they really added, from three amounts (their own most used, filled up with ₹200, ₹1,000, ₹2,000) or typed, and the source shows as a chip. "Save both" stores the transfer and the payment with one Undo. Leaving it empty saves the payment alone.
 - **An account already below zero** isn't asked about again. Home marks it "Check this" (icon + words), and its page and the balance check say what is probably missing.
+
+## Deleting everything
+
+Settings → Start over → Delete all data opens a page, not a dialog: it counts what will go, says what the app will look like after, and offers a backup. Its red-outline button opens a sheet that repeats the loss, says "This can't be undone." and holds the app's only filled red button, with Cancel under it. Afterwards the app opens on Home as at first launch.
 
 ## Motion and feedback
 

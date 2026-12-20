@@ -1,6 +1,7 @@
-import { router } from "expo-router";
-import type { ReactNode } from "react";
+import { router, useScrollToTop } from "expo-router";
+import { useMemo, useRef, type ComponentRef, type ReactNode } from "react";
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useTabBarSpace } from "@/components/FloatingTabBar";
@@ -17,15 +18,21 @@ type Props = {
 
 const openAdd = () => router.push("/add");
 
+/** A tab's page. Tapping the tab again while it is open scrolls back to the top. */
 export function Screen({ title, showAdd = false, children }: Props) {
   const colors = useColors();
   const { top } = useSafeAreaInsets();
   const ios = Platform.OS === "ios";
   const tabBarSpace = useTabBarSpace();
+  const reduceMotion = useReducedMotion();
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  useScrollToTop(
+    useMemo(() => ({ current: { scrollToTop: () => scroll.current?.scrollTo({ y: 0, animated: !reduceMotion }) } }), [reduceMotion]),
+  );
 
   return (
     <View style={[styles.root, { backgroundColor: colors.ground }]}>
-      <ScrollView contentContainerStyle={{ paddingTop: top + spacing.sm, paddingBottom: tabBarSpace + fabSize + spacing.lg }}>
+      <ScrollView ref={scroll} contentContainerStyle={{ paddingTop: top + spacing.sm, paddingBottom: tabBarSpace + fabSize + spacing.lg }}>
         <View style={styles.titleRow}>
           <Text accessibilityRole="header" style={[type.balance, { color: colors.ink }]}>
             {title}

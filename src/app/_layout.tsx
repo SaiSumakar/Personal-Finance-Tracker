@@ -67,6 +67,7 @@ export default function RootLayout() {
         <Stack.Screen name="categories/[id]" options={{ headerShown: true, title: "" }} />
         <Stack.Screen name="budgets" options={{ headerShown: true, title: "Budgets" }} />
         <Stack.Screen name="backup" options={{ headerShown: true, title: "Backup & restore" }} />
+        <Stack.Screen name="delete-data" options={{ headerShown: true, title: "Delete all data" }} />
         <Stack.Screen name="catch-up" options={{ headerShown: true, title: "Catch up" }} />
         <Stack.Screen name="unrecorded/[id]" options={{ headerShown: true, title: "Unrecorded" }} />
         <Stack.Screen

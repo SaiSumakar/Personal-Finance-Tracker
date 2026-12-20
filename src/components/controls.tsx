@@ -23,8 +23,8 @@ import { card, cardGap, controlHeight, radius, spacing, strong, touchTarget, typ
 type ButtonProps = {
   label: string;
   onPress: () => void;
-  /** filled: the one main action. tonal: a secondary action. outline: neutral. danger: destructive. */
-  variant?: "filled" | "tonal" | "outline" | "danger";
+  /** filled: the one main action. tonal: a secondary action. outline: neutral. danger: destructive. dangerFilled: the final, irreversible step. */
+  variant?: "filled" | "tonal" | "outline" | "danger" | "dangerFilled";
   icon?: IconName;
   disabled?: boolean;
   /** Shows a spinner in place of the icon and ignores presses. */
@@ -38,6 +38,8 @@ export function Button({ label, onPress, variant = "filled", icon, disabled = fa
     tonal: { bg: colors.accentSoft, fg: colors.accent, border: colors.accentSoft },
     outline: { bg: "transparent", fg: colors.ink, border: colors.line },
     danger: { bg: "transparent", fg: colors.danger, border: colors.line },
+    // check-theme holds danger on surface to 4.5:1, so surface on danger reads as well.
+    dangerFilled: { bg: colors.danger, fg: colors.surface, border: colors.danger },
   }[variant];
   const off = disabled || busy;
   return (
@@ -47,7 +49,7 @@ export function Button({ label, onPress, variant = "filled", icon, disabled = fa
       accessibilityState={{ disabled: off, busy }}
       disabled={off}
       onPress={onPress}
-      android_ripple={{ color: variant === "filled" ? colors.onAccent + "33" : colors.track, foreground: true }}
+      android_ripple={{ color: variant === "filled" || variant === "dangerFilled" ? look.fg + "33" : colors.track, foreground: true }}
       style={({ pressed }) => [
         styles.button,
         { backgroundColor: look.bg, borderColor: look.border },
