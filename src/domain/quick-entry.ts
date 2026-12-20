@@ -1,6 +1,7 @@
 // Pure logic behind the add sheet: guessing the category and account from recent
 // history, and finding the purchases common enough to add with one tap.
 
+import { UNRECORDED_ID } from "./catch-up";
 import { daysBetween, toLocalDay, type LocalDay } from "./dates";
 import { noteKey, type TransactionType } from "./entities/transaction";
 
@@ -82,7 +83,7 @@ export function quickCards(history: HistoryItem[], now: Date, today: LocalDay): 
   const habits = new Map<string, { card: QuickCard; last: LocalDay; days: Set<LocalDay>; score: number }>();
   const nowBucket = bucket(now);
   for (const item of history) {
-    if (item.type !== "expense" || !item.categoryId || item.date >= today) continue;
+    if (item.type !== "expense" || !item.categoryId || item.categoryId === UNRECORDED_ID || item.date >= today) continue;
     const key = JSON.stringify([item.categoryId, item.amount, noteKey(item.note)]);
     let habit = habits.get(key);
     if (!habit) {
@@ -100,6 +101,14 @@ export function quickCards(history: HistoryItem[], now: Date, today: LocalDay): 
     .sort((a, b) => b.score - a.score)
     .slice(0, MAX_QUICK_CARDS)
     .map((h) => h.card);
+}
+
+/** The account most expenses were paid from lately (the latest one on a tie), or the first active one. */
+export function mainAccount(history: HistoryItem[], activeAccountIds: string[]): string | null {
+  const uses = new Map<string, number>();
+  for (const t of history) if (t.type === "expense" && activeAccountIds.includes(t.accountId)) uses.set(t.accountId, (uses.get(t.accountId) ?? 0) + 1);
+  // History is newest first and the sort keeps ties in order.
+  return [...uses].sort((a, b) => b[1] - a[1])[0]?.[0] ?? activeAccountIds[0] ?? null;
 }
 
 /**

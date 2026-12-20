@@ -3,21 +3,23 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, t
 import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import type { AccountWithBalance } from "@/application/account.service";
-import { Amount } from "@/components/Amount";
+import { Amount, useMoney } from "@/components/Amount";
 import { Calendar } from "@/components/Calendar";
-import { Button, Chip, Field, IconButton, Segmented, useInputColors } from "@/components/controls";
+import { Button, Chip, Field, IconButton, ListRow, Segmented, useInputColors } from "@/components/controls";
 import { Icon, type IconName } from "@/components/Icon";
 import { PickerSheet } from "@/components/PickerSheet";
 import { Sheet } from "@/components/Sheet";
 import { Bone, Skeleton } from "@/components/Skeleton";
 import { showSnackbar } from "@/components/Snackbar";
 import { container } from "@/di/container";
+import { unrecordedFor, UNRECORDED_ID } from "@/domain/catch-up";
 import { addDays, dayLabel, today as todayOf, type LocalDay } from "@/domain/dates";
 import type { Category } from "@/domain/entities/category";
 import type { Transaction, TransactionType } from "@/domain/entities/transaction";
 import { formatMoney, minorToInput, parseMoney } from "@/domain/money";
 import { cleanAmountInput, rankCategories, suggestAccount, suggestCategoryForNote, type HistoryItem } from "@/domain/quick-entry";
 import { confirmAdded, deleteWithUndo } from "@/features/activity/transaction-actions";
+import { confirmTaken } from "@/features/catch-up/confirm-taken";
 import { bumpLedger, messageOf, useLedgerQuery } from "@/features/ledger/ledger.store";
 import { useRefs, withoutArchived } from "@/features/ledger/use-refs";
 import { paletteColor, radius, spacing, tabular, type, useColors } from "@/theme";
@@ -38,6 +40,7 @@ type Data = {
   categories: Category[];
   history: HistoryItem[];
   existing: Transaction | null;
+  unrecorded: Transaction[];
   today: LocalDay;
 };
 
@@ -50,11 +53,12 @@ export function EntrySheet({ id }: { id?: string }) {
   const query = useLedgerQuery(async () => {
     const { transactionService } = container();
     const today = todayOf();
-    const [history, existing] = await Promise.all([
+    const [history, existing, unrecorded] = await Promise.all([
       transactionService.history(today),
       id ? transactionService.get(id) : Promise.resolve(null),
+      transactionService.unrecorded(),
     ]);
-    return { history, existing, today };
+    return { history, existing, unrecorded, today };
   }, `entry:${id ?? "new"}`);
 
   // Later reloads only refresh props: what was typed is kept.
@@ -99,6 +103,7 @@ function LoadingSheet({ open, close, children }: { open: boolean; close: () => v
 function EntryForm({ data, open, close }: { data: Data; open: boolean; close: () => void }) {
   const colors = useColors();
   const inputColors = useInputColors();
+  const money = useMoney();
   const { existing, history, today } = data;
   const editing = existing !== null;
 
@@ -117,6 +122,7 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
   );
   const [date, setDate] = useState<LocalDay>(existing?.date ?? today);
   const [note, setNote] = useState(existing?.note ?? "");
+  const [takeUnrecorded, setTakeUnrecorded] = useState(true);
   const [showAll, setShowAll] = useState(false);
   const [picker, setPicker] = useState<"from" | "to" | "date" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -137,7 +143,7 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
 
   const categories = useMemo(() => {
     if (isTransfer) return [];
-    const ofKind = withoutArchived(data.categories, [existing?.categoryId]).filter((c) => c.kind === kind);
+    const ofKind = withoutArchived(data.categories, [existing?.categoryId]).filter((c) => c.kind === kind && c.id !== UNRECORDED_ID);
     const ranked = rankCategories(ofKind.map((c) => c.id), history, new Date(), today);
     const byId = new Map(ofKind.map((c) => [c.id, c]));
     return ranked.map((cid) => byId.get(cid)!);
@@ -152,6 +158,9 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
     const selected = ordered.find((c) => c.id === categoryId);
     if (selected) visible = [selected, ...visible.slice(0, TOP_CATEGORIES - 1)];
   }
+
+  // A forgotten expense from before a balance check is already inside its unrecorded money.
+  const leftover = !editing && kind === "expense" ? unrecordedFor(data.unrecorded, accountId, date) : null;
 
   const accountName = (aid: string | null) => accounts.find((a) => a.id === aid)?.name ?? "Pick an account";
 
@@ -192,6 +201,13 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
     setError(null);
     try {
       const { transactionService } = container();
+      if (leftover && takeUnrecorded) {
+        const taken = await transactionService.takeFromUnrecorded(leftover.id, input, true);
+        Keyboard.dismiss();
+        close();
+        confirmTaken(taken, data.categories.find((c) => c.id === categoryId)?.name ?? "");
+        return;
+      }
       const saved = existing ? await transactionService.update(existing.id, input) : await transactionService.create(input);
       Keyboard.dismiss();
       close();
@@ -333,6 +349,16 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
             />
           </View>
         </View>
+        {leftover && (
+          <View style={styles.leftover}>
+            <ListRow
+              title="Take it from Unrecorded"
+              subtitle={`${money(leftover.amount)} is waiting there, so this won't count twice`}
+              on={takeUnrecorded}
+              onPress={() => setTakeUnrecorded(!takeUnrecorded)}
+            />
+          </View>
+        )}
       </Sheet>
 
       <PickerSheet
@@ -418,6 +444,7 @@ const styles = StyleSheet.create({
   detailValue: { flex: 1, textAlign: "right", fontWeight: "500" },
   noteInput: { flex: 1, minHeight: 52, paddingVertical: 0, paddingHorizontal: 0 },
   divider: { height: StyleSheet.hairlineWidth, marginLeft: spacing.lg + 20 + spacing.md },
+  leftover: { marginHorizontal: -spacing.lg },
   footer: { gap: spacing.sm },
   quickDays: { flexDirection: "row", gap: spacing.sm },
 });

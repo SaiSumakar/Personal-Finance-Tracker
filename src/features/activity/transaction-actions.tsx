@@ -5,6 +5,7 @@ import { Button } from "@/components/controls";
 import { Sheet } from "@/components/Sheet";
 import { showSnackbar } from "@/components/Snackbar";
 import { container } from "@/di/container";
+import { UNRECORDED_ID } from "@/domain/catch-up";
 import { today } from "@/domain/dates";
 import type { Transaction } from "@/domain/entities/transaction";
 import { formatMoney } from "@/domain/money";
@@ -70,7 +71,7 @@ export function TransactionActionsSheet({
             <Amount value={t.amount} role="balance" kind={t.type === "transfer" ? "plain" : t.type} />
             {t.note ? <Text style={[type.body, { color: colors.inkMuted }]}>{t.note}</Text> : null}
           </View>
-          <Button label="Add again today" variant="tonal" icon="add" onPress={act(repeat)} />
+          {t.categoryId !== UNRECORDED_ID && <Button label="Add again today" variant="tonal" icon="add" onPress={act(repeat)} />}
           <Button label="Delete" variant="danger" icon="delete" onPress={act(remove)} />
         </View>
       )}

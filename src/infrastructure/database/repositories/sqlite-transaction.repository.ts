@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, gte, inArray, lt, or, sql } from "drizzle-orm";
 
 import type { Transaction, TransactionFilter } from "@/domain/entities/transaction";
-import type { TransactionRepository } from "@/domain/repositories/transaction.repository";
+import type { TransactionChanges, TransactionRepository } from "@/domain/repositories/transaction.repository";
 import type { TransactionInput } from "@/domain/schemas";
 
 import type { DataSource } from "../data-source";
@@ -38,6 +38,18 @@ export class SQLiteTransactionRepository implements TransactionRepository {
   async delete(id: string): Promise<Transaction | null> {
     const rows = await this.ds.db.delete(transactions).where(eq(transactions.id, id)).returning();
     return rows[0] ?? null;
+  }
+
+  async apply({ remove = [], add }: TransactionChanges): Promise<Transaction[]> {
+    return this.ds.exclusive(async (tx) => {
+      if (remove.length > 0) await tx.delete(transactions).where(inArray(transactions.id, remove));
+      const added: Transaction[] = [];
+      for (const { input, id, createdAt } of add) {
+        const rows = await tx.insert(transactions).values({ id: id ?? this.ds.newId(), ...input, createdAt }).returning();
+        added.push(rows[0]);
+      }
+      return added;
+    });
   }
 
   async list(filter: TransactionFilter = {}): Promise<Transaction[]> {

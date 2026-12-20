@@ -72,6 +72,62 @@ const [oldTransfer] = await txs.list({ types: ["transfer"] });
 await txs.update(oldTransfer.id, { type: "transfer", amount: 600_00, accountId: bank.id, toAccountId: cash.id, date: day, note: "fixed" });
 await accounts.setArchived(bank.id, false);
 
+// A list saved together: all or nothing, and one Undo
+const size = async () => (await txs.list()).length;
+const start = await size();
+const entryOf = (amount, extra = {}) => ({ type: "expense", amount, accountId: cash.id, categoryId: food.id, date: day, ...extra });
+await fails(txs.createAll([entryOf(100), entryOf(0)]), ValidationError, "amount");
+await fails(txs.createAll([entryOf(100), entryOf(200, { categoryId: "gone" })]), ValidationError, "categoryId");
+assert.equal(await size(), start, "one bad entry: none saved");
+const batch = await txs.createAll([entryOf(100), entryOf(200, { note: "Shirt" })]);
+assert.deepEqual(batch.map((t) => [t.amount, t.note]), [[100, null], [200, "Shirt"]]);
+await txs.deleteAll(batch.map((t) => t.id));
+assert.equal(await size(), start);
+
+// Unrecorded money: balance corrected, then sorted out bit by bit without moving the balance
+const { UNRECORDED_ID } = await import("@/domain/catch-up");
+const cashNow = async () => (await accounts.list()).find((a) => a.id === cash.id).balance;
+const spentAll = async () => (await txs.list({ types: ["expense"] })).reduce((t, x) => t + x.amount, 0);
+const balanceBefore = await cashNow();
+const [u] = await txs.recordUnrecorded([{ accountId: cash.id, amount: 1200_00 }], "2026-12-16", "2026-12-19", 1);
+assert.equal(await cashNow(), balanceBefore - 1200_00);
+const spentWith = await spentAll();
+const shirt = { type: "expense", amount: 1100_00, accountId: cash.id, categoryId: food.id, date: "2026-12-17", note: "Shirt" };
+await fails(txs.takeFromUnrecorded(u.id, { ...shirt, amount: 1200_01 }), ValidationError, "amount");
+await fails(txs.takeFromUnrecorded(u.id, { ...shirt, accountId: bank.id }), ValidationError);
+await fails(txs.takeFromUnrecorded(u.id, { ...shirt, categoryId: UNRECORDED_ID }), ValidationError, "categoryId");
+const part = await txs.takeFromUnrecorded(u.id, shirt);
+assert.equal(part.left, 100_00);
+assert.deepEqual((await txs.unrecorded()).map((t) => [t.id, t.amount, t.date]), [[u.id, 100_00, "2026-12-19"]], "the rest stays");
+const rest = await txs.takeFromUnrecorded(u.id, { ...shirt, amount: 100_00, note: null });
+assert.equal(rest.left, 0);
+assert.deepEqual(await txs.unrecorded(), [], "gone at zero");
+assert.equal(await cashNow(), balanceBefore - 1200_00, "balance never moved");
+assert.equal(await spentAll(), spentWith, "nor did the total");
+await txs.undoTake(rest);
+await txs.undoTake(part);
+assert.deepEqual((await txs.unrecorded()).map((t) => [t.id, t.amount]), [[u.id, 1200_00]], "undone in reverse");
+// Added with the + button: a dearer item takes all that is left
+const dear = await txs.takeFromUnrecorded(u.id, { ...shirt, amount: 1500_00 }, true);
+assert.equal(dear.left, 0);
+assert.equal(await cashNow(), balanceBefore - 1500_00);
+await txs.undoTake(dear);
+// Renamed or archived, it is still the same category; it can't become income
+await categories.update(UNRECORDED_ID, { name: "Mystery", kind: "expense", colorIndex: 6 });
+await categories.setArchived(UNRECORDED_ID, true);
+const [again] = await txs.recordUnrecorded([{ accountId: cash.id, amount: 100 }], day, day, 1);
+assert.equal(again.categoryId, UNRECORDED_ID);
+assert.equal((await categories.get(UNRECORDED_ID)).name, "Mystery");
+await txs.deleteAll([again.id, u.id]);
+await fails(categories.update(UNRECORDED_ID, { name: "Mystery", kind: "income", colorIndex: 6 }), ConflictError);
+// Someone's own "Unrecorded" category doesn't get in the way
+await categories.delete(UNRECORDED_ID);
+const own = await categories.create({ name: "unrecorded", kind: "expense" });
+await txs.deleteAll((await txs.recordUnrecorded([{ accountId: cash.id, amount: 100 }], day, day, 1)).map((t) => t.id));
+assert.equal((await categories.get(UNRECORDED_ID)).name, "Unrecorded money");
+await categories.delete(UNRECORDED_ID);
+await categories.delete(own.id);
+
 // History for quick entry: newest first, last 60 days only
 await txs.create({ type: "expense", amount: 100, accountId: cash.id, categoryId: food.id, date: "2026-09-01" });
 const history = await txs.history(day);

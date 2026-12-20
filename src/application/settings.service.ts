@@ -18,6 +18,12 @@ function parse(key: Key, raw: string | null | undefined): unknown {
       return Number(raw);
     case "lastBackupAt":
       return raw === null ? null : new Date(raw);
+    case "catchUpDraft":
+      try {
+        return JSON.parse(raw ?? "");
+      } catch {
+        return null; // Not a list: the check below falls back to the default.
+      }
     default:
       return raw;
   }
@@ -27,6 +33,7 @@ function serialize(value: unknown): string | null {
   if (value === null) return null;
   if (typeof value === "boolean") return value ? "1" : "0";
   if (value instanceof Date) return value.toISOString();
+  if (typeof value === "object") return JSON.stringify(value);
   return String(value);
 }
 

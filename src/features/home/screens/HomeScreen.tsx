@@ -5,6 +5,8 @@ import { container } from "@/di/container";
 import { today as todayOf, weekRange } from "@/domain/dates";
 import { quickCards } from "@/domain/quick-entry";
 import { budgetStatus, expenseByDay, pace, paceWindow } from "@/domain/summary";
+import { CatchUpCard } from "@/features/catch-up/components/CatchUpCard";
+import { findMissed } from "@/features/catch-up/missed";
 import { InsightCard } from "@/features/insights/components/InsightCard";
 import { useInsights } from "@/features/insights/use-insights";
 import { useLedgerQuery } from "@/features/ledger/ledger.store";
@@ -25,6 +27,8 @@ import { WhereItWentCard } from "../components/WhereItWentCard";
 export function HomeScreen() {
   const startDay = useSettingsStore((s) => s.settings.cycleStartDay);
   const showQuickCards = useSettingsStore((s) => s.settings.showQuickCards);
+  const caughtUpTo = useSettingsStore((s) => s.settings.caughtUpTo);
+  const snoozedTo = useSettingsStore((s) => s.settings.catchUpSnoozedTo);
   const insights = useInsights().data;
   // Coming up already lists regular payments, so Home's one insight is something else.
   const top = insights?.insights.find((i) => i.kind !== "recurring");
@@ -51,6 +55,8 @@ export function HomeScreen() {
       accounts,
       categories,
       quick: quickCards(usable, new Date(), today),
+      history,
+      oldest,
       empty: oldest === null,
       spending,
       status: overall ? budgetStatus(overall, spending.spent, today, startDay) : null,
@@ -58,6 +64,8 @@ export function HomeScreen() {
       today,
     };
   }, `home:${startDay}`);
+
+  const missed = data && !(snoozedTo && data.today < snoozedTo) ? findMissed(data.history, data.oldest, data.today, caughtUpTo) : null;
 
   return (
     <Screen title="Trace" showAdd>
@@ -75,6 +83,7 @@ export function HomeScreen() {
             <EmptyState title="Add your first expense" body="Tap add, type the amount, pick a category. That's it." />
           ) : (
             <>
+              {missed && <CatchUpCard missed={missed} today={data.today} />}
               {showQuickCards && <QuickCards cards={data.quick} accounts={data.accounts} categories={data.categories} />}
               <SafeToSpendCard status={data.status} />
               <WeekCard start={data.week.start} today={data.today} byDay={data.week.byDay} />

@@ -3,12 +3,13 @@
 
 import { format } from "date-fns";
 
+import { UNRECORDED_ID } from "./catch-up";
 import { addDays, cycleSoFar, daysBetween, fromLocalDay, inRange, previousCycles, type DayRange, type LocalDay } from "./dates";
 import { noteKey as normalNote, type Transaction } from "./entities/transaction";
 import { formatMoney } from "./money";
 import { sumOf } from "./summary";
 
-type Tx = Pick<Transaction, "type" | "amount" | "categoryId" | "date" | "note">;
+type Tx = Pick<Transaction, "type" | "amount" | "categoryId" | "date" | "note"> & { accountId?: string };
 
 type InsightKind = "budget-risk" | "unusual" | "recurring" | "biggest" | "no-spend" | "savings";
 
@@ -52,7 +53,7 @@ const spend = (txs: Tx[], range: DayRange, categoryId?: string) => sumOf(txs, "e
 const shortDate = (day: LocalDay) => format(fromLocalDay(day), "d MMM");
 const percent = (ratio: number) => `${Math.round(ratio * 100)}%`;
 
-const noteKey = (t: Tx) => (t.type === "expense" ? normalNote(t.note) || undefined : undefined);
+const noteKey = (t: Tx) => (t.type === "expense" && t.categoryId !== UNRECORDED_ID ? normalNote(t.note) || undefined : undefined);
 
 type Recurring = {
   /** The normalised note that ties the payments together. */
@@ -60,6 +61,7 @@ type Recurring = {
   name: string;
   amount: number;
   categoryId: string | null;
+  accountId?: string;
   /** The latest payment's day. */
   last: LocalDay;
   /** Average days between the payments in the chain. */
@@ -94,6 +96,7 @@ function findRecurring(txs: Tx[]): Recurring[] {
         name: latest.note!.trim(),
         amount: latest.amount,
         categoryId: latest.categoryId,
+        accountId: latest.accountId,
         last: latest.date,
         gap: Math.round(daysBetween(sorted[first].date, latest.date) / (chain - 1)),
       });
@@ -113,6 +116,17 @@ export function upcomingPayments(txs: Tx[], today: LocalDay, horizon = 30): Upco
     .map((r) => ({ name: r.name, amount: r.amount, categoryId: r.categoryId, due: addDays(r.last, r.gap) }))
     .filter((u) => daysBetween(today, u.due) >= -OVERDUE_GRACE_DAYS && daysBetween(today, u.due) <= horizon)
     .sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : b.amount - a.amount));
+}
+
+/** Regular payments that fell due inside `range` and have nothing recorded for them yet, by date. */
+export function duePayments(txs: Tx[], range: DayRange): (Upcoming & { accountId?: string })[] {
+  return findRecurring(txs)
+    .flatMap((r) => {
+      const due: LocalDay[] = [];
+      for (let day = addDays(r.last, r.gap); day < range.end; day = addDays(day, r.gap)) if (day >= range.start) due.push(day);
+      return due.map((day) => ({ name: r.name, amount: r.amount, categoryId: r.categoryId, accountId: r.accountId, due: day }));
+    })
+    .sort((a, b) => (a.due < b.due ? -1 : 1));
 }
 
 /** Every insight that applies, best first. Callers show the top few. */
@@ -148,7 +162,7 @@ export function buildInsights(input: InsightInput): Insight[] {
 
   // A category well above its usual for this point in the month.
   if (history >= COMPARE_HISTORY_DAYS) {
-    const categoryIds = new Set(txs.filter((t) => t.type === "expense" && t.categoryId && inRange(t.date, soFar)).map((t) => t.categoryId!));
+    const categoryIds = new Set(txs.filter((t) => t.type === "expense" && t.categoryId && t.categoryId !== UNRECORDED_ID && inRange(t.date, soFar)).map((t) => t.categoryId!));
     for (const id of categoryIds) {
       const now = spend(txs, soFar, id);
       if (now < UNUSUAL_MIN) continue;
@@ -187,7 +201,7 @@ export function buildInsights(input: InsightInput): Insight[] {
 
   // Biggest one-off expense this month (rent and other regular payments are already known).
   const thisMonth = txs.filter((t) => t.type === "expense" && inRange(t.date, soFar));
-  const oneOffs = thisMonth.filter((t) => !recurringKeys.has(noteKey(t) ?? ""));
+  const oneOffs = thisMonth.filter((t) => t.categoryId !== UNRECORDED_ID && !recurringKeys.has(noteKey(t) ?? ""));
   if (thisMonth.length >= 5 && oneOffs.length > 0) {
     const biggest = oneOffs.reduce((max, t) => (t.amount > max.amount ? t : max));
     const what = biggest.categoryId ? categoryName(biggest.categoryId) : "Uncategorised";

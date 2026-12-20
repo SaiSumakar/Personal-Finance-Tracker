@@ -4,6 +4,7 @@ import { StyleSheet, View } from "react-native";
 import { Amount } from "@/components/Amount";
 import { Dot, ListRow } from "@/components/controls";
 import { Icon } from "@/components/Icon";
+import { UNRECORDED_ID } from "@/domain/catch-up";
 import type { Account } from "@/domain/entities/account";
 import type { Category } from "@/domain/entities/category";
 import type { Transaction } from "@/domain/entities/transaction";
@@ -16,7 +17,7 @@ type Props = {
   onLongPress?: () => void;
 };
 
-/** One transaction; tap to edit. */
+/** One transaction; tap to edit, or to sort out unrecorded money. */
 export function TransactionRow({ transaction: t, accounts, categories, onLongPress }: Props) {
   const colors = useColors();
   const category = t.categoryId ? categories.get(t.categoryId) : undefined;
@@ -24,13 +25,14 @@ export function TransactionRow({ transaction: t, accounts, categories, onLongPre
   const to = t.toAccountId ? (accounts.get(t.toAccountId)?.name ?? "Account") : "";
 
   const title = t.type === "transfer" ? `${from} → ${to}` : (category?.name ?? "Uncategorised");
-  const subtitle = t.type === "transfer" ? (t.note ?? "Transfer") : [t.note, from].filter(Boolean).join(" · ");
+  const unrecorded = t.categoryId === UNRECORDED_ID;
+  const subtitle = t.type === "transfer" ? (t.note ?? "Transfer") : [t.note ?? (unrecorded ? "What was this?" : null), from].filter(Boolean).join(" · ");
 
   return (
     <ListRow
       title={title}
       subtitle={subtitle}
-      onPress={() => router.push({ pathname: "/add", params: { id: t.id } })}
+      onPress={() => router.push(unrecorded ? `/unrecorded/${t.id}` : { pathname: "/add", params: { id: t.id } })}
       onLongPress={onLongPress}
       chevron={false}
       left={

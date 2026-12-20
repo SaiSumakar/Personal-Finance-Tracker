@@ -1,5 +1,10 @@
+import type { LocalDay } from "../dates";
+
 export const THEMES = ["system", "light", "dark"] as const;
 export type Theme = (typeof THEMES)[number];
+
+/** An entry on the catch-up list that isn't saved as a transaction yet. */
+export type CatchUpItem = { date: LocalDay; amount: number; categoryId: string; accountId: string; note: string | null };
 
 export type Settings = {
   theme: Theme;
@@ -8,6 +13,12 @@ export type Settings = {
   hideBalances: boolean;
   /** One-tap cards for common purchases on Home. */
   showQuickCards: boolean;
+  /** Catching up: days up to here are dealt with. */
+  caughtUpTo: LocalDay | null;
+  /** Catching up: "not now" hides the card until this day. */
+  catchUpSnoozedTo: LocalDay | null;
+  /** The unsaved catch-up list, so closing the app doesn't lose it. `quiet`: days marked as no spending. */
+  catchUpDraft: { items: CatchUpItem[]; quiet: LocalDay[] };
   /** When the user last exported a backup, for the reminder banner. */
   lastBackupAt: Date | null;
 };
@@ -17,5 +28,8 @@ export const DEFAULT_SETTINGS: Settings = {
   cycleStartDay: 1,
   hideBalances: false,
   showQuickCards: true,
+  caughtUpTo: null,
+  catchUpSnoozedTo: null,
+  catchUpDraft: { items: [], quiet: [] },
   lastBackupAt: null,
 };

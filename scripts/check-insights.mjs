@@ -1,7 +1,7 @@
 // Run: npm run check. A four-month fixture where every rule has something to say.
 import assert from "node:assert/strict";
 
-const { buildInsights, insightWindow, upcomingPayments } = await import("@/domain/insights");
+const { buildInsights, duePayments, insightWindow, upcomingPayments } = await import("@/domain/insights");
 const { cumulativeSpend } = await import("@/domain/summary");
 
 const e = (date, amount, categoryId, note = null) => ({ type: "expense", amount, categoryId, date, note });
@@ -71,6 +71,17 @@ assert.deepEqual(upcomingPayments(txs, "2026-12-17", 10), [], "beyond the horizo
 assert.equal(upcomingPayments(txs, "2027-01-08").length, 1, "a few days overdue still shows (maybe not logged yet)");
 assert.deepEqual(upcomingPayments(txs, "2027-01-12"), [], "long overdue: no longer expected");
 assert.deepEqual(upcomingPayments(withNotes, "2026-12-17").map((u) => u.name), ["Rent", "netflix"], "soonest first");
+
+// Payments that fell due during a gap
+assert.deepEqual(duePayments(txs, { start: "2027-01-01", end: "2027-01-10" }).map((d) => [d.name, d.amount, d.due]), [["netflix", 649_00, "2027-01-04"]]);
+assert.equal(duePayments(txs, { start: "2027-01-01", end: "2027-02-10" }).length, 2, "two months away: two payments");
+assert.deepEqual(duePayments(txs, { start: "2026-12-10", end: "2026-12-17" }), [], "already recorded");
+
+// Unrecorded money is never an insight of its own, nor a regular payment
+const lost = ["09", "10", "11", "12"].map((m) => e(`2026-${m}-09`, 9_000_00, "unrecorded", "lost"));
+const withLost = buildInsights({ ...input, transactions: [...txs, e("2026-12-09", 40_000_00, "unrecorded"), ...lost] });
+assert.ok(!withLost.some((x) => x.categoryId === "unrecorded"));
+assert.doesNotMatch(withLost.find((x) => x.kind === "recurring").body, /lost/i);
 
 // Thresholds and guards
 const noBudget = buildInsights({ ...input, budget: null });

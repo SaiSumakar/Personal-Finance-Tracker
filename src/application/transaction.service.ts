@@ -1,3 +1,4 @@
+import { splitByMonth, UNRECORDED_ID } from "@/domain/catch-up";
 import { addDays, type LocalDay } from "@/domain/dates";
 import type { Transaction, TransactionFilter } from "@/domain/entities/transaction";
 import type { HistoryItem } from "@/domain/quick-entry";
@@ -6,10 +7,15 @@ import type { CategoryRepository } from "@/domain/repositories/category.reposito
 import type { TransactionRepository } from "@/domain/repositories/transaction.repository";
 import { transactionInputSchema, type TransactionInput } from "@/domain/schemas";
 
-import { fieldError, NotFoundError, parseInput, storage } from "./errors";
+import { ConflictError, fieldError, NotFoundError, parseInput, storage, ValidationError } from "./errors";
 
 /** How far back quick entry looks to rank categories and accounts. */
-const HISTORY_DAYS = 60;
+export const HISTORY_DAYS = 60;
+
+/** What `takeFromUnrecorded` did, for Undo. */
+export type Taken = { added: Transaction[]; original: Transaction; left: number };
+
+const inputOf = ({ id: _id, createdAt: _createdAt, updatedAt: _updatedAt, ...input }: Transaction): TransactionInput => input;
 
 export class TransactionService {
   private readonly transactions: TransactionRepository;
@@ -26,6 +32,70 @@ export class TransactionService {
     const input = parseInput(transactionInputSchema, raw);
     await this.checkReferences(input, null);
     return storage(() => this.transactions.create(input), "Couldn't save the transaction.");
+  }
+
+  /** Saves a whole list at once: every entry is checked first, then all are stored or none. */
+  async createAll(raws: unknown[]): Promise<Transaction[]> {
+    const inputs = raws.map((raw) => parseInput(transactionInputSchema, raw));
+    for (const input of inputs) await this.checkReferences(input, null);
+    return storage(() => this.transactions.apply({ add: inputs.map((input) => ({ input })) }), "Couldn't save these. Nothing was added.");
+  }
+
+  /** Undo for a list saved together. */
+  async deleteAll(ids: string[]): Promise<void> {
+    await storage(() => this.transactions.apply({ remove: ids, add: [] }), "Couldn't undo that.");
+  }
+
+  /**
+   * Money a balance check found missing that nobody can place: an expense in Unrecorded for the
+   * missed days, so the balance and the months' totals are right again.
+   */
+  async recordUnrecorded(leftovers: { accountId: string; amount: number }[], first: LocalDay, last: LocalDay, startDay: number): Promise<Transaction[]> {
+    await this.ensureUnrecorded();
+    return this.createAll(
+      leftovers.flatMap(({ accountId, amount }) =>
+        splitByMonth(amount, first, last, startDay).map((part) => ({ type: "expense", accountId, categoryId: UNRECORDED_ID, ...part })),
+      ),
+    );
+  }
+
+  /** Unrecorded money not sorted out yet, newest first. */
+  async unrecorded(): Promise<Transaction[]> {
+    return this.list({ categoryIds: [UNRECORDED_ID] });
+  }
+
+  /**
+   * Saves a remembered expense and takes its amount off unrecorded entry `id`, which goes away at
+   * zero. The account's balance doesn't change. More than what is left is refused, unless `allowMore`
+   * (then only what is left comes off).
+   */
+  async takeFromUnrecorded(id: string, raw: unknown, allowMore = false): Promise<Taken> {
+    const original = await this.get(id);
+    if (original.categoryId !== UNRECORDED_ID) throw new ConflictError("That amount is already sorted out.");
+    const input = parseInput(transactionInputSchema, raw);
+    if (input.type !== "expense" || input.accountId !== original.accountId) {
+      throw new ValidationError("This has to be an expense from the same account.");
+    }
+    if (input.categoryId === UNRECORDED_ID) throw fieldError("categoryId", "Pick a category.");
+    if (input.amount > original.amount && !allowMore) throw fieldError("amount", "That's more than what is left.");
+    await this.checkReferences(input, original);
+
+    const left = Math.max(0, original.amount - input.amount);
+    const rest = left > 0 ? [{ input: { ...inputOf(original), amount: left }, id, createdAt: original.createdAt }] : [];
+    const added = await storage(() => this.transactions.apply({ remove: [id], add: [{ input }, ...rest] }), "Couldn't save the transaction.");
+    return { added: added.slice(0, 1), original, left };
+  }
+
+  /** Undo for takeFromUnrecorded. */
+  async undoTake({ added, original }: Taken): Promise<void> {
+    await storage(
+      () =>
+        this.transactions.apply({
+          remove: [original.id, ...added.map((t) => t.id)],
+          add: [{ input: inputOf(original), id: original.id, createdAt: original.createdAt }],
+        }),
+      "Couldn't undo that.",
+    );
   }
 
   async update(id: string, raw: unknown): Promise<Transaction> {
@@ -46,8 +116,7 @@ export class TransactionService {
 
   /** Undo for delete: puts the same transaction (same id) back. */
   async restore(transaction: Transaction): Promise<Transaction> {
-    const { id, createdAt: _createdAt, updatedAt: _updatedAt, ...input } = transaction;
-    return storage(() => this.transactions.create(input, id), "Couldn't restore the transaction.");
+    return storage(() => this.transactions.create(inputOf(transaction), transaction.id), "Couldn't restore the transaction.");
   }
 
   async get(id: string): Promise<Transaction> {
@@ -67,6 +136,18 @@ export class TransactionService {
 
   async oldestDate(): Promise<LocalDay | null> {
     return storage(() => this.transactions.oldestDate(), "Couldn't load your transactions.");
+  }
+
+  private async ensureUnrecorded(): Promise<void> {
+    const existing = await storage(() => this.categories.getById(UNRECORDED_ID), "Couldn't check the category.");
+    if (existing?.archivedAt) await storage(() => this.categories.setArchived(UNRECORDED_ID, false), "Couldn't update the category.");
+    if (existing) return;
+    const taken = (await storage(() => this.categories.list({ kind: "expense", includeArchived: true }), "Couldn't check the category.")).some(
+      (c) => c.name.toLowerCase() === "unrecorded",
+    );
+    // Stone: the palette's grey, for money without a place.
+    const input = { name: taken ? "Unrecorded money" : "Unrecorded", kind: "expense", colorIndex: 6 } as const;
+    await storage(() => this.categories.create(input, UNRECORDED_ID), "Couldn't add the Unrecorded category.");
   }
 
   /**

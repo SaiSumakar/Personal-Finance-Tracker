@@ -137,7 +137,7 @@ export function Chip({ label, selected = false, onPress, color, hint, icon }: Ch
       ]}
     >
       {color && <Dot color={color} size={10} />}
-      <Text numberOfLines={1} style={[type.label, { color: selected ? colors.accent : colors.ink }, selected && strong]}>
+      <Text numberOfLines={1} style={[type.label, styles.chipLabel, { color: selected ? colors.accent : colors.ink }, selected && strong]}>
         {label}
       </Text>
       {icon && <Icon name={icon} color={selected ? colors.accent : colors.inkMuted} size={16} />}
@@ -347,6 +347,8 @@ const styles = StyleSheet.create({
     maxWidth: 220,
     overflow: "hidden",
   },
+  // A long label is cut short instead of pushing the icon out.
+  chipLabel: { flexShrink: 1 },
   segmented: { flexDirection: "row", borderRadius: radius.pill, padding: SEGMENT_PAD },
   pill: { position: "absolute", top: SEGMENT_PAD, bottom: SEGMENT_PAD, borderRadius: radius.pill },
   segment: { flex: 1, minHeight: 40, paddingHorizontal: spacing.sm, alignItems: "center", justifyContent: "center" },

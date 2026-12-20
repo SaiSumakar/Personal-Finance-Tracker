@@ -1,0 +1,94 @@
+// "Catch up in a minute": when days were missed, and what to do with money nobody can place.
+
+import { addDays, cycleRange, daysBetween, toLocalDay, type LocalDay } from "./dates";
+
+/** The category for leftover money from a balance check. A fixed id, so renaming it changes nothing. */
+export const UNRECORDED_ID = "unrecorded";
+
+type Entry = { date: LocalDay; createdAt: Date };
+
+/** Days in a row with nothing recorded; both ends included. */
+export type MissedDays = {
+  first: LocalDay;
+  last: LocalDay;
+  count: number;
+  /** Too long to remember day by day: ask for bills and big purchases only. */
+  long: boolean;
+};
+
+const LONG_GAP = 14;
+/** The wait before asking: the usual quiet spell plus this. */
+const PATIENCE = 2;
+const MAX_WAIT = 10;
+/** With fewer recorded days than this, there is no habit to learn from yet. */
+const MIN_RECORDED_DAYS = 5;
+const DEFAULT_WAIT = 3;
+/** People often log today's purchase before they catch up, so a gap stays open this many recorded days. */
+const STILL_OPEN = 2;
+
+/** Nine out of ten quiet spells are this long or shorter. */
+function usualQuietSpell(recorded: LocalDay[]): number {
+  const spells = recorded.slice(1).map((day, i) => daysBetween(recorded[i], day) - 1).sort((a, b) => a - b);
+  return spells[Math.ceil(spells.length * 0.9) - 1];
+}
+
+/**
+ * The gap worth catching up on, or null. A day counts as recorded when something is dated on it or
+ * was entered on it; today never counts as missed. How long a gap must be depends on how often
+ * this person usually records. `windowStart` is the first day `entries` covers.
+ */
+export function missedDays(input: {
+  entries: Entry[];
+  windowStart: LocalDay;
+  /** Anything recorded before the window? */
+  hasOlder: boolean;
+  today: LocalDay;
+  /** Days up to here are dealt with (caught up, or marked as no spending). */
+  settledTo: LocalDay | null;
+}): MissedDays | null {
+  const { entries, windowStart, hasOlder, today, settledTo } = input;
+  const set = new Set<LocalDay>();
+  for (const e of entries) for (const day of [e.date, toLocalDay(e.createdAt)]) if (day >= windowStart && day < today) set.add(day);
+  const recorded = [...set].sort();
+  if (recorded.length === 0 && !hasOlder) return null;
+
+  let last = addDays(today, -1);
+  for (let i = 0; i < STILL_OPEN && set.has(last); i++) last = addDays(last, -1);
+  if (set.has(last)) return null;
+
+  const before = recorded.filter((day) => day < last);
+  let first = before.length > 0 ? addDays(before[before.length - 1], 1) : windowStart;
+  if (settledTo && settledTo >= first) first = addDays(settledTo, 1);
+
+  const count = daysBetween(first, last) + 1;
+  const wait = before.length < MIN_RECORDED_DAYS ? DEFAULT_WAIT : Math.min(MAX_WAIT, usualQuietSpell(before) + PATIENCE);
+  return count >= wait ? { first, last, count, long: count > LONG_GAP } : null;
+}
+
+/**
+ * Leftover money for the days `first` to `last`, one part per budget month by its share of days,
+ * so each month's total stays fair. Whole rupees, the rest in the last part; parts add up exactly.
+ */
+export function splitByMonth(amount: number, first: LocalDay, last: LocalDay, startDay: number): { amount: number; date: LocalDay }[] {
+  const days = daysBetween(first, last) + 1;
+  const parts: { amount: number; date: LocalDay }[] = [];
+  let left = amount;
+  for (let from = first; from <= last; ) {
+    const end = addDays(cycleRange(from, startDay).end, -1);
+    const date = end < last ? end : last;
+    const share = date === last ? left : Math.floor((amount * (daysBetween(from, date) + 1)) / days / 100) * 100;
+    if (share > 0) parts.push({ amount: share, date });
+    left -= share;
+    from = addDays(date, 1);
+  }
+  return parts;
+}
+
+/**
+ * The unrecorded money a forgotten expense on `date` is already part of: the first leftover dated on
+ * or after it. Adding the expense without taking it from there would count it twice.
+ */
+export function unrecordedFor<T extends { accountId: string; date: LocalDay }>(unrecorded: T[], accountId: string | null, date: LocalDay): T | null {
+  const after = unrecorded.filter((u) => u.accountId === accountId && u.date >= date);
+  return after.reduce<T | null>((best, u) => (!best || u.date < best.date ? u : best), null);
+}

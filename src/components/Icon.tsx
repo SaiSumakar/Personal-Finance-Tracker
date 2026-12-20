@@ -15,6 +15,7 @@ const ICONS = {
   share: { ios: "square.and.arrow.up", android: "ios_share" },
   error: { ios: "exclamationmark.triangle", android: "error" },
   chevron: { ios: "chevron.right", android: "chevron_right" },
+  expand: { ios: "chevron.down", android: "keyboard_arrow_down" },
   delete: { ios: "trash", android: "delete" },
   archive: { ios: "archivebox", android: "archive" },
   unarchive: { ios: "tray.and.arrow.up", android: "unarchive" },

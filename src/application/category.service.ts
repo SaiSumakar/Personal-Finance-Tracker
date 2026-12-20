@@ -1,3 +1,4 @@
+import { UNRECORDED_ID } from "@/domain/catch-up";
 import type { Category, CategoryKind } from "@/domain/entities/category";
 import type { CategoryRepository } from "@/domain/repositories/category.repository";
 import { categoryInputSchema } from "@/domain/schemas";
@@ -32,6 +33,9 @@ export class CategoryService {
   async update(id: string, raw: unknown): Promise<Category> {
     const input = parseInput(categoryInputSchema, raw);
     const existing = await this.get(id);
+    if (id === UNRECORDED_ID && input.kind !== "expense") {
+      throw new ConflictError(`${existing.name} holds money you couldn't place, so it has to stay an expense category.`);
+    }
     if (input.kind !== existing.kind && (await this.inUse(id))) {
       throw new ConflictError(`${existing.name} already has ${existing.kind} transactions, so it has to stay an ${existing.kind} category.`);
     }

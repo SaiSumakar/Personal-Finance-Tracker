@@ -59,6 +59,14 @@ assert.equal(q.suggestAccount("rent", history, ["cash"]), "cash", "archived acco
 assert.equal(q.suggestAccount("bills", history, ["cash", "bank"]), "cash");
 assert.equal(q.suggestAccount("bills", history, []), null);
 
+// The account to start from: used most, then latest, and never an archived one
+const paid = (accountId, extra) => item("food", "2026-12-16", 9, { accountId, ...extra });
+assert.equal(q.mainAccount([paid("card"), paid("bank"), paid("bank")], ["cash", "bank", "card"]), "bank");
+assert.equal(q.mainAccount([paid("card"), paid("bank")], ["cash", "bank", "card"]), "card", "tie: the latest");
+assert.equal(q.mainAccount([paid("card"), paid("bank"), paid("bank")], ["cash", "card"]), "card", "archived skipped");
+assert.equal(q.mainAccount([paid("bank", { type: "income" })], ["cash", "bank"]), "cash", "expenses only");
+assert.equal(q.mainAccount([], []), null);
+
 // Quick cards: habits only, likeliest for this time of day first
 {
   const today = "2026-12-17";
@@ -79,6 +87,7 @@ assert.equal(q.suggestAccount("bills", history, []), null);
   const stopped = ["2026-12-02", "2026-12-01", "2026-11-30"].map((d) => item("food", d, 8, { note: "Juice", amount: 6000 }));
   assert.deepEqual(cards(stopped), [], "not used for 15 days");
   assert.deepEqual(cards(chai.map((c) => ({ ...c, type: "income" }))), [], "expenses only");
+  assert.deepEqual(cards(chai.map((c) => ({ ...c, categoryId: "unrecorded" }))), [], "unrecorded money is not a habit");
   // A rent-like monthly payment never qualifies
   assert.deepEqual(cards(["2026-12-05", "2026-11-05", "2026-10-19"].map((d) => item("rent", d, 8, { note: "Rent", amount: 12000_00 }))), []);
   // Notes match loosely; the latest spelling and account win

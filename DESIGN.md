@@ -86,6 +86,7 @@ System face (Roboto / SF Pro). Four roles in `src/theme/typography.ts`; sizes sc
 | `PickerSheet`, `Calendar`, `DayOfMonthGrid` | One-choice lists in a sheet; a month grid for dates (no future days); days 1–28 for the month start |
 | `Skeleton` (`Bone`, `CardSkeleton`, `RowsSkeleton`) | Shaped placeholders. First loads wait 180 ms so fast local loads never flicker; when a period, filter or search changes (`useFreshData` in `ledger.store`), the old numbers are hidden and skeletons show at once (`immediate`) until the new ones are on screen. Pulse is still under reduced motion |
 | `Amount` | The only way money is shown |
+| `QuickPill` | A dashed pill that adds a ready-made expense in one tap (32 high, 48 to touch); quieter than every card |
 | `Icon` | SF Symbols on iOS, Material Symbols on Android, one name per meaning |
 | `Snackbar` | Slate bar with optional action; 6 s with an action, 3 s without; announced to screen readers; sits above the Android FAB |
 | `ColorPicker`, `EmptyState`, `HeaderAdd` | |
@@ -108,14 +109,25 @@ Comparisons are like for like (`sameStretch` in `domain/dates.ts`): a running pe
 Answers "am I okay this month, and where is my money going?" in this order, one card each:
 
 1. **Balance header** (the guilloche signature).
-2. **Quick cards**: up to four small dashed pills (32 high, 48 to touch, faint outline, muted text, no heading), one tap each to add a common purchase ("Chai ₹20") again for today. A convenience: they stay quieter than every card. Same note, category and amount on 3 different days in the last 30, used in the last 14; ranked by recency and time of day (`quickCards` in `domain/quick-entry.ts`). A tap shows a tick for 1.5 s (which also stops double adds) and a snackbar with Undo. The cards never reorder after a tap. No habits, no row; Settings → Home → Quick cards hides it.
-3. **Safe to spend today**: whole rupees a day, a budget bar with a tick where an even pace would be today, what's left of the budget, and the state as icon + words ("On track for the month", "Ahead of an even pace", "Over budget by ₹X").
-4. **This week**: seven slim bars Monday to Sunday, today in accent, days ahead dashed, a daily average.
-5. **Where it went**: Week / Month / Year pills, one stacked bar in category colors, then ranked rows (tap opens Activity filtered). Skeletons on every pill switch.
-6. **Coming up**: regular payments expected in the next 30 days (or a few days overdue), from `upcomingPayments` in `domain/insights.ts`, with a date tile.
-7. **One insight**, never the "monthly payments" one (Coming up already says it). Insight tone is a tinted chip with icon and word, never a side bar.
+2. **Catch up** (only when days were missed): "Catch up on 4 days", what the gap means for the totals, then Catch up, or "I spent nothing". Closing it hides it for 2 days. See Catch up below.
+3. **Quick cards**: up to four small dashed pills (32 high, 48 to touch, faint outline, muted text, no heading), one tap each to add a common purchase ("Chai ₹20") again for today. A convenience: they stay quieter than every card. Same note, category and amount on 3 different days in the last 30, used in the last 14; ranked by recency and time of day (`quickCards` in `domain/quick-entry.ts`). A tap shows a tick for 1.5 s (which also stops double adds) and a snackbar with Undo. The cards never reorder after a tap. No habits, no row; Settings → Home → Quick cards hides it.
+4. **Safe to spend today**: whole rupees a day, a budget bar with a tick where an even pace would be today, what's left of the budget, and the state as icon + words ("On track for the month", "Ahead of an even pace", "Over budget by ₹X").
+5. **This week**: seven slim bars Monday to Sunday, today in accent, days ahead dashed, a daily average.
+6. **Where it went**: Week / Month / Year pills, one stacked bar in category colors, then ranked rows (tap opens Activity filtered). Skeletons on every pill switch.
+7. **Coming up**: regular payments expected in the next 30 days (or a few days overdue), from `upcomingPayments` in `domain/insights.ts`, with a date tile.
+8. **One insight**, never the "monthly payments" one (Coming up already says it). Insight tone is a tinted chip with icon and word, never a side bar.
 
 Individual transactions live in Activity, one tap away.
+
+## Catch up
+
+For someone who stopped logging for a while. Calm and factual: no streaks, no blame, no confetti. Rules and maths live in `domain/catch-up.ts`.
+
+- **When**: after the person's usual quiet spell + 2 days (at most 10; 3 for new people). Today never counts as missed.
+- **Days** (`CatchUpScreen`): a tab per missed day, then `Composer`: amount, note, and a category tap **adds to a list**. This differs from the add sheet on purpose: nothing is stored until "Save 4 · ₹1,009", which saves all or nothing with one Undo. The list survives closing the app. The account chip names the account every new entry gets (the one used most lately; a different choice holds for that day only); tapping an added entry changes its account. Payments that were due and everyday purchases are `QuickPill`s and keep their own account.
+- **Over 14 days** there are no day tabs or everyday purchases: only bills, big purchases and the balance check.
+- **Does this match?** (`BalanceCheck`, optional): real balances against Trace's. What is missing can be saved in the Unrecorded category, split per budget month.
+- **Unrecorded** money is a normal expense with a fixed category id (`UNRECORDED_ID`), kept out of quick cards and insights. Tapping it in Activity asks "What was this ₹1,200?" and takes remembered expenses out of it; the balance never moves. The add sheet offers the same when an expense is dated before a balance check.
 
 ## Motion and feedback
 

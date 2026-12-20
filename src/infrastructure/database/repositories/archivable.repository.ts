@@ -22,9 +22,9 @@ export class ArchivableRepository<Row, Input extends object> {
     return (rows[0] as Row | undefined) ?? null;
   }
 
-  async create(input: Input): Promise<Row> {
+  async create(input: Input, id?: string): Promise<Row> {
     // shortcut: the union of the two tables can't type the values; Input is checked by the subclass's interface.
-    const rows = await this.ds.db.insert(this.table).values({ id: this.ds.newId(), ...input } as never).returning();
+    const rows = await this.ds.db.insert(this.table).values({ id: id ?? this.ds.newId(), ...input } as never).returning();
     return rows[0] as Row;
   }
 

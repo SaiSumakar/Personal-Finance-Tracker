@@ -62,6 +62,40 @@ const dSettings = await new SQLiteSettingsRepository(d.ds).getAll();
 assert.equal(dSettings.lastBackupAt, "2026-12-01T00:00:00.000Z", "backup date stays as this phone had it");
 assert.equal(dSettings.hideBalances, "1", "data preferences come from the backup");
 
+// --- Unrecorded money keeps working after a restore and a merge; an unfinished catch-up list stays behind
+{
+  const { UNRECORDED_ID } = await import("@/domain/catch-up");
+  const { SettingsService } = await import("@/application/settings.service");
+  const from = await phone();
+  const settingsOf = (p) => new SettingsService(new SQLiteSettingsRepository(p.ds));
+  await from.txs.recordUnrecorded([{ accountId: from.cash.id, amount: 900_00 }], "2026-11-29", "2026-12-03", 1);
+  await from.categories.update(UNRECORDED_ID, { name: "Lost money", kind: "expense", colorIndex: 2 });
+  const item = { date: "2026-12-18", amount: 100, categoryId: from.food.id, accountId: from.cash.id, note: "x".repeat(150) };
+  await settingsOf(from).update({ caughtUpTo: "2026-12-03", catchUpDraft: { items: Array(10).fill(item), quiet: ["2026-12-17"] } });
+  assert.equal((await settingsOf(from).get()).catchUpDraft.items.length, 10, "the list survives closing the app");
+  const copy = parseBackup((await from.backups.export()).text);
+
+  const restored = await phone();
+  await restored.backups.replace(copy);
+  const there = await settingsOf(restored).get();
+  assert.equal(there.caughtUpTo, "2026-12-03");
+  assert.deepEqual(there.catchUpDraft, { items: [], quiet: [] });
+
+  const joined = await phone();
+  await joined.txs.recordUnrecorded([{ accountId: joined.cash.id, amount: 50_00 }], "2026-12-01", "2026-12-01", 1);
+  await joined.backups.merge(copy);
+  for (const [p, count] of [[restored, 2], [joined, 3]]) {
+    const all = await p.txs.unrecorded();
+    assert.equal(all.length, count);
+    const account = all[0].accountId;
+    const taken = await p.txs.takeFromUnrecorded(all[0].id, { type: "expense", amount: 10_00, accountId: account, categoryId: (await p.categories.list({ kind: "expense" }))[0].id, date: "2026-12-01" });
+    assert.equal(taken.left, all[0].amount - 10_00);
+  }
+  // A damaged list is dropped, not fatal
+  await new SQLiteSettingsRepository(from.ds).set({ catchUpDraft: "{broken" });
+  assert.deepEqual((await settingsOf(from).get()).catchUpDraft, { items: [], quiet: [] });
+}
+
 // --- Merge maps the other phone's seeded Cash/Food by name, and is idempotent
 const c = await phone();
 await c.txs.create({ type: "expense", amount: 99_00, accountId: c.cash.id, categoryId: c.food.id, date: "2026-12-10" });

@@ -6,6 +6,9 @@ import { RepositoryError, storage, ValidationError } from "./errors";
 /** Settings that belong to this phone, not to the data: a restore keeps this phone's values. */
 const DEVICE_SETTINGS = ["lastBackupAt"];
 
+/** An unfinished list, not data: left out of backups (it can also outgrow a setting's size limit there). */
+const NOT_BACKED_UP = ["catchUpDraft"];
+
 export type BackupPreview = {
   file: BackupFile;
   counts: ReturnType<typeof backupCounts>;
@@ -22,7 +25,8 @@ export class BackupService {
   /** The whole ledger as backup-file text. */
   async export(now = new Date()): Promise<{ text: string; counts: ReturnType<typeof backupCounts> }> {
     const data = await storage(() => this.backups.readAll(), "Couldn't read your data for the backup.");
-    const text = JSON.stringify({ format: BACKUP_FORMAT, version: BACKUP_VERSION, exportedAt: now, data }, null, 1);
+    const settings = data.settings.filter((s) => !NOT_BACKED_UP.includes(s.key));
+    const text = JSON.stringify({ format: BACKUP_FORMAT, version: BACKUP_VERSION, exportedAt: now, data: { ...data, settings } }, null, 1);
     return { text, counts: backupCounts(data) };
   }
 
