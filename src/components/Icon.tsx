@@ -1,4 +1,5 @@
 import { SymbolView, type AndroidSymbol, type SFSymbol } from "expo-symbols";
+import { Platform, useWindowDimensions } from "react-native";
 
 // One name per meaning: SF Symbols on iOS, Material Symbols on Android.
 const ICONS = {
@@ -25,6 +26,14 @@ const ICONS = {
   check: { ios: "checkmark", android: "check" },
   transfer: { ios: "arrow.left.arrow.right", android: "swap_horiz" },
   wallet: { ios: "wallet.pass", android: "account_balance_wallet" },
+  category: { ios: "tag", android: "label" },
+  budget: { ios: "target", android: "target" },
+  theme: { ios: "circle.lefthalf.filled", android: "contrast" },
+  phone: { ios: "iphone", android: "smartphone" },
+  light: { ios: "sun.max", android: "light_mode" },
+  dark: { ios: "moon", android: "dark_mode" },
+  quick: { ios: "bolt", android: "bolt" },
+  backup: { ios: "clock.arrow.circlepath", android: "settings_backup_restore" },
   note: { ios: "square.and.pencil", android: "edit_note" },
   search: { ios: "magnifyingglass", android: "search" },
   filter: { ios: "line.3.horizontal.decrease", android: "filter_list" },
@@ -39,5 +48,8 @@ type Props = { name: IconName; size?: number; color: string };
 
 /** Decorative by default: give the surrounding control the accessibility label. */
 export function Icon({ name, size = 24, color }: Props) {
-  return <SymbolView name={ICONS[name]} size={size} tintColor={color} />;
+  const { fontScale } = useWindowDimensions();
+  // Android draws the symbol as text, which grows with the system font size while its box doesn't, and gets clipped.
+  const glyph = Platform.OS === "android" ? size / fontScale : size;
+  return <SymbolView name={ICONS[name]} size={glyph} tintColor={color} style={{ width: size, height: size }} />;
 }

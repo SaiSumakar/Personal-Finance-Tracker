@@ -1,9 +1,9 @@
 import { format } from "date-fns";
 import { router } from "expo-router";
-import { StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
-import { Group, ListRow, SectionTitle, Segmented } from "@/components/controls";
-import { Icon } from "@/components/Icon";
+import { Group, ListRow } from "@/components/controls";
+import { Icon, type IconName } from "@/components/Icon";
 import { Screen } from "@/components/Screen";
 import { container } from "@/di/container";
 import { shouldRemindBackup } from "@/domain/backup";
@@ -11,12 +11,12 @@ import { today } from "@/domain/dates";
 import type { Theme } from "@/domain/entities/settings";
 import { notifyError, useLedgerQuery } from "@/features/ledger/ledger.store";
 import { useSettingsStore } from "@/features/settings/stores/settings.store";
-import { spacing, type, useColors } from "@/theme";
+import { radius, spacing, touchTarget, type, useColors } from "@/theme";
 
 const THEME_OPTIONS = [
-  { value: "system", label: "System" },
-  { value: "light", label: "Light" },
-  { value: "dark", label: "Dark" },
+  { value: "system", label: "System", icon: "phone" },
+  { value: "light", label: "Light", icon: "light" },
+  { value: "dark", label: "Dark", icon: "dark" },
 ] as const;
 
 export default function SettingsRoute() {
@@ -28,23 +28,59 @@ export default function SettingsRoute() {
 
   const setTheme = (next: Theme) => update({ theme: next }).catch(notifyError);
 
+  const rowIcon = (name: IconName, color = colors.inkMuted) => <Icon name={name} color={color} size={22} />;
+  const backedUp = lastBackupAt ? `Last backup ${format(lastBackupAt, "d MMM yyyy")}` : "Never backed up";
+  const backupAdvice = lastBackupAt ? "Export a new one to keep recent entries safe." : "Export a backup so you don't lose your data.";
+
+  // Most used first, hardest to undo last.
   return (
     <Screen title="Settings">
       <Group title="Money">
-        <ListRow title="Accounts" subtitle="Cash, bank, cards, wallets" onPress={() => router.push("/accounts")} />
-        <ListRow title="Categories" subtitle="Rename, recolor, merge" onPress={() => router.push("/categories")} />
-        <ListRow title="Budgets" subtitle="Monthly budget and the day your month starts" onPress={() => router.push("/budgets")} />
+        <ListRow left={rowIcon("wallet")} title="Accounts" subtitle="Cash, bank, cards, wallets" onPress={() => router.push("/accounts")} />
+        <ListRow left={rowIcon("category")} title="Categories" subtitle="Rename, recolor, merge" onPress={() => router.push("/categories")} />
+        <ListRow left={rowIcon("budget")} title="Budgets" subtitle="Monthly budget and the day your month starts" onPress={() => router.push("/budgets")} />
       </Group>
 
-      <View style={styles.block}>
-        <SectionTitle>Appearance</SectionTitle>
-        <Segmented options={THEME_OPTIONS} value={theme} onChange={(t) => void setTheme(t)} />
-      </View>
-
-      <Group title="Home">
+      <Group title="App">
+        <View style={[styles.theme, { backgroundColor: colors.surface }]}>
+          {rowIcon("theme")}
+          <View style={styles.themeText}>
+            <Text style={[type.body, { color: colors.ink }]}>Theme</Text>
+            <Text style={[type.label, { color: colors.inkMuted }]}>{THEME_OPTIONS.find((o) => o.value === theme)?.label}</Text>
+          </View>
+          <View accessibilityRole="radiogroup" accessibilityLabel="Theme" style={styles.themeOptions}>
+            {THEME_OPTIONS.map(({ value, label, icon }) => {
+              const selected = value === theme;
+              return (
+                <Pressable
+                  key={value}
+                  accessibilityRole="radio"
+                  accessibilityLabel={`${label} theme`}
+                  accessibilityState={{ checked: selected }}
+                  onPress={() => void setTheme(value)}
+                  style={styles.themeOption}
+                >
+                  {({ pressed }) => (
+                    <View
+                      style={[
+                        styles.themeCircle,
+                        { borderColor: colors.line },
+                        pressed && { backgroundColor: colors.track },
+                        selected && { backgroundColor: colors.accentSoft, borderColor: colors.accent },
+                      ]}
+                    >
+                      <Icon name={icon} color={selected ? colors.accent : colors.inkMuted} size={20} />
+                    </View>
+                  )}
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
         <ListRow
-          title="Quick cards"
-          subtitle="Add purchases you make often with one tap"
+          left={rowIcon("quick")}
+          title="Quick cards on Home"
+          subtitle="Add common purchases in a tap"
           on={showQuickCards}
           onPress={() => void update({ showQuickCards: !showQuickCards }).catch(notifyError)}
         />
@@ -52,31 +88,19 @@ export default function SettingsRoute() {
 
       <Group title="Your data">
         <ListRow
+          left={rowIcon("backup")}
           title="Backup & restore"
-          subtitle={lastBackupAt ? `Last backup ${format(lastBackupAt, "d MMM yyyy")}` : "Never backed up"}
+          subtitle={remind ? `${backedUp}. ${backupAdvice}` : backedUp}
+          warning={remind}
           onPress={() => router.push("/backup")}
         />
-      </Group>
-      {remind && (
-        <View style={styles.warning}>
-          <Icon name="warning" color={colors.warning} size={16} />
-          <Text style={[type.label, styles.warningText, { color: colors.warning }]}>
-            {lastBackupAt
-              ? "Your last backup is over a month old. Export a new one to keep recent entries safe."
-              : "Your data lives only on this phone. Export a backup so you don't lose it."}
-          </Text>
-        </View>
-      )}
-
-      <Group title="Start over">
         <ListRow
+          left={rowIcon("delete", colors.danger)}
           title="Delete all data"
-          subtitle="Erase everything and go back to a new app"
-          left={<Icon name="delete" color={colors.danger} size={20} />}
+          subtitle="Erase everything and start over"
           onPress={() => router.push("/delete-data")}
         />
       </Group>
-
       <Text style={[type.label, styles.privacy, { color: colors.inkMuted }]}>
         Stored only on this phone. Trace never uploads your data.
       </Text>
@@ -85,8 +109,13 @@ export default function SettingsRoute() {
 }
 
 const styles = StyleSheet.create({
-  block: { marginHorizontal: spacing.lg, marginBottom: spacing.xl, gap: spacing.sm },
-  warning: { flexDirection: "row", gap: spacing.sm, marginHorizontal: spacing.lg + spacing.xs, marginTop: -spacing.md, marginBottom: spacing.xl },
-  warningText: { flex: 1 },
-  privacy: { marginHorizontal: spacing.lg },
+  // Matches ListRow's padding, so the icons line up.
+  theme: { flexDirection: "row", alignItems: "center", paddingHorizontal: spacing.lg, paddingVertical: spacing.md, gap: spacing.md },
+  themeText: { flex: 1, gap: 2 },
+  // 40 to see, 48 to touch; the spare 4 all round hangs outside, so the row is as tall as its neighbours.
+  themeOptions: { flexDirection: "row", margin: -spacing.xs },
+  themeOption: { width: touchTarget, height: touchTarget, alignItems: "center", justifyContent: "center" },
+  themeCircle: { width: 40, height: 40, borderRadius: radius.pill, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  // Pulled up under "Your data": it is that group's note.
+  privacy: { marginHorizontal: spacing.lg * 2, marginTop: -spacing.md },
 });

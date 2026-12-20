@@ -239,6 +239,8 @@ export function SectionTitle({ children, style }: { children: string; style?: St
 type RowProps = {
   title: string;
   subtitle?: string;
+  /** The subtitle asks for action: amber with an icon, and never cut short. */
+  warning?: boolean;
   left?: ReactNode;
   right?: ReactNode;
   onPress?: () => void;
@@ -249,7 +251,7 @@ type RowProps = {
   on?: boolean;
 };
 
-export function ListRow({ title, subtitle, left, right, onPress, onLongPress, chevron = true, on }: RowProps) {
+export function ListRow({ title, subtitle, warning = false, left, right, onPress, onLongPress, chevron = true, on }: RowProps) {
   const colors = useColors();
   return (
     <Pressable
@@ -267,9 +269,16 @@ export function ListRow({ title, subtitle, left, right, onPress, onLongPress, ch
           {title}
         </Text>
         {subtitle ? (
-          <Text numberOfLines={2} style={[type.label, { color: colors.inkMuted }]}>
-            {subtitle}
-          </Text>
+          <View style={styles.subtitle}>
+            {warning && (
+              <View style={styles.subtitleIcon}>
+                <Icon name="warning" color={colors.warning} size={16} />
+              </View>
+            )}
+            <Text numberOfLines={warning ? undefined : 2} style={[type.label, styles.subtitleText, { color: warning ? colors.warning : colors.inkMuted }]}>
+              {subtitle}
+            </Text>
+          </View>
         ) : null}
       </View>
       {right}
@@ -367,6 +376,9 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
   },
   rowText: { flex: 1, gap: 2 },
+  subtitle: { flexDirection: "row", gap: spacing.xs },
+  subtitleIcon: { marginTop: 1 },
+  subtitleText: { flexShrink: 1 },
   // Filled, no outline: the surface against the ground is the edge.
   card: { ...card, gap: cardGap },
   cardHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.sm },
