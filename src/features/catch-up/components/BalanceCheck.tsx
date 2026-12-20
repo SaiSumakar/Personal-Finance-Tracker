@@ -9,6 +9,7 @@ import { container } from "@/di/container";
 import type { MissedDays } from "@/domain/catch-up";
 import { parseMoney } from "@/domain/money";
 import { cleanAmountInput } from "@/domain/quick-entry";
+import { belowZeroHint, isBelowZero } from "@/domain/top-up";
 import { bumpLedger, messageOf, notifyError } from "@/features/ledger/ledger.store";
 import { useRefs } from "@/features/ledger/use-refs";
 import { paletteColor, spacing, type, useColors } from "@/theme";
@@ -46,7 +47,7 @@ export function BalanceCheck({ missed, startDay, onDone, onUndone }: Props) {
   const total = leftovers.reduce((t, l) => t + l.amount, 0);
   const checked = rows.some((r) => r.missing !== null);
   const more = rows.some((r) => r.missing !== null && r.missing < 0);
-  const off = rows.some((r) => r.missing);
+  const off = rows.some((r) => r.missing || isBelowZero(r.account));
 
   const result = (missing: number | null) =>
     missing === null ? "" : missing === 0 ? " · matches" : missing > 0 ? ` · ${money(missing)} not recorded` : ` · ${money(-missing)} more than Trace has`;
@@ -127,6 +128,7 @@ export function BalanceCheck({ missed, startDay, onDone, onUndone }: Props) {
             keyboardType="decimal-pad"
             inputMode="decimal"
           />
+          {isBelowZero(account) && <Text style={[type.label, { color: colors.inkMuted }]}>{belowZeroHint(account.type)}</Text>}
         </Card>
       ))}
       {off && (

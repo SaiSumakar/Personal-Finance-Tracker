@@ -129,6 +129,13 @@ For someone who stopped logging for a while. Calm and factual: no streaks, no bl
 - **Does this match?** (`BalanceCheck`, optional): real balances against Trace's. What is missing can be saved in the Unrecorded category, split per budget month.
 - **Unrecorded** money is a normal expense with a fixed category id (`UNRECORDED_ID`), kept out of quick cards and insights. Tapping it in Activity asks "What was this ₹1,200?" and takes remembered expenses out of it; the balance never moves. The add sheet offers the same when an expense is dated before a balance check.
 
+## Below zero
+
+Cash, wallets and banks can't really be below zero (cards and accounts that started as money owed can). Trace **never refuses** a payment for it: the payment happened, so it is Trace's balance that is off. Rules live in `domain/top-up.ts`.
+
+- **The payment that crosses zero** asks in the add sheet (`TopUpQuestion`): "Paytm has ₹200, so this is ₹100 short". The person enters the full amount they really added, from three amounts (their own most used, filled up with ₹200, ₹1,000, ₹2,000) or typed, and the source shows as a chip. "Save both" stores the transfer and the payment with one Undo. Leaving it empty saves the payment alone.
+- **An account already below zero** isn't asked about again. Home marks it "Check this" (icon + words), and its page and the balance check say what is probably missing.
+
 ## Motion and feedback
 
 150–420 ms, only to show a change of state: sheets rise 280 ms ease-out and fall 200 ms ease-in; pill glide (lead spring 260 ms, trail 420 ms); snackbar fade-in-down; press dip. No entrance choreography. Reduced motion is honored (pills jump, sheets cut).

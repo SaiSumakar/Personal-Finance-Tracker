@@ -17,12 +17,15 @@ import { addDays, dayLabel, today as todayOf, type LocalDay } from "@/domain/dat
 import type { Category } from "@/domain/entities/category";
 import type { Transaction, TransactionType } from "@/domain/entities/transaction";
 import { formatMoney, minorToInput, parseMoney } from "@/domain/money";
+import { shortBy, topUpAmounts, topUpSource } from "@/domain/top-up";
 import { cleanAmountInput, rankCategories, suggestAccount, suggestCategoryForNote, type HistoryItem } from "@/domain/quick-entry";
-import { confirmAdded, deleteWithUndo } from "@/features/activity/transaction-actions";
+import { confirmAdded, confirmAddedAll, deleteWithUndo } from "@/features/activity/transaction-actions";
 import { confirmTaken } from "@/features/catch-up/confirm-taken";
 import { bumpLedger, messageOf, useLedgerQuery } from "@/features/ledger/ledger.store";
 import { useRefs, withoutArchived } from "@/features/ledger/use-refs";
 import { paletteColor, radius, spacing, tabular, type, useColors } from "@/theme";
+
+import { TopUpQuestion } from "../components/TopUpQuestion";
 
 /** Category chips shown before "More". */
 const TOP_CATEGORIES = 5;
@@ -41,6 +44,8 @@ type Data = {
   history: HistoryItem[];
   existing: Transaction | null;
   unrecorded: Transaction[];
+  /** Every transfer, newest first: what top-ups are guessed from. */
+  transfers: Transaction[];
   today: LocalDay;
 };
 
@@ -53,12 +58,13 @@ export function EntrySheet({ id }: { id?: string }) {
   const query = useLedgerQuery(async () => {
     const { transactionService } = container();
     const today = todayOf();
-    const [history, existing, unrecorded] = await Promise.all([
+    const [history, existing, unrecorded, transfers] = await Promise.all([
       transactionService.history(today),
       id ? transactionService.get(id) : Promise.resolve(null),
       transactionService.unrecorded(),
+      transactionService.list({ types: ["transfer"] }),
     ]);
-    return { history, existing, unrecorded, today };
+    return { history, existing, unrecorded, transfers, today };
   }, `entry:${id ?? "new"}`);
 
   // Later reloads only refresh props: what was typed is kept.
@@ -123,8 +129,10 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
   const [date, setDate] = useState<LocalDay>(existing?.date ?? today);
   const [note, setNote] = useState(existing?.note ?? "");
   const [takeUnrecorded, setTakeUnrecorded] = useState(true);
+  // Money added to the account this is paid from. Tied to that account: another one starts empty.
+  const [topUp, setTopUp] = useState<{ to: string | null; text: string; from: string | null }>({ to: null, text: "", from: null });
   const [showAll, setShowAll] = useState(false);
-  const [picker, setPicker] = useState<"from" | "to" | "date" | null>(null);
+  const [picker, setPicker] = useState<"from" | "to" | "date" | "topUp" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   // Blocks a second save from a quick double tap, before `saving` has re-rendered.
@@ -162,6 +170,16 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
   // A forgotten expense from before a balance check is already inside its unrecorded money.
   const leftover = !editing && kind === "expense" ? unrecordedFor(data.unrecorded, accountId, date) : null;
 
+  // Asked once the category is in, so it doesn't come and go while the amount is typed. Money taken
+  // from Unrecorded has left the balance already.
+  const payer = data.accounts.find((a) => a.id === accountId);
+  const asks = !editing && kind !== "income" && (isTransfer || categoryId !== null) && !(leftover && takeUnrecorded);
+  const short = asks && payer && amount ? shortBy(payer, amount) : 0;
+  const topUpText = topUp.to === accountId ? topUp.text : "";
+  const topUpAmount = short > 0 ? parseMoney(topUpText) : null;
+  const topUpFrom =
+    topUp.to === accountId && topUp.from ? topUp.from : accountId && topUpSource(data.transfers, history, accounts.filter((a) => !a.archivedAt), accountId);
+
   const accountName = (aid: string | null) => accounts.find((a) => a.id === aid)?.name ?? "Pick an account";
 
   const changeKind = (next: TransactionType) => {
@@ -182,7 +200,7 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
     if (!accountTouched) setAccountId(suggestAccount(cid, history, activeAccountIds));
   };
 
-  const openPicker = (which: "from" | "to" | "date") => {
+  const openPicker = (which: "from" | "to" | "date" | "topUp") => {
     Keyboard.dismiss();
     setPicker(which);
   };
@@ -196,6 +214,9 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
       ? { type: kind, amount, accountId, toAccountId, date, note }
       : { type: kind, amount, accountId, categoryId, date, note };
 
+    if (topUpAmount && !topUpFrom) return setError("Pick where the added money came from.");
+    const what = isTransfer ? `moved to ${accountName(toAccountId)}` : (data.categories.find((c) => c.id === categoryId)?.name ?? "");
+
     busy.current = true;
     setSaving(true);
     setError(null);
@@ -205,7 +226,17 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
         const taken = await transactionService.takeFromUnrecorded(leftover.id, input, true);
         Keyboard.dismiss();
         close();
-        confirmTaken(taken, data.categories.find((c) => c.id === categoryId)?.name ?? "");
+        confirmTaken(taken, what);
+        return;
+      }
+      if (topUpAmount) {
+        const saved = await transactionService.createAll([
+          { type: "transfer", amount: topUpAmount, accountId: topUpFrom, toAccountId: accountId, date },
+          input,
+        ]);
+        Keyboard.dismiss();
+        close();
+        confirmAddedAll(saved, `${money(amount)} · ${what}, and ${money(topUpAmount)} added to ${accountName(accountId)}`);
         return;
       }
       const saved = existing ? await transactionService.update(existing.id, input) : await transactionService.create(input);
@@ -215,9 +246,6 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
         bumpLedger();
         showSnackbar("Saved");
       } else {
-        const what = isTransfer
-          ? `moved to ${accountName(toAccountId)}`
-          : (data.categories.find((c) => c.id === categoryId)?.name ?? "");
         confirmAdded(saved, `${formatMoney(amount)} · ${what}`);
       }
     } catch (e) {
@@ -270,7 +298,7 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
                 {error}
               </Text>
             )}
-            <Button label={editing ? "Save changes" : SAVE_LABEL[kind]} onPress={() => void save()} busy={saving} />
+            <Button label={editing ? "Save changes" : topUpAmount ? "Save both" : SAVE_LABEL[kind]} onPress={() => void save()} busy={saving} />
           </View>
         }
       >
@@ -312,6 +340,22 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
               )}
             </View>
           </Field>
+        )}
+
+        {short > 0 && payer && (
+          <TopUpQuestion
+            account={payer}
+            short={short}
+            text={topUpText}
+            onChangeText={(text) => {
+              setTopUp({ to: accountId, text, from: topUp.to === accountId ? topUp.from : null });
+              setError(null);
+            }}
+            amounts={topUpAmounts(data.transfers, payer.id)}
+            source={data.accounts.find((a) => a.id === topUpFrom)}
+            onPickSource={() => openPicker("topUp")}
+            onPickOther={() => openPicker("from")}
+          />
         )}
 
         <View style={[styles.details, { backgroundColor: colors.track }]}>
@@ -379,6 +423,14 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
         items={accountItems(accountId)}
         selectedId={toAccountId}
         onPick={setToAccountId}
+        onClose={() => setPicker(null)}
+      />
+      <PickerSheet
+        open={picker === "topUp"}
+        title="Where did the money come from?"
+        items={accountItems(accountId)}
+        selectedId={topUpFrom}
+        onPick={(from) => setTopUp({ to: accountId, text: topUpText, from })}
         onClose={() => setPicker(null)}
       />
       <Sheet open={picker === "date"} onClose={() => setPicker(null)} title="Date">

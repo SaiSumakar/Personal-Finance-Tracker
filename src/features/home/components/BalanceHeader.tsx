@@ -7,6 +7,7 @@ import { Amount } from "@/components/Amount";
 import { Dot } from "@/components/controls";
 import { Icon } from "@/components/Icon";
 import { formatMoney } from "@/domain/money";
+import { isBelowZero } from "@/domain/top-up";
 import { notifyError } from "@/features/ledger/ledger.store";
 import { useSettingsStore } from "@/features/settings/stores/settings.store";
 import { dark } from "@/theme/colors";
@@ -93,6 +94,12 @@ export function BalanceHeader({ accounts, spent, previous }: Props) {
               </Text>
             </View>
             <Amount value={a.balance} role="body" color={colors.onHeader} style={strong} />
+            {isBelowZero(a) && (
+              <View style={styles.chipName}>
+                <Icon name="warning" color={colors.onHeader} size={14} />
+                <Text style={[type.label, { color: colors.onHeader }]}>Check this</Text>
+              </View>
+            )}
           </Pressable>
         ))}
       </ScrollView>

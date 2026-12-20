@@ -1,13 +1,14 @@
 import { useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
+import type { AccountWithBalance } from "@/application/account.service";
 import { useMoney } from "@/components/Amount";
 import { PILL_ROW_GAP, QuickPill } from "@/components/QuickPill";
 import { container } from "@/di/container";
 import { today } from "@/domain/dates";
-import type { Account } from "@/domain/entities/account";
 import type { Category } from "@/domain/entities/category";
 import type { QuickCard } from "@/domain/quick-entry";
+import { isBelowZero } from "@/domain/top-up";
 import { confirmAdded } from "@/features/activity/transaction-actions";
 import { notifyError } from "@/features/ledger/ledger.store";
 import { spacing } from "@/theme";
@@ -15,7 +16,7 @@ import { spacing } from "@/theme";
 /** How long a card shows its tick and ignores taps, so a double tap adds once. */
 const ADDED_MS = 1500;
 
-type Props = { cards: QuickCard[]; accounts: Account[]; categories: Category[] };
+type Props = { cards: QuickCard[]; accounts: AccountWithBalance[]; categories: Category[] };
 
 /**
  * Purchases made often (chai, the metro): one tap adds the same one again for today, with Undo.
@@ -42,8 +43,10 @@ export function QuickCards({ cards, accounts, categories }: Props) {
       .then((created) => {
         setAdded([...resting.current]);
         setTimeout(() => release(card.key), ADDED_MS);
-        const account = accounts.find((a) => a.id === accountId)?.name;
-        confirmAdded(created, `Added ${name} ${money(amount)}${account ? ` from ${account}` : ""}`);
+        const account = accounts.find((a) => a.id === accountId);
+        const below = account && isBelowZero({ ...account, balance: account.balance - amount });
+        const from = account ? ` from ${account.name}${below ? ", which is below zero" : ""}` : "";
+        confirmAdded(created, `Added ${name} ${money(amount)}${from}`);
       })
       .catch((error: unknown) => {
         release(card.key);
