@@ -62,7 +62,7 @@ export function HomeScreen() {
       oldest,
       empty: oldest === null,
       spending,
-      status: overall ? budgetStatus(overall, spending.spent, today, startDay) : null,
+      status: overall ? budgetStatus(overall, spending, today, startDay) : null,
       week: { start: week.start, byDay: expenseByDay(window) },
       today,
     };

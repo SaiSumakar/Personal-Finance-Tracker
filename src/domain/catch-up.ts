@@ -85,10 +85,10 @@ export function splitByMonth(amount: number, first: LocalDay, last: LocalDay, st
 }
 
 /**
- * The unrecorded money a forgotten expense on `date` is already part of: the first leftover dated on
- * or after it. Adding the expense without taking it from there would count it twice.
+ * The unrecorded money a forgotten expense on `date` is already part of: every leftover dated on or
+ * after it, oldest first (one balance check can leave a part per month). Adding the expense without
+ * taking it from there would count it twice.
  */
-export function unrecordedFor<T extends { accountId: string; date: LocalDay }>(unrecorded: T[], accountId: string | null, date: LocalDay): T | null {
-  const after = unrecorded.filter((u) => u.accountId === accountId && u.date >= date);
-  return after.reduce<T | null>((best, u) => (!best || u.date < best.date ? u : best), null);
+export function unrecordedFor<T extends { accountId: string; date: LocalDay }>(unrecorded: T[], accountId: string | null, date: LocalDay): T[] {
+  return unrecorded.filter((u) => u.accountId === accountId && u.date >= date).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 }

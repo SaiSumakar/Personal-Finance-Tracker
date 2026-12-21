@@ -186,12 +186,13 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
   }
 
   // A forgotten expense from before a balance check is already inside its unrecorded money.
-  const leftover = !editing && kind === "expense" ? unrecordedFor(data.unrecorded, accountId, date) : null;
+  const leftovers = !editing && kind === "expense" ? unrecordedFor(data.unrecorded, accountId, date) : [];
+  const leftover = leftovers.reduce((total, l) => total + l.amount, 0);
 
   // Asked once the category is in, so it doesn't come and go while the amount is typed. Money taken
   // from Unrecorded has left the balance already.
   const payer = data.accounts.find((a) => a.id === accountId);
-  const asks = !editing && kind !== "income" && (isTransfer || categoryId !== null) && !(leftover && takeUnrecorded);
+  const asks = !editing && kind !== "income" && (isTransfer || categoryId !== null) && !(leftover > 0 && takeUnrecorded);
   const short = asks && payer && amount ? shortBy(payer, amount) : 0;
   const topUpText = topUp.to === accountId ? topUp.text : "";
   const topUpAmount = short > 0 ? parseMoney(topUpText) : null;
@@ -270,7 +271,7 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
     try {
       if (repeating) {
         // Saved in a way of its own below: what repeats goes in first, and comes out if that fails.
-        const separately = (leftover && takeUnrecorded) || !!topUpAmount;
+        const separately = (leftover > 0 && takeUnrecorded) || !!topUpAmount;
         const { payment, transaction } = await repeatingService.createPaid(repeating, !separately);
         if (transaction) {
           Keyboard.dismiss();
@@ -285,8 +286,8 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
         alsoUndo = () => repeatingService.delete(payment.id);
         link = { repeatingId: payment.id, repeatingDue: start };
       }
-      if (leftover && takeUnrecorded) {
-        const taken = await transactionService.takeFromUnrecorded(leftover.id, input, true, link);
+      if (leftover > 0 && takeUnrecorded) {
+        const taken = await transactionService.takeFromUnrecorded(leftovers.map((l) => l.id), input, true, link);
         await keepNewAmount();
         Keyboard.dismiss();
         close();
@@ -476,11 +477,11 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
             />
           </View>
         </View>
-        {leftover && (
+        {leftover > 0 && (
           <View style={styles.leftover}>
             <ListRow
               title="Take it from Unrecorded"
-              subtitle={`${money(leftover.amount)} is waiting there, so this won't count twice`}
+              subtitle={`${money(leftover)} is waiting there, so this won't count twice`}
               on={takeUnrecorded}
               onPress={() => setTakeUnrecorded(!takeUnrecorded)}
             />

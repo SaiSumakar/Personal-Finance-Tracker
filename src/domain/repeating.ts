@@ -114,7 +114,7 @@ export type Due = {
 };
 
 /**
- * What is due or comes up in the next `horizon` days, soonest first, one row a payment; late ones
+ * What is due or comes up in the next `horizon` days (today is the first), soonest first, one row a payment; late ones
  * stay until they are settled. `toPay` adds up every expense among those dates.
  */
 export function comingUp(payments: RepeatingPayment[], links: Link[], today: LocalDay, horizon = 30): { items: Due[]; toPay: number } {
@@ -122,7 +122,7 @@ export function comingUp(payments: RepeatingPayment[], links: Link[], today: Loc
   let toPay = 0;
   for (const payment of payments) {
     if (payment.pausedAt) continue;
-    const open = openDates(payment, links, addDays(today, horizon));
+    const open = openDates(payment, links, addDays(today, horizon - 1));
     if (open.length === 0) continue;
     items.push({ payment, due: open[0], more: open.slice(1).filter((d) => d <= today).length });
     if (payment.type === "expense") toPay += open.length * payment.amount;

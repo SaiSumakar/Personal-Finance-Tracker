@@ -62,12 +62,12 @@ export class BackupService {
     await this.write(() => this.backups.replaceAll({ ...file.data, settings }));
   }
 
-  /** Adds what this phone doesn't have yet; never changes existing records. Returns what was added. */
-  async merge(file: BackupFile): Promise<ReturnType<typeof backupCounts>> {
+  /** Adds what this phone doesn't have yet (see planMerge). `toCheck`: accounts whose balance the person should compare. */
+  async merge(file: BackupFile): Promise<{ added: ReturnType<typeof backupCounts>; openingBalances: number; toCheck: string[] }> {
     const here = await storage(() => this.backups.readAll(), "Couldn't read your current data.");
     const plan = planMerge(here, file.data);
-    await this.write(() => this.backups.insert(plan));
-    return backupCounts({ ...plan, settings: [] });
+    await this.write(() => this.backups.merge(plan));
+    return { added: backupCounts({ ...plan, settings: [] }), openingBalances: plan.openingBalances.length, toCheck: plan.toCheck };
   }
 
   private async write(fn: () => Promise<void>) {

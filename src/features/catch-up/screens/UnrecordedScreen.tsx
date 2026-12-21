@@ -56,7 +56,7 @@ function SortOut({ entry, history, today, refs }: { entry: Transaction; history:
     if (busy.current) return;
     busy.current = true;
     container()
-      .transactionService.takeFromUnrecorded(entry.id, { type: "expense", accountId: entry.accountId, date, ...item })
+      .transactionService.takeFromUnrecorded([entry.id], { type: "expense", accountId: entry.accountId, date, ...item })
       .then((taken) => {
         confirmTaken(taken, refs.categoryById.get(item.categoryId)?.name ?? "");
         if (taken.left === 0) router.back();

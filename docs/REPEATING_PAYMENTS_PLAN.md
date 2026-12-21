@@ -12,7 +12,7 @@ Screens: `docs/design/repeating-payments.html`. Status: all steps built. Step 6 
 4. **Due payments stay on Home until Paid or Skip**, however late. If several dates of one payment are late, the oldest shows first with "and 2 more". Each tap settles one date.
 5. **A date is paid when a transaction is linked to it.** The link (which payment, which date) is stored with the transaction, so editing its name, amount or day, or editing the repeating payment, never changes what is paid. Deleting the transaction makes the date due again. The database allows one transaction per date.
    - **Paid** saves a linked transaction for today. **Undo** removes it. **Skip** moves past the date, also with Undo.
-   - Paid first looks for an unlinked entry with the same name, whatever its amount, and asks "Is this it?" so nothing is recorded twice.
+   - Paid first looks for an unlinked entry with the same name, whatever its amount, and asks "Is this it?" so nothing is recorded twice. It asks the same when a balance check already saved enough unrecorded money in that account.
 6. **Logging it yourself** is linked when it is saved. It pays its own day if that is open, otherwise the oldest open date, up to a few days ahead (a third of the gap, at most 7 days).
    - On the add and edit sheets the link is shown above Save ("Counts as Rent, due 21 Dec"), whatever the amount, and can be turned off. With another amount it offers "Use ₹18,000 from now on".
    - Where nothing is shown (quick cards, "Add again today", Catch up), it is linked only when the amount is within 25%. Otherwise the date stays due and Paid asks.

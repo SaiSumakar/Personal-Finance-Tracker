@@ -199,15 +199,33 @@ function matchExisting<T extends { id: string }>(existing: T[], incoming: T[], k
   return { added, map: (id: string) => ids.get(id) ?? id };
 }
 
+export type MergePlan = Omit<BackupData, "settings"> & {
+  /** Opening balances that accounts already here take over. */
+  openingBalances: Pick<Account, "id" | "openingBalance">[];
+  /** Names of accounts that started with another balance in the backup: this phone's is kept. */
+  toCheck: string[];
+};
+
 /**
  * What a merge adds. Records already here (same id) are skipped. An account or category with
  * the same name as one here but another id (every install seeds its own "Cash" and "Food") is
  * treated as the same one, and the backup's other records are pointed at it. The same goes for
  * a repeating payment of the same type and name.
- * Existing data is never changed. Settings are not merged.
+ * Existing data is never changed, except that an account matched by name with an opening balance
+ * of zero (the starter Cash) takes the backup's. Settings are not merged.
  */
-export function planMerge(existing: Pick<BackupData, "accounts" | "categories" | "transactions" | "repeatingPayments" | "budgets">, backup: BackupData): Omit<BackupData, "settings"> {
+export function planMerge(existing: Omit<BackupData, "settings">, backup: BackupData): MergePlan {
   const { added: accounts, map: mapAccount } = matchExisting(existing.accounts, backup.accounts, (a) => nameKey(a.name));
+  const openingBalances: MergePlan["openingBalances"] = [];
+  const toCheck: string[] = [];
+  const accountsHere = new Map(existing.accounts.map((a) => [a.id, a]));
+  for (const { id, openingBalance } of backup.accounts) {
+    const here = accountsHere.get(mapAccount(id));
+    // The same id is the same account: what this phone says about it stands.
+    if (!here || here.id === id || here.openingBalance === openingBalance) continue;
+    if (here.openingBalance === 0) openingBalances.push({ id: here.id, openingBalance });
+    else toCheck.push(here.name);
+  }
   const { added: categories, map: mapCategory } = matchExisting(existing.categories, backup.categories, (c) => `${c.kind}:${nameKey(c.name)}`);
   const moved = <T extends { accountId: string; toAccountId: string | null; categoryId: string | null }>(t: T): T => ({
     ...t,
@@ -247,7 +265,7 @@ export function planMerge(existing: Pick<BackupData, "accounts" | "categories" |
     .map((b) => (b.categoryId ? { ...b, id: mapCategory(b.categoryId), categoryId: mapCategory(b.categoryId) } : b))
     .filter((b) => !existingBudgetIds.has(b.id));
 
-  return { accounts, categories, transactions, repeatingPayments, budgets };
+  return { accounts, categories, transactions, repeatingPayments, budgets, openingBalances, toCheck };
 }
 
 /** Days after the last backup before Home reminds. */

@@ -82,6 +82,24 @@ const withLost = buildInsights({ ...input, transactions: [...txs, e("2026-12-09"
 assert.ok(!withLost.some((x) => x.categoryId === "unrecorded"));
 assert.doesNotMatch(withLost.find((x) => x.kind === "recurring").body, /lost/i);
 
+// A 28-day recharge is suggested as one, not as monthly
+const jio = ["2026-10-11", "2026-11-08", "2026-12-06"].map((d) => e(d, 299_00, "bills", "Jio"));
+const rhythm = (list) => repeatSuggestions(list, "2026-12-21", new Set()).map((x) => [x.unit, x.every])[0];
+assert.deepEqual(rhythm(jio), ["day", 28]);
+assert.deepEqual(rhythm(["2026-10-05", "2026-11-05", "2026-12-05"].map((d) => e(d, 299_00, "bills", "Jio"))), ["month", 1]);
+
+const kind = (transactions, today, k) => buildInsights({ ...input, transactions, today }).find((x) => x.kind === k);
+// "Your usual" leaves out months from before the first entry, and doesn't run into the next month
+const steady = ["2026-10-25", "2026-11-05", "2026-12-05"].map((d) => e(d, 1_000_00, "food"));
+assert.equal(kind(steady, "2026-12-20", "unusual"), undefined, "only one full month known");
+const rents = ["2025-12-01", "2026-01-01", "2026-02-01", "2026-03-01"].map((d) => e(d, 10_000_00, "rent"));
+assert.match(kind([...rents, e("2026-03-15", 11_000_00, "rent")], "2026-03-31", "unusual").body, /^2\.1× .* about ₹10,000\.$/);
+// Days from before the first entry aren't no-spend days
+assert.equal(kind(Array.from({ length: 15 }, (_, n) => e(`2026-12-${String(n + 7).padStart(2, "0")}`, 100_00, "food")), "2026-12-22", "no-spend"), undefined);
+// A payment that stopped is no longer a regular one
+const stopped = [...["2026-09-02", "2026-10-02", "2026-11-02"].map((d) => e(d, 649_00, "bills", "Netflix")), e("2026-12-20", 100, "food")];
+assert.equal(kind(stopped, "2026-12-31", "recurring"), undefined);
+
 // Thresholds and guards
 const noBudget = buildInsights({ ...input, budget: null });
 assert.ok(!noBudget.some((x) => x.kind === "budget-risk"));

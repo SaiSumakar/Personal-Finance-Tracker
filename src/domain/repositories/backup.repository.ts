@@ -1,4 +1,4 @@
-import type { BackupData } from "../backup";
+import type { BackupData, MergePlan } from "../backup";
 
 export interface BackupRepository {
   readAll(): Promise<BackupData>;
@@ -6,6 +6,6 @@ export interface BackupRepository {
   replaceAll(data: BackupData): Promise<void>;
   /** Wipes everything, settings included, and puts the first-launch defaults back: all or nothing. */
   reset(): Promise<void>;
-  /** Inserts new records (see planMerge), in one exclusive transaction. */
-  insert(data: Omit<BackupData, "settings">): Promise<void>;
+  /** Writes what planMerge worked out, in one exclusive transaction. */
+  merge(plan: MergePlan): Promise<void>;
 }

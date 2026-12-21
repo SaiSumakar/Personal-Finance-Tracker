@@ -48,24 +48,37 @@ export function FormSkeleton() {
 
 type FormRun = ReturnType<typeof useFormAction>["run"];
 
-/** Archive or unarchive through `run`; `noun` names the item in the confirmation ("Account archived"). */
+/**
+ * Archive or unarchive through `run`; `noun` names the item in the confirmation ("Account archived").
+ * With `ask`, archiving asks first.
+ */
 export function ArchiveButton({
   archived,
   noun,
   run,
   setArchived,
+  ask,
 }: {
   archived: boolean;
   noun: string;
   run: FormRun;
   setArchived: (archived: boolean) => Promise<void>;
+  ask?: { title: string; body: string };
 }) {
+  const change = () => void run(() => setArchived(!archived), archived ? `${noun} unarchived` : `${noun} archived. Its history stays.`);
   return (
     <Button
       label={archived ? "Unarchive" : "Archive"}
       icon={archived ? "unarchive" : "archive"}
       variant="outline"
-      onPress={() => void run(() => setArchived(!archived), archived ? `${noun} unarchived` : `${noun} archived. Its history stays.`)}
+      onPress={() =>
+        ask && !archived
+          ? Alert.alert(ask.title, ask.body, [
+              { text: "Cancel", style: "cancel" },
+              { text: "Archive", onPress: change },
+            ])
+          : change()
+      }
     />
   );
 }

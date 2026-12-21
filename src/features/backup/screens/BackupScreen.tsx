@@ -82,13 +82,19 @@ export function BackupScreen() {
 
   const merge = () =>
     run(async () => {
-      const added = await container().backupService.merge(preview!.file);
+      const { added, openingBalances, toCheck } = await container().backupService.merge(preview!.file);
       const parts = [
         added.transactions && plural(added.transactions, "transaction"),
         added.repeatingPayments && plural(added.repeatingPayments, "repeating payment"),
       ].filter(Boolean);
-      const other = added.accounts + added.categories + added.budgets > 0;
+      const other = added.accounts + added.categories + added.budgets + openingBalances > 0;
       await finish(parts.length > 0 ? `Added ${parts.join(" and ")}` : other ? "Added what was missing" : "Nothing new in that backup");
+      if (toCheck.length > 0) {
+        Alert.alert(
+          `Check the balance of ${toCheck.join(", ")}`,
+          "The backup started with a different balance there. Trace kept this phone's, so compare what it shows now with your real balance.",
+        );
+      }
     });
 
   return (

@@ -86,6 +86,14 @@ function AccountForm({ account, canDelete }: { account: AccountWithBalance | nul
           noun="Account"
           run={run}
           setArchived={(archived) => accountService.setArchived(account.id, archived)}
+          ask={
+            account.balance === 0
+              ? undefined
+              : {
+                  title: `Archive ${account.name}?`,
+                  body: `${account.balance > 0 ? `It has ${money(account.balance)}` : `It is ${money(-account.balance)} below zero`}. Archived accounts don't count in your total balance, so the total will change. You can unarchive it any time.`,
+                }
+          }
         />
       )}
       {account && canDelete && (

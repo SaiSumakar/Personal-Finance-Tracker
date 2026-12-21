@@ -29,7 +29,7 @@ export function CaughtUp({ summary }: { summary: CaughtUpSummary }) {
       budgetService.byCategory(),
     ]);
     const overall = budgets.get(null);
-    return { status: overall ? budgetStatus(overall, pace(window, today, startDay).spent, today, startDay) : null };
+    return { status: overall ? budgetStatus(overall, pace(window, today, startDay), today, startDay) : null };
   }, `caught-up:${startDay}`);
 
   const { count, total, unrecorded } = summary;

@@ -55,8 +55,8 @@ export function SafeToSpendCard({ status }: { status: BudgetStatus | null }) {
 
   const tone = status.state === "over" ? colors.danger : status.state === "fast" ? colors.warning : colors.income;
   const { icon, text } = STATE[status.state];
-  // Whole rupees: a per-day allowance doesn't need paise.
-  const perDay = Math.floor(status.perDay / 100) * 100;
+  // Whole rupees: a day's allowance doesn't need paise.
+  const safe = Math.floor(status.safeToday / 100) * 100;
 
   return (
     <Card>
@@ -67,8 +67,8 @@ export function SafeToSpendCard({ status }: { status: BudgetStatus | null }) {
         </Text>
       </View>
       <View style={styles.hero}>
-        <Amount value={perDay} role="balance" />
-        <Text style={[type.body, { color: colors.inkMuted }]}>a day</Text>
+        <Amount value={safe} role="balance" />
+        <Text style={[type.body, { color: colors.inkMuted }]}>{status.spentToday > 0 ? "left today" : "a day"}</Text>
       </View>
       <Meter status={status} />
       <View style={styles.headRow}>

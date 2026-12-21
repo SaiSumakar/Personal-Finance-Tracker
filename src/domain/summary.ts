@@ -77,12 +77,13 @@ export function paceWindow(today: LocalDay, startDay: number): DayRange {
  * Spending this cycle so far, against the previous cycle up to the same day of the cycle
  * ("₹2,310 less than this point last month").
  */
-export function pace(txs: Tx[], today: LocalDay, startDay: number): { spent: number; previous: number } {
+export function pace(txs: Tx[], today: LocalDay, startDay: number): { spent: number; spentToday: number; previous: number } {
   const { elapsed, soFar } = cycleSoFar(today, startDay);
   const prev = previousCycleRange(today, startDay);
   const cut = addDays(prev.start, elapsed);
   return {
     spent: sumOf(txs, "expense", soFar),
+    spentToday: sumOf(txs, "expense", { start: today, end: soFar.end }),
     previous: sumOf(txs, "expense", { start: prev.start, end: cut < prev.end ? cut : prev.end }),
   };
 }
@@ -93,15 +94,16 @@ export type BudgetStatus = {
   /** Negative when over budget. */
   left: number;
   daysLeft: number;
-  /** What can be spent per remaining day to land on budget; 0 when nothing is left. */
-  perDay: number;
+  /** What can still be spent today: an even share of what was left this morning, less what today took. Never below 0. */
+  safeToday: number;
+  spentToday: number;
   /** Share of the budget an even pace would have used by the end of today (0..1). */
   paceShare: number;
   /** ok: on track; fast: spending ahead of the calendar; over: budget exceeded. */
   state: "ok" | "fast" | "over";
 };
 
-export function budgetStatus(budget: number, spent: number, today: LocalDay, startDay: number): BudgetStatus {
+export function budgetStatus(budget: number, { spent, spentToday }: { spent: number; spentToday: number }, today: LocalDay, startDay: number): BudgetStatus {
   const { length, elapsed } = cycleSoFar(today, startDay);
   const daysLeft = length - elapsed + 1; // counts today
   const left = budget - spent;
@@ -113,7 +115,8 @@ export function budgetStatus(budget: number, spent: number, today: LocalDay, sta
     spent,
     left,
     daysLeft,
-    perDay: left > 0 ? Math.floor(left / daysLeft) : 0,
+    safeToday: Math.max(0, Math.floor((left + spentToday) / daysLeft) - spentToday),
+    spentToday,
     paceShare,
     state: spent > budget ? "over" : spent > expected ? "fast" : "ok",
   };

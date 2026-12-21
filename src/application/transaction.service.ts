@@ -16,7 +16,7 @@ import { checkReferences } from "./references";
 export const HISTORY_DAYS = 60;
 
 /** What `takeFromUnrecorded` did, for Undo. */
-export type Taken = { added: Transaction[]; original: Transaction; left: number };
+export type Taken = { added: Transaction[]; originals: Transaction[]; left: number };
 
 /**
  * The repeating payment and date an entry pays. Left out: Trace links it itself when name and
@@ -81,35 +81,44 @@ export class TransactionService {
   }
 
   /**
-   * Saves a remembered expense and takes its amount off unrecorded entry `id`, which goes away at
-   * zero. The account's balance doesn't change. More than what is left is refused, unless `allowMore`
+   * Saves a remembered expense and takes its amount off unrecorded entries `ids`, in that order; one
+   * goes away at zero. The account's balance doesn't change. More than what is left is refused, unless `allowMore`
    * (then only what is left comes off).
    */
-  async takeFromUnrecorded(id: string, raw: unknown, allowMore = false, link?: LinkChoice): Promise<Taken> {
-    const original = await this.get(id);
-    if (original.categoryId !== UNRECORDED_ID) throw new ConflictError("That amount is already sorted out.");
+  async takeFromUnrecorded(ids: string[], raw: unknown, allowMore = false, link?: LinkChoice): Promise<Taken> {
+    const entries = await Promise.all(ids.map((id) => this.get(id)));
+    if (entries.length === 0 || entries.some((e) => e.categoryId !== UNRECORDED_ID)) throw new ConflictError("That amount is already sorted out.");
     const input = parseInput(transactionInputSchema, raw);
-    if (input.type !== "expense" || input.accountId !== original.accountId) {
+    if (input.type !== "expense" || entries.some((e) => e.accountId !== input.accountId)) {
       throw new ValidationError("This has to be an expense from the same account.");
     }
     if (input.categoryId === UNRECORDED_ID) throw fieldError("categoryId", "Pick a category.");
-    if (input.amount > original.amount && !allowMore) throw fieldError("amount", "That's more than what is left.");
-    await checkReferences(this.references, input, original);
+    const waiting = entries.reduce((total, e) => total + e.amount, 0);
+    if (input.amount > waiting && !allowMore) throw fieldError("amount", "That's more than what is left.");
+    await checkReferences(this.references, input, entries[0]);
 
-    const left = Math.max(0, original.amount - input.amount);
-    const rest = left > 0 ? [{ input: { ...inputOf(original), amount: left }, id, createdAt: original.createdAt }] : [];
+    const originals: Transaction[] = [];
+    const rest: { input: NewTransaction; id: string; createdAt: Date }[] = [];
+    let need = input.amount;
+    for (const entry of entries) {
+      if (need === 0) break;
+      const used = Math.min(need, entry.amount);
+      need -= used;
+      originals.push(entry);
+      if (used < entry.amount) rest.push({ input: { ...inputOf(entry), amount: entry.amount - used }, id: entry.id, createdAt: entry.createdAt });
+    }
     const [linked] = await this.linked([input], [link]);
-    const added = await storage(() => this.transactions.apply({ remove: [id], add: [{ input: linked }, ...rest] }), "Couldn't save the transaction.", ALREADY_PAID);
-    return { added: added.slice(0, 1), original, left };
+    const added = await storage(() => this.transactions.apply({ remove: originals.map((o) => o.id), add: [{ input: linked }, ...rest] }), "Couldn't save the transaction.", ALREADY_PAID);
+    return { added: added.slice(0, 1), originals, left: Math.max(0, waiting - input.amount) };
   }
 
   /** Undo for takeFromUnrecorded. */
-  async undoTake({ added, original }: Taken): Promise<void> {
+  async undoTake({ added, originals }: Taken): Promise<void> {
     await storage(
       () =>
         this.transactions.apply({
-          remove: [original.id, ...added.map((t) => t.id)],
-          add: [{ input: inputOf(original), id: original.id, createdAt: original.createdAt }],
+          remove: [...originals, ...added].map((t) => t.id),
+          add: originals.map((o) => ({ input: inputOf(o), id: o.id, createdAt: o.createdAt })),
         }),
       "Couldn't undo that.",
     );

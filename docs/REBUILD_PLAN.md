@@ -224,7 +224,7 @@ All of the ranking and parsing lives in `domain/quick-entry.ts` (pure, tested).
 ## 5. Insights: answer questions, don't dump data
 
 **Home** answers *"Am I okay this month?"*. Only:
-- **Safe to spend today** = (budget − spent this cycle) ÷ days left. Turns amber or red when over pace.
+- **Safe to spend today** = (budget − spent before today) ÷ days left − spent today. Turns amber or red when over pace.
 - **Budget bar** for the cycle, plus spent vs. **the same day last cycle** ("₹2,300 less than this point last month").
 - **One insight card** (the highest-ranked one, see below).
 - **Last 5 transactions** and the account balances row (collapsed).
@@ -348,7 +348,7 @@ Dark theme is a full scheme, not an inversion: slate ground `#121A20`, raised su
 - **Backup v2 (JSON)**: `{ format: "trace-backup", version: 2, exportedAt, data: { accounts, categories, transactions, budgets, settings } }` with amounts in paise and UUID ids.
   - Validated with **zod** (already a dependency) instead of hand-written checks.
   - **Replace**: inside one exclusive DB transaction, delete everything, insert, run `PRAGMA foreign_key_check`, commit.
-  - **Merge**: insert rows whose `id` doesn't exist yet. Balances are derived, so they're automatically right.
+  - **Merge**: insert rows whose `id` doesn't exist yet. An account matched by name with a zero opening balance takes the backup's; if both have one, this phone's stays and Trace asks to check it.
   - A size limit on the picked file (e.g. 20 MB), and a preview of counts before applying.
 - **No v1 migration**: the old app has no users and no data to keep, so its `finance.db` and v1 backups are not read. Trace starts fresh in `trace.db`.
 - **Android**: `"allowBackup": false` in app.json. Instead, a monthly **backup reminder** (a banner on Home if the last export is more than 30 days old), plus export straight to a folder of the user's choice.

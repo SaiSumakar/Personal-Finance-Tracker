@@ -91,7 +91,7 @@ assert.equal(dSettings.hideBalances, "1", "data preferences come from the backup
     const all = await p.txs.unrecorded();
     assert.equal(all.length, count);
     const account = all[0].accountId;
-    const taken = await p.txs.takeFromUnrecorded(all[0].id, { type: "expense", amount: 10_00, accountId: account, categoryId: (await p.categories.list({ kind: "expense" }))[0].id, date: "2026-12-01" });
+    const taken = await p.txs.takeFromUnrecorded([all[0].id], { type: "expense", amount: 10_00, accountId: account, categoryId: (await p.categories.list({ kind: "expense" }))[0].id, date: "2026-12-01" });
     assert.equal(taken.left, all[0].amount - 10_00);
   }
   // A damaged list is dropped, not fatal
@@ -102,7 +102,7 @@ assert.equal(dSettings.hideBalances, "1", "data preferences come from the backup
 // --- Merge maps the other phone's seeded Cash/Food by name, and is idempotent
 const c = await phone();
 await c.txs.create({ type: "expense", amount: 99_00, accountId: c.cash.id, categoryId: c.food.id, date: "2026-12-10" });
-const added = await c.backups.merge(parseBackup(text));
+const { added } = await c.backups.merge(parseBackup(text));
 assert.deepEqual(added, { accounts: 1, categories: 0, transactions: 2, repeatingPayments: 0, budgets: 1 }, "only HDFC is new; Cash and categories match by name");
 const merged = await ledger(c.repo);
 assert.equal(merged.accounts.filter((x) => x.name === "Cash").length, 1);
@@ -111,8 +111,28 @@ assert.ok(merged.transactions.every((t) => merged.accounts.some((x) => x.id === 
 const swiggy = merged.transactions.find((t) => t.note === "Swiggy");
 assert.equal(swiggy.accountId, c.cash.id, "moved onto this phone's Cash");
 assert.equal(swiggy.categoryId, c.food.id, "and this phone's Food");
-assert.deepEqual(await c.backups.merge(parseBackup(text)), { accounts: 0, categories: 0, transactions: 0, repeatingPayments: 0, budgets: 0 });
+assert.deepEqual((await c.backups.merge(parseBackup(text))).added, { accounts: 0, categories: 0, transactions: 0, repeatingPayments: 0, budgets: 0 });
 assert.deepEqual(await ledger(c.repo), merged, "merging twice changes nothing");
+
+// --- Merge and opening balances: a starter account at zero takes the backup's, any other keeps its own
+{
+  const from = await phone();
+  await from.accounts.update(from.cash.id, { name: "Cash", type: "cash", openingBalance: 5_000_00 });
+  await from.accounts.create({ name: "HDFC", type: "bank", openingBalance: 900_00 });
+  await from.txs.create({ type: "expense", amount: 1_000_00, accountId: from.cash.id, categoryId: from.food.id, date: "2026-12-17" });
+  const copy = parseBackup((await from.backups.export()).text);
+  const here = await phone();
+  await here.accounts.create({ name: "hdfc", type: "bank", openingBalance: 700_00 });
+  const openings = async () => Object.fromEntries((await here.accounts.list()).map((x) => [x.name, x.openingBalance]));
+  const first = await here.backups.merge(copy);
+  assert.deepEqual([first.openingBalances, first.toCheck], [1, ["hdfc"]]);
+  assert.deepEqual(await openings(), { Cash: 5_000_00, hdfc: 700_00 });
+  assert.equal((await here.backups.merge(copy)).openingBalances, 0, "once");
+  // The same account, edited here since: this phone's word stands
+  await from.accounts.update(from.cash.id, { name: "Cash", type: "cash", openingBalance: 0 });
+  const back = await from.backups.merge(copy);
+  assert.deepEqual([back.openingBalances, back.toCheck], [0, []]);
+}
 
 // --- Repeating payments: round trip, merge, older files and damaged ones
 {
@@ -138,14 +158,14 @@ assert.deepEqual(await ledger(c.repo), merged, "merging twice changes nothing");
   const other = await phone();
   const own = await repeating(other).create(rentOn(other, " rent "));
   assert.deepEqual((await repeating(other).comingUp("2026-11-25")).items.map((i) => i.due), ["2026-11-21"]);
-  assert.equal((await other.backups.merge(copy)).repeatingPayments, 1, "only Gym is new");
+  assert.equal((await other.backups.merge(copy)).added.repeatingPayments, 1, "only Gym is new");
   const joined = await ledger(other.repo);
   const gym = joined.repeatingPayments.find((r) => r.name === "Gym");
   assert.deepEqual([gym.accountId, gym.categoryId], [other.cash.id, other.food.id], "moved onto this phone's Cash and Food");
   assert.deepEqual([joined.transactions[0].repeatingId, joined.transactions[0].repeatingDue], [own.id, "2026-11-21"], "it pays this phone's Rent");
   assert.deepEqual((await repeating(other).comingUp("2026-11-25")).items.map((i) => [i.payment.name, i.due]), [["Gym", "2026-12-03"], ["rent", "2026-12-21"]]);
   assert.equal((await repeating(other).get(own.id)).nextDue, "2026-11-21", "existing records never change");
-  assert.deepEqual(await other.backups.merge(copy), { accounts: 0, categories: 0, transactions: 0, repeatingPayments: 0, budgets: 0 });
+  assert.deepEqual((await other.backups.merge(copy)).added, { accounts: 0, categories: 0, transactions: 0, repeatingPayments: 0, budgets: 0 });
   assert.deepEqual(await ledger(other.repo), joined, "merging twice changes nothing");
   // Into an empty phone the link comes along
   const empty = await phone();

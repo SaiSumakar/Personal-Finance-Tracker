@@ -5,6 +5,7 @@ import { format } from "date-fns";
 
 import { UNRECORDED_ID } from "./catch-up";
 import { addDays, cycleSoFar, daysBetween, fromLocalDay, inRange, previousCycles, type DayRange, type LocalDay } from "./dates";
+import type { Repeat } from "./entities/repeating";
 import { noteKey as normalNote, type Transaction } from "./entities/transaction";
 import { formatMoney } from "./money";
 import { sumOf } from "./summary";
@@ -40,8 +41,8 @@ export function insightWindow(today: LocalDay, startDay: number): DayRange {
 
 /** Too little data to say anything useful. */
 const MIN_HISTORY_DAYS = 14;
-/** Comparisons with "your usual" need two earlier months. */
-const COMPARE_HISTORY_DAYS = 56;
+/** Comparisons with "your usual" need this many earlier months recorded from their start. */
+const COMPARE_MONTHS = 2;
 const UNUSUAL_RATIO = 1.5;
 const UNUSUAL_MIN = 500_00;
 const RECURRING_MIN_COUNT = 3;
@@ -66,6 +67,8 @@ type Recurring = {
   last: LocalDay;
   /** Average days between the payments in the chain. */
   gap: number;
+  /** A 28-day recharge, not a monthly bill: no gap in the chain is as long as a month. */
+  every28: boolean;
 };
 
 /**
@@ -98,6 +101,7 @@ function findRecurring(txs: Tx[]): Recurring[] {
         categoryId: latest.categoryId,
         accountId: latest.accountId,
         last: latest.date,
+        every28: sorted.slice(first + 1).every((t, i) => Math.abs(daysBetween(sorted[first + i].date, t.date) - 28) <= 1),
         gap: Math.round(daysBetween(sorted[first].date, latest.date) / (chain - 1)),
       });
     }
@@ -110,7 +114,10 @@ type Upcoming = { name: string; amount: number; categoryId: string | null; due: 
 /** How far back a missed payment still shows (it may just not be logged yet). */
 const OVERDUE_GRACE_DAYS = 5;
 
-export type RepeatSuggestion = { key: string; name: string; amount: number; categoryId: string | null; accountId?: string; last: LocalDay };
+export type RepeatSuggestion = { key: string; name: string; amount: number; categoryId: string | null; accountId?: string; last: LocalDay } & Pick<Repeat, "unit" | "every">;
+
+/** Still coming: the next one isn't long overdue. */
+const isCurrent = (r: Recurring, today: LocalDay) => daysBetween(today, addDays(r.last, r.gap)) >= -OVERDUE_GRACE_DAYS;
 
 /**
  * Payments that look monthly and aren't tracked yet, biggest first. `skip` holds the names
@@ -118,8 +125,11 @@ export type RepeatSuggestion = { key: string; name: string; amount: number; cate
  */
 export function repeatSuggestions(txs: Tx[], today: LocalDay, skip: ReadonlySet<string>): RepeatSuggestion[] {
   return findRecurring(txs)
-    .filter((r) => !skip.has(r.key) && daysBetween(today, addDays(r.last, r.gap)) >= -OVERDUE_GRACE_DAYS)
-    .map(({ key, name, amount, categoryId, accountId, last }) => ({ key, name, amount, categoryId, accountId, last }))
+    .filter((r) => !skip.has(r.key) && isCurrent(r, today))
+    .map(({ key, name, amount, categoryId, accountId, last, every28 }) => ({
+      ...{ key, name, amount, categoryId, accountId, last },
+      ...(every28 ? { unit: "day" as const, every: 28 } : { unit: "month" as const, every: 1 }),
+    }))
     .sort((a, b) => b.amount - a.amount);
 }
 
@@ -166,17 +176,20 @@ export function buildInsights(input: InsightInput): Insight[] {
   }
 
   // A category well above its usual for this point in the month.
-  if (history >= COMPARE_HISTORY_DAYS) {
+  const known = previous.filter((p) => p.start >= firstDay);
+  if (known.length >= COMPARE_MONTHS) {
     const categoryIds = new Set(txs.filter((t) => t.type === "expense" && t.categoryId && t.categoryId !== UNRECORDED_ID && inRange(t.date, soFar)).map((t) => t.categoryId!));
+    // A month shorter than this one is cut at its own end.
+    const sameDay = (p: DayRange) => (addDays(p.start, elapsed) < p.end ? addDays(p.start, elapsed) : p.end);
     for (const id of categoryIds) {
       const now = spend(txs, soFar, id);
       if (now < UNUSUAL_MIN) continue;
-      const usual = previous.reduce((sum, p) => sum + spend(txs, { start: p.start, end: addDays(p.start, elapsed) }, id), 0) / previous.length;
+      const usual = known.reduce((sum, p) => sum + spend(txs, { start: p.start, end: sameDay(p) }, id), 0) / known.length;
       if (usual > 0 && now > usual * UNUSUAL_RATIO) {
         insights.push({
           kind: "unusual",
           title: `${categoryName(id)} is up`,
-          body: `${(now / usual).toFixed(1)}× your usual for this point in the month: ${money(now)} against about ${money(Math.round(usual))}.`,
+          body: `${(now / usual).toFixed(1)}× your usual for this point in the month: ${money(now)} against about ${money(Math.round(usual / 100) * 100)}.`,
           tone: "warn",
           score: now - usual,
           categoryId: id,
@@ -186,18 +199,19 @@ export function buildInsights(input: InsightInput): Insight[] {
   }
 
   // Recurring payments: same note, similar amount, about a month apart, three or more times.
-  const recurring = findRecurring(txs);
-  const recurringKeys = new Set(recurring.map((r) => r.key));
+  const found = findRecurring(txs);
+  const recurringKeys = new Set(found.map((r) => r.key));
+  const recurring = found.filter((r) => isCurrent(r, today));
   if (recurring.length > 0) {
     recurring.sort((a, b) => b.amount - a.amount);
     const total = recurring.reduce((sum, r) => sum + r.amount, 0);
     const list = recurring.slice(0, 3).map((r) => `${r.name} ${money(r.amount)}`).join(", ");
     insights.push({
       kind: "recurring",
-      title: recurring.length === 1 ? "A monthly payment" : `${recurring.length} monthly payments`,
+      title: recurring.length === 1 ? "A regular payment" : `${recurring.length} regular payments`,
       body:
         recurring.length === 1
-          ? `Looks like ${recurring[0].name} is a regular payment: ${money(recurring[0].amount)} a month.`
+          ? `Looks like ${recurring[0].name} is a regular payment: ${money(recurring[0].amount)} ${recurring[0].every28 ? "every 28 days" : "a month"}.`
           : `${list}${recurring.length > 3 ? " and more" : ""}. About ${money(total)} a month in total.`,
       tone: "info",
       score: total * 3,
@@ -226,7 +240,7 @@ export function buildInsights(input: InsightInput): Insight[] {
   if (elapsed >= 5) {
     const spentDays = new Set(thisMonth.map((t) => t.date));
     let quiet = 0;
-    for (let day = current.start; day < today; day = addDays(day, 1)) if (!spentDays.has(day)) quiet++;
+    for (let day = firstDay > current.start ? firstDay : current.start; day < today; day = addDays(day, 1)) if (!spentDays.has(day)) quiet++;
     if (quiet >= 2) {
       insights.push({
         kind: "no-spend",

@@ -38,7 +38,7 @@ assert.equal(s.expenseByDay(december).has("2026-12-06"), false);
 
 // Pace on 17 Dec, calendar month: Dec 1-17 = 15000 + 420.50 + 1250 + 799 + 2310 = 19,779.50;
 // Nov 1-17 = 400 + 1200 = 1,600 (the 20th is past the same point)
-assert.deepEqual(s.pace([...november, ...december], "2026-12-17", 1), { spent: 19_779_50, previous: 1_600_00 });
+assert.deepEqual(s.pace([...november, ...december], "2026-12-17", 1), { spent: 19_779_50, spentToday: 2_310_00, previous: 1_600_00 });
 assert.deepEqual(s.paceWindow("2026-12-17", 1), { start: "2026-11-01", end: "2026-12-18" });
 // Salary cycle from the 25th: on 17 Dec the cycle is 25 Nov - 24 Dec
 assert.deepEqual(s.pace([...november, ...december], "2026-12-17", 25).spent, 19_779_50);
@@ -46,19 +46,23 @@ assert.deepEqual(s.pace([...november, ...december], "2026-12-17", 25).spent, 19_
 assert.equal(s.pace([...november, ...december], "2026-12-31", 1).previous, 2_500_00);
 
 // Budget ₹30,000 on 17 Dec: 15 days left (17-31), 10,220.50 left → ₹681.36/day, floor to paise
-const status = s.budgetStatus(30_000_00, 19_779_50, "2026-12-17", 1);
+const status = s.budgetStatus(30_000_00, { spent: 19_779_50, spentToday: 0 }, "2026-12-17", 1);
 assert.equal(status.daysLeft, 15);
 assert.equal(status.left, 10_220_50);
-assert.equal(status.perDay, 68_136);
+assert.equal(status.safeToday, 68_136);
+// ₹1,000 a day: what is spent today comes off today, not off the whole month
+const safe = (spentToday, day = "2026-11-01", before = 0) => s.budgetStatus(30_000_00, { spent: before + spentToday, spentToday }, day, 1).safeToday;
+assert.deepEqual([safe(0), safe(400_00), safe(1_000_00), safe(5_000_00)], [1_000_00, 600_00, 0, 0]);
+assert.equal(safe(500_00, "2026-11-30", 29_000_00), 500_00, "last day: all that is left");
 assert.equal(status.paceShare, 17 / 31, "17 of 31 days used by the end of the 17th");
 // Expected by end of 17 Dec: 30000 × 17/31 = 16,451.61 → spent 19,779.50 is ahead of pace
 assert.equal(status.state, "fast");
-assert.equal(s.budgetStatus(30_000_00, 10_000_00, "2026-12-17", 1).state, "ok");
-const over = s.budgetStatus(15_000_00, 19_779_50, "2026-12-17", 1);
+assert.equal(s.budgetStatus(30_000_00, { spent: 10_000_00, spentToday: 0 }, "2026-12-17", 1).state, "ok");
+const over = s.budgetStatus(15_000_00, { spent: 19_779_50, spentToday: 0 }, "2026-12-17", 1);
 assert.equal(over.state, "over");
-assert.equal(over.perDay, 0);
+assert.equal(over.safeToday, 0);
 assert.equal(over.left, -4_779_50);
-assert.equal(s.budgetStatus(30_000_00, 0, "2026-12-31", 1).daysLeft, 1, "last day still counts");
+assert.equal(s.budgetStatus(30_000_00, { spent: 0, spentToday: 0 }, "2026-12-31", 1).daysLeft, 1, "last day still counts");
 
 // Changes against an earlier stretch: "Other" takes every category the named slices leave out
 const december3 = s.topSlices(s.spendingByCategory(december), 3); // rent, shopping, Other

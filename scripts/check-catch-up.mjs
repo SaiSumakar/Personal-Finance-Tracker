@@ -61,9 +61,9 @@ const left = [
   { id: "nov", accountId: "bank", date: "2026-11-30" },
   { id: "cash", accountId: "cash", date: "2026-12-19" },
 ];
-assert.equal(unrecordedFor(left, "bank", "2026-12-05").id, "dec");
-assert.equal(unrecordedFor(left, "bank", "2026-11-20").id, "nov");
-assert.equal(unrecordedFor(left, "bank", "2026-12-20"), null, "bought after the check");
-assert.equal(unrecordedFor(left, "card", "2026-12-05"), null);
+assert.equal(unrecordedFor(left, "bank", "2026-12-05")[0].id, "dec");
+assert.deepEqual(unrecordedFor(left, "bank", "2026-11-20").map((u) => u.id), ["nov", "dec"], "a part per month, oldest first");
+assert.deepEqual(unrecordedFor(left, "bank", "2026-12-20"), [], "bought after the check");
+assert.deepEqual(unrecordedFor(left, "card", "2026-12-05"), []);
 
 console.log("check-catch-up: ok");

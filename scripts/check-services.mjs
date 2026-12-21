@@ -95,13 +95,13 @@ const [u] = await txs.recordUnrecorded([{ accountId: cash.id, amount: 1200_00 }]
 assert.equal(await cashNow(), balanceBefore - 1200_00);
 const spentWith = await spentAll();
 const shirt = { type: "expense", amount: 1100_00, accountId: cash.id, categoryId: food.id, date: "2026-12-17", note: "Shirt" };
-await fails(txs.takeFromUnrecorded(u.id, { ...shirt, amount: 1200_01 }), ValidationError, "amount");
-await fails(txs.takeFromUnrecorded(u.id, { ...shirt, accountId: bank.id }), ValidationError);
-await fails(txs.takeFromUnrecorded(u.id, { ...shirt, categoryId: UNRECORDED_ID }), ValidationError, "categoryId");
-const part = await txs.takeFromUnrecorded(u.id, shirt);
+await fails(txs.takeFromUnrecorded([u.id], { ...shirt, amount: 1200_01 }), ValidationError, "amount");
+await fails(txs.takeFromUnrecorded([u.id], { ...shirt, accountId: bank.id }), ValidationError);
+await fails(txs.takeFromUnrecorded([u.id], { ...shirt, categoryId: UNRECORDED_ID }), ValidationError, "categoryId");
+const part = await txs.takeFromUnrecorded([u.id], shirt);
 assert.equal(part.left, 100_00);
 assert.deepEqual((await txs.unrecorded()).map((t) => [t.id, t.amount, t.date]), [[u.id, 100_00, "2026-12-19"]], "the rest stays");
-const rest = await txs.takeFromUnrecorded(u.id, { ...shirt, amount: 100_00, note: null });
+const rest = await txs.takeFromUnrecorded([u.id], { ...shirt, amount: 100_00, note: null });
 assert.equal(rest.left, 0);
 assert.deepEqual(await txs.unrecorded(), [], "gone at zero");
 assert.equal(await cashNow(), balanceBefore - 1200_00, "balance never moved");
@@ -110,10 +110,24 @@ await txs.undoTake(rest);
 await txs.undoTake(part);
 assert.deepEqual((await txs.unrecorded()).map((t) => [t.id, t.amount]), [[u.id, 1200_00]], "undone in reverse");
 // Added with the + button: a dearer item takes all that is left
-const dear = await txs.takeFromUnrecorded(u.id, { ...shirt, amount: 1500_00 }, true);
+const dear = await txs.takeFromUnrecorded([u.id], { ...shirt, amount: 1500_00 }, true);
 assert.equal(dear.left, 0);
 assert.equal(await cashNow(), balanceBefore - 1500_00);
 await txs.undoTake(dear);
+// Split over two months, one expense can take from both parts, and only as much as it needs
+{
+  const parts = await txs.recordUnrecorded([{ accountId: cash.id, amount: 600_00 }], "2027-01-30", "2027-02-02", 1);
+  assert.equal(parts.length, 2);
+  const [before, spent] = [await cashNow(), await spentAll()];
+  const both = await txs.takeFromUnrecorded(parts.map((x) => x.id), { ...shirt, amount: 500_00, date: "2027-01-30" });
+  assert.deepEqual([both.left, await cashNow(), await spentAll()], [100_00, before, spent], "nothing counted twice");
+  await txs.undoTake(both);
+  assert.deepEqual((await txs.unrecorded()).filter((x) => x.date > "2027").map((x) => x.amount), [300_00, 300_00]);
+  const one = await txs.takeFromUnrecorded(parts.map((x) => x.id), { ...shirt, amount: 100_00, date: "2027-01-30" });
+  assert.deepEqual([one.originals.length, one.left], [1, 500_00]);
+  await txs.undoTake(one);
+  await txs.deleteAll(parts.map((x) => x.id));
+}
 // Renamed or archived, it is still the same category; it can't become income
 await categories.update(UNRECORDED_ID, { name: "Mystery", kind: "expense", colorIndex: 6 });
 await categories.setArchived(UNRECORDED_ID, true);
@@ -359,6 +373,14 @@ await fails(txs.create({ type: "expense", amount: 100, accountId: cash.id, categ
   await fails(repeating.pay(netflix.id, "2027-01-05", { date: day }), ValidationError, "accountId");
   await repeating.undo(await repeating.pay(netflix.id, "2027-01-05", { date: day, accountId: cash.id }));
   await accounts.setArchived(bank.id, false);
+
+  // A new payment starts on the date chosen: an entry just before it was for something earlier
+  {
+    const early = await txs.create({ type: "expense", amount: 500_00, accountId: cash.id, categoryId: home.id, date: "2027-06-28", note: "Maid" });
+    const maid = await repeating.create({ type: "expense", name: "Maid", amount: 500_00, accountId: cash.id, categoryId: home.id, unit: "month", every: 1, start: "2027-07-01" });
+    assert.equal((await repeating.listWithDue()).find((x) => x.payment.id === maid.id).due, "2027-07-01");
+    await repeating.delete(maid.id, [early.id]);
+  }
 
   // Suggestions: what looks monthly, tracked from its last payment on, all or none
   const monthly = [];

@@ -13,7 +13,8 @@ import { radius, spacing, type, useColors } from "@/theme";
 
 import { refuse, track } from "../actions";
 
-const around = (s: RepeatSuggestion) => `around the ${format(fromLocalDay(s.last), "do")}`;
+const looks = (list: RepeatSuggestion[]) => (list.every((s) => s.unit === "month") ? "monthly" : "regular");
+const around = (s: RepeatSuggestion) => (s.unit === "month" ? `around the ${format(fromLocalDay(s.last), "do")}` : `every ${s.every} days`);
 
 /**
  * Offers to track payments that look monthly: all at once while nothing is tracked yet,
@@ -41,7 +42,7 @@ export function Suggestions({ suggestions, nothingTracked }: { suggestions: Repe
   if (nothingTracked && suggestions.length > 1) {
     return (
       <View>
-        <Suggestion title={`${suggestions.length} payments look monthly`} detail={suggestions.map((s) => s.name).join(", ")} />
+        <Suggestion title={`${suggestions.length} payments look ${looks(suggestions)}`} detail={suggestions.map((s) => s.name).join(", ")} />
         <View style={styles.actions}>
           <TextButton label="Track all" accent onPress={() => answer(() => track(suggestions))} />
           <TextButton label="Choose" onPress={() => setChoosing(true)} />
@@ -61,7 +62,7 @@ export function Suggestions({ suggestions, nothingTracked }: { suggestions: Repe
 
   const [first] = suggestions;
   return (
-    <Suggestion title={`${first.name} looks monthly`} detail={`${money(first.amount)} ${around(first)}`}>
+    <Suggestion title={`${first.name} looks ${looks([first])}`} detail={`${money(first.amount)} ${around(first)}`}>
       <TextButton label="Track" accent accessibilityLabel={`Track ${first.name}`} onPress={() => answer(() => track([first]))} />
       <View style={styles.dismiss}>
         <IconButton icon="close" label={`No thanks, don't suggest ${first.name}`} onPress={() => answer(() => refuse(first))} />

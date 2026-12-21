@@ -5,6 +5,7 @@ import type { Settled } from "@/application/repeating.service";
 import { HIDDEN_AMOUNT } from "@/components/Amount";
 import { showSnackbar } from "@/components/Snackbar";
 import { container } from "@/di/container";
+import { unrecordedFor } from "@/domain/catch-up";
 import { fromLocalDay, today, type LocalDay } from "@/domain/dates";
 import type { RepeatingPayment } from "@/domain/entities/repeating";
 import type { Transaction, TransactionType } from "@/domain/entities/transaction";
@@ -18,38 +19,83 @@ export const paidLabel = (type: TransactionType) => (type === "income" ? "Receiv
 
 type PayOptions = Parameters<ReturnType<typeof container>["repeatingService"]["pay"]>[2];
 
-/** Pays `due`. Asks first when an expense added by hand could already be it. Null when the person backs out. */
-export async function pay(payment: RepeatingPayment, due: LocalDay, options: PayOptions): Promise<Settled | null> {
+/** `undo` when it takes more than the service's own. */
+type Done = Settled & { undo?: () => Promise<void> };
+
+/**
+ * Pays `due`. Asks first when an expense added by hand could already be it, or unrecorded money could
+ * already hold it. Null when the person backs out.
+ */
+export async function pay(payment: RepeatingPayment, due: LocalDay, options: PayOptions): Promise<Done | null> {
   const { repeatingService } = container();
   const found = await repeatingService.lookalike(payment, due, today());
   const answer = found ? await askIsThisIt(found) : "new";
   if (answer === "cancel") return null;
-  return found && answer === "this" ? repeatingService.payWith(payment.id, due, found.id) : repeatingService.pay(payment.id, due, options);
+  if (found && answer === "this") return repeatingService.payWith(payment.id, due, found.id);
+  return (await payFromUnrecorded(payment, due, options)) ?? repeatingService.pay(payment.id, due, options);
 }
 
-const askIsThisIt = (t: Transaction) =>
+/** A balance check may have counted this payment as unrecorded: paying it again would count it twice. Undefined when it didn't. */
+async function payFromUnrecorded(payment: RepeatingPayment, due: LocalDay, options: PayOptions): Promise<Done | null | undefined> {
+  if (payment.type !== "expense") return undefined;
+  const { repeatingService, transactionService } = container();
+  const { amount = payment.amount, accountId = payment.accountId } = options;
+  const day = due < options.date ? due : options.date;
+  const leftovers = unrecordedFor(await transactionService.unrecorded(), accountId, day);
+  const waiting = leftovers.reduce((total, l) => total + l.amount, 0);
+  if (waiting < amount) return undefined;
+  const answer = await askWasUnrecorded(payment.name, waiting);
+  if (answer !== "this") return answer === "cancel" ? null : undefined;
+
+  // Its own day if that was chosen and the money had left by then.
+  const date = options.date <= leftovers[leftovers.length - 1].date ? options.date : day;
+  const input = { type: "expense", amount, accountId, categoryId: payment.categoryId, date, note: payment.name };
+  const taken = await transactionService.takeFromUnrecorded(leftovers.map((l) => l.id), input, false, { repeatingId: payment.id, repeatingDue: due });
+  // Paid by now, so a failure from here on mustn't invite paying it again.
+  if (options.keepAmount) await repeatingService.setAmount(payment.id, amount).catch(notifyError);
+  const next = (await repeatingService.listWithDue()).find((i) => i.payment.id === payment.id)?.due ?? due;
+  const undo = async () => {
+    await transactionService.undoTake(taken);
+    if (options.keepAmount) await repeatingService.setAmount(payment.id, payment.amount);
+  };
+  return { before: payment, transaction: taken.added[0], added: true, next, undo };
+}
+
+const shown = (amount: number) => (useSettingsStore.getState().settings.hideBalances ? HIDDEN_AMOUNT : formatMoney(amount));
+
+const ask = (title: string, body: string, no: string, yes: string) =>
   new Promise<"this" | "new" | "cancel">((resolve) => {
-    const amount = useSettingsStore.getState().settings.hideBalances ? HIDDEN_AMOUNT : formatMoney(t.amount);
     Alert.alert(
-      "Is this it?",
-      `You already added ${t.note?.trim()}, ${amount}, on ${format(fromLocalDay(t.date), "d MMM")}.`,
+      title,
+      body,
       [
         { text: "Cancel", style: "cancel", onPress: () => resolve("cancel") },
-        { text: "No, add another", onPress: () => resolve("new") },
-        { text: "Yes, that's it", onPress: () => resolve("this") },
+        { text: no, onPress: () => resolve("new") },
+        { text: yes, onPress: () => resolve("this") },
       ],
       { cancelable: true, onDismiss: () => resolve("cancel") },
     );
   });
 
+const askIsThisIt = (t: Transaction) =>
+  ask("Is this it?", `You already added ${t.note?.trim()}, ${shown(t.amount)}, on ${format(fromLocalDay(t.date), "d MMM")}.`, "No, add another", "Yes, that's it");
+
+const askWasUnrecorded = (name: string, waiting: number) =>
+  ask(
+    `Was ${name} part of your unrecorded money?`,
+    `${shown(waiting)} is unrecorded in this account. If ${name} was part of it, Trace takes it from there, so it isn't counted twice.`,
+    "No, add it",
+    "Yes, take it",
+  );
+
 /** After Paid or Skip: refreshes the ledger, says when it's next due, offers Undo. */
-export function confirmSettled(settled: Settled) {
+export function confirmSettled(settled: Done) {
   const { before, transaction, next } = settled;
   bumpLedger();
   const what = transaction ? paidLabel(before.type).toLowerCase() : "skipped";
   showSnackbar(`${before.name} ${what}. Next on ${format(fromLocalDay(next), "d MMM")}`, {
     label: "Undo",
-    onPress: () => container().repeatingService.undo(settled).then(bumpLedger).catch(notifyError),
+    onPress: () => void (settled.undo?.() ?? container().repeatingService.undo(settled)).then(bumpLedger).catch(notifyError),
   });
 }
 

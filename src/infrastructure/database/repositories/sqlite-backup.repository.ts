@@ -1,6 +1,6 @@
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
-import type { BackupData } from "@/domain/backup";
+import type { BackupData, MergePlan } from "@/domain/backup";
 import type { BackupRepository } from "@/domain/repositories/backup.repository";
 
 import type { DataSource, Db } from "../data-source";
@@ -75,9 +75,12 @@ export class SQLiteBackupRepository implements BackupRepository {
     });
   }
 
-  async insert(data: Omit<BackupData, "settings">): Promise<void> {
+  async merge(plan: MergePlan): Promise<void> {
     await this.ds.exclusive(async (tx) => {
-      await insertAll(tx, data);
+      await insertAll(tx, plan);
+      for (const { id, openingBalance } of plan.openingBalances) {
+        await tx.update(accounts).set({ openingBalance, updatedAt: new Date() }).where(eq(accounts.id, id));
+      }
       await assertConsistent(tx);
     });
   }

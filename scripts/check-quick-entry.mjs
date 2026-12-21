@@ -11,6 +11,7 @@ assert.equal(q.cleanAmountInput("."), "0.");
 assert.equal(q.cleanAmountInput("1.509"), "1.50", "two paise digits max");
 assert.equal(q.cleanAmountInput("1..5"), "1.5", "one point");
 assert.equal(q.cleanAmountInput("12,5"), "12.5", "comma keyboards");
+for (const [pasted, kept] of [["1,250", "1250"], ["₹1,42,380", "142380"], ["Rs. 1,250.50", "1250.50"], ["1,250.505", "1250.50"], ["1,25", "1.25"], ["12,", "12."]]) assert.equal(q.cleanAmountInput(pasted), kept, pasted);
 assert.equal(q.cleanAmountInput("₹ 1-2a"), "12", "only digits and a point survive");
 assert.equal(q.cleanAmountInput("12345678901234567"), "1234567890123", "length capped");
 assert.equal(q.cleanAmountInput(""), "");

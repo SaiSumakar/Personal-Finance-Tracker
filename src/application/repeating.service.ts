@@ -96,12 +96,12 @@ export class RepeatingService {
     return [...tracked, ...detected.map((d) => ({ ...pick(d), due: d.due }))].sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : 0));
   }
 
-  /** Tracks suggestions as monthly, continuing from the last payment: all or none. */
+  /** Tracks suggestions, continuing from the last payment: all or none. */
   async track(suggestions: RepeatSuggestion[]): Promise<RepeatingPayment[]> {
     const added: RepeatingPayment[] = [];
     try {
-      for (const { name, amount, accountId, categoryId, last } of suggestions) {
-        const input = { type: "expense", name, amount, accountId, categoryId, unit: "month", every: 1, start: last };
+      for (const { name, amount, accountId, categoryId, last, unit, every } of suggestions) {
+        const input = { type: "expense", name, amount, accountId, categoryId, unit, every, start: last };
         const checked = await this.checked(input, null);
         added.push((await this.insert(checked, nextAfter(checked, last))).payment);
       }
@@ -223,11 +223,11 @@ export class RepeatingService {
     return storage(() => this.repositories.repeating.create({ ...input, nextDue }, first), "Couldn't save the repeating payment.");
   }
 
-  /** For a payment just added: links the entries from before it that clearly pay its dates. */
+  /** For a payment just added: links the entries that clearly pay its dates. Not ones from before `start`: that is the first date to pay. */
   private async linkPast(payment: RepeatingPayment): Promise<void> {
     const { transactions, repeating } = this.repositories;
     await storage(async () => {
-      const entries = await transactions.list({ types: [payment.type] });
+      const entries = (await transactions.list({ types: [payment.type] })).filter((t) => t.date >= payment.start);
       await repeating.link(linksFor([payment], await repeating.links(), entries));
     }, "The repeating payment is saved, but Trace couldn't check your earlier entries.");
   }

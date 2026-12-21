@@ -113,10 +113,12 @@ export function mainAccount(history: HistoryItem[], activeAccountIds: string[]):
 
 /**
  * Keeps what a keyboard sends into the amount field to something parseMoney reads: digits, one
- * point (a comma counts as one), two decimals, no leading zeros. "₹1,2.345" → "1.23".
+ * point, two decimals, no leading zeros. Commas in a pasted "₹1,42,380.50" group digits; any other
+ * comma is the point ("12,5" → "12.5").
  */
 export function cleanAmountInput(text: string): string {
-  const s = text.replace(/,/g, ".").replace(/[^\d.]/g, "");
+  const typed = text.replace(/^\s*rs\.?/i, "").replace(/[^\d.,]/g, "");
+  const s = /^\d{1,3}(,\d{2,3})*,\d{3}(\.\d*)?$/.test(typed) ? typed.replace(/,/g, "") : typed.replace(/,/g, ".");
   const [whole, ...rest] = s.split(".");
   const w = whole.replace(/^0+(?=\d)/, "").slice(0, 13);
   return rest.length ? `${w || "0"}.${rest.join("").slice(0, 2)}` : w;
