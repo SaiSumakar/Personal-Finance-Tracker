@@ -118,6 +118,19 @@ export function upcomingPayments(txs: Tx[], today: LocalDay, horizon = 30): Upco
     .sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : b.amount - a.amount));
 }
 
+export type RepeatSuggestion = { key: string; name: string; amount: number; categoryId: string | null; accountId?: string; last: LocalDay };
+
+/**
+ * Payments that look monthly and aren't tracked yet, biggest first. `skip` holds the names
+ * (as `noteKey`) already tracked or refused. One that stopped coming isn't suggested.
+ */
+export function repeatSuggestions(txs: Tx[], today: LocalDay, skip: ReadonlySet<string>): RepeatSuggestion[] {
+  return findRecurring(txs)
+    .filter((r) => !skip.has(r.key) && daysBetween(today, addDays(r.last, r.gap)) >= -OVERDUE_GRACE_DAYS)
+    .map(({ key, name, amount, categoryId, accountId, last }) => ({ key, name, amount, categoryId, accountId, last }))
+    .sort((a, b) => b.amount - a.amount);
+}
+
 /** Regular payments that fell due inside `range` and have nothing recorded for them yet, by date. */
 export function duePayments(txs: Tx[], range: DayRange): (Upcoming & { accountId?: string })[] {
   return findRecurring(txs)

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { isLocalDay } from "./dates";
 import { ACCOUNT_TYPES } from "./entities/account";
 import { CATEGORY_COLOR_COUNT, CATEGORY_KINDS } from "./entities/category";
+import { REPEAT_UNITS } from "./entities/repeating";
 import { THEMES } from "./entities/settings";
 import { MAX_AMOUNT } from "./money";
 
@@ -26,28 +27,23 @@ export const colorIndex = z.number().int().min(0).max(CATEGORY_COLOR_COUNT - 1);
 export const accountName = z.string().trim().min(1, "Give the account a name.").max(40, "Keep the name under 40 characters.");
 export const categoryName = z.string().trim().min(1, "Give the category a name.").max(30, "Keep the name under 30 characters.");
 
-const moneyMovement = z.strictObject({
+const movementFields = {
   type: z.enum(["expense", "income"]),
   amount,
   accountId: id,
   categoryId: z.string({ error: "Pick a category." }).trim().min(1, "Pick a category."),
-  date: day,
-  note,
-});
+};
+const transferFields = {
+  type: z.literal("transfer"),
+  amount,
+  accountId: id,
+  toAccountId: z.string({ error: "Pick the account it goes to." }).trim().min(1, "Pick the account it goes to."),
+};
+const twoAccounts = (t: { accountId: string; toAccountId: string }) => t.accountId !== t.toAccountId;
+const SAME_ACCOUNT = { path: ["toAccountId"], message: "Pick two different accounts." };
 
-const transfer = z
-  .strictObject({
-    type: z.literal("transfer"),
-    amount,
-    accountId: id,
-    toAccountId: z.string({ error: "Pick the account it goes to." }).trim().min(1, "Pick the account it goes to."),
-    date: day,
-    note,
-  })
-  .refine((t) => t.accountId !== t.toAccountId, {
-    path: ["toAccountId"],
-    message: "Pick two different accounts.",
-  });
+const moneyMovement = z.strictObject({ ...movementFields, date: day, note });
+const transfer = z.strictObject({ ...transferFields, date: day, note }).refine(twoAccounts, SAME_ACCOUNT);
 
 /** Create or edit a transaction. Unknown keys are rejected (a transfer can't carry a category). */
 export const transactionInputSchema = z
@@ -62,6 +58,26 @@ export const transactionInputSchema = z
     note: t.note,
   }));
 export type TransactionInput = z.output<typeof transactionInputSchema>;
+
+const repeatFields = {
+  name: z.string().trim().min(1, "Give it a name, like Rent.").max(200, "Keep the name under 200 characters."),
+  unit: z.enum(REPEAT_UNITS),
+  every: z.number({ error: "Enter a number." }).int("Enter a whole number.").min(1, "Enter 1 or more.").max(365, "Enter 365 or less."),
+  start: day,
+};
+
+/** Create or edit a repeating payment. The same money rules as a transaction, plus how it repeats. */
+export const repeatingInputSchema = z
+  .discriminatedUnion("type", [
+    z.strictObject({ ...movementFields, ...repeatFields }),
+    z.strictObject({ ...transferFields, ...repeatFields }).refine(twoAccounts, SAME_ACCOUNT),
+  ])
+  .transform((r) => ({
+    ...r,
+    toAccountId: r.type === "transfer" ? r.toAccountId : null,
+    categoryId: r.type === "transfer" ? null : r.categoryId,
+  }));
+export type RepeatingInput = z.output<typeof repeatingInputSchema>;
 
 export const accountInputSchema = z.strictObject({
   name: accountName,
