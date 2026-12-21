@@ -9,7 +9,7 @@ import { container } from "@/di/container";
 import type { MissedDays } from "@/domain/catch-up";
 import { parseMoney } from "@/domain/money";
 import { cleanAmountInput } from "@/domain/quick-entry";
-import { belowZeroHint, isBelowZero } from "@/domain/top-up";
+import { belowZeroHint, isBelowZero, isOwing } from "@/domain/top-up";
 import { bumpLedger, messageOf, notifyError } from "@/features/ledger/ledger.store";
 import { useRefs } from "@/features/ledger/use-refs";
 import { paletteColor, spacing, type, useColors } from "@/theme";
@@ -37,8 +37,8 @@ export function BalanceCheck({ missed, startDay, onDone, onUndone }: Props) {
   const busy = useRef(false);
 
   const rows = accounts.map((account) => {
-    // A card's balance is what is owed: typed as a plain amount, kept as a negative one.
-    const owed = account.type === "card";
+    // A card's or loan's balance is what is owed: typed as a plain amount, kept as a negative one.
+    const owed = isOwing(account);
     const entered = parseMoney(typed[account.id] ?? "");
     const real = entered === null ? null : owed ? -entered : entered;
     return { account, owed, missing: real === null ? null : account.balance - real };

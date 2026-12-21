@@ -134,6 +134,24 @@ assert.deepEqual(await ledger(c.repo), merged, "merging twice changes nothing");
   assert.deepEqual([back.openingBalances, back.toCheck], [0, []]);
 }
 
+// --- Names swapped since the backup: both accounts stay apart, and merging again adds nothing
+{
+  const balancesOf = async (p) => {
+    const names = new Map((await p.accounts.list()).map((x) => [x.id, x.name]));
+    return Object.fromEntries((await p.accounts.balances()).map((x) => [names.get(x.accountId), x.balance]));
+  };
+  const one = await phone();
+  const hdfc = await one.accounts.create({ name: "HDFC", type: "bank", openingBalance: 100_00 });
+  await one.txs.create({ type: "transfer", amount: 10_00, accountId: hdfc.id, toAccountId: one.cash.id, date: "2026-12-01" });
+  const copy = parseBackup((await one.backups.export()).text);
+  await one.txs.delete((await one.txs.list())[0].id);
+  await one.accounts.delete(hdfc.id);
+  await one.accounts.update(one.cash.id, { name: "HDFC", type: "cash" });
+  assert.equal((await one.backups.merge(copy)).added.accounts, 1);
+  assert.deepEqual(await balancesOf(one), { HDFC: 10_00, "HDFC (backup)": 90_00 });
+  assert.deepEqual((await one.backups.merge(copy)).added, { accounts: 0, categories: 0, transactions: 0, repeatingPayments: 0, budgets: 0 });
+}
+
 // --- Repeating payments: round trip, merge, older files and damaged ones
 {
   const { RepeatingService } = await import("@/application/repeating.service");

@@ -95,6 +95,12 @@ assert.deepEqual(r.comingUp([rent], [paid("2026-12-21")], "2026-12-21").items.ma
 assert.equal(r.comingUp([{ ...rent, start: "2026-11-01", nextDue: "2026-11-01" }], [], "2026-11-01").toPay, 15_000_00, "30 days, today included: one rent");
 assert.deepEqual(r.comingUp([], [], "2026-12-21"), { items: [], toPay: 0 });
 
+// Still due this budget month: open expenses inside it only
+const december = { start: "2026-12-01", end: "2027-01-01" };
+const bills = (payments, links = []) => r.billsDue(payments, links, december);
+assert.deepEqual(bills([...all, { ...rent, id: "old", nextDue: "2026-11-21" }]), [{ due: "2026-12-21", amount: 15_000_00 }, { due: "2026-12-21", amount: 15_000_00 }]);
+assert.deepEqual(bills([rent], [paid("2026-12-21")]), []);
+
 // An average month: yearly and 28-day ones spread out; income and paused ones left out
 assert.equal(r.monthlyCost([rent, netflix, salary, gym]), 15_649_00);
 assert.equal(r.monthlyCost([{ ...insurance, amount: 12_000_00 }]), 1_000_00);

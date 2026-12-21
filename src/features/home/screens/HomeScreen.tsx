@@ -37,15 +37,16 @@ export function HomeScreen() {
   const top = insights?.find((i) => i.kind !== "recurring");
 
   const { data } = useLedgerQuery(async () => {
-    const { accountService, categoryService, transactionService, budgetService } = container();
+    const { accountService, categoryService, transactionService, budgetService, repeatingService } = container();
     const today = todayOf();
-    const [accounts, categories, window, oldest, budgets, history] = await Promise.all([
+    const [accounts, categories, window, oldest, budgets, history, bills] = await Promise.all([
       accountService.list(),
       categoryService.list(),
       transactionService.list({ range: paceWindow(today, startDay), types: ["expense"] }),
       transactionService.oldestDate(),
       budgetService.byCategory(),
       transactionService.history(today),
+      repeatingService.billsDue(today, startDay),
     ]);
     // Both lists leave out archived items, which can't take new entries.
     const active = new Set([...accounts, ...categories].map((x) => x.id));
@@ -62,7 +63,7 @@ export function HomeScreen() {
       oldest,
       empty: oldest === null,
       spending,
-      status: overall ? budgetStatus(overall, spending, today, startDay) : null,
+      status: overall ? budgetStatus(overall, spending, today, startDay, bills.reduce((sum, b) => sum + b.amount, 0)) : null,
       week: { start: week.start, byDay: expenseByDay(window) },
       today,
     };

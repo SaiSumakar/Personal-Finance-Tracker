@@ -22,14 +22,15 @@ export function CaughtUp({ summary }: { summary: CaughtUpSummary }) {
   const money = useMoney();
   const startDay = useSettingsStore((s) => s.settings.cycleStartDay);
   const { data } = useLedgerQuery(async () => {
-    const { transactionService, budgetService } = container();
+    const { transactionService, budgetService, repeatingService } = container();
     const today = todayOf();
-    const [window, budgets] = await Promise.all([
+    const [window, budgets, bills] = await Promise.all([
       transactionService.list({ range: paceWindow(today, startDay), types: ["expense"] }),
       budgetService.byCategory(),
+      repeatingService.billsDue(today, startDay),
     ]);
     const overall = budgets.get(null);
-    return { status: overall ? budgetStatus(overall, pace(window, today, startDay), today, startDay) : null };
+    return { status: overall ? budgetStatus(overall, pace(window, today, startDay), today, startDay, bills.reduce((sum, b) => sum + b.amount, 0)) : null };
   }, `caught-up:${startDay}`);
 
   const { count, total, unrecorded } = summary;

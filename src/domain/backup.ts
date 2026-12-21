@@ -185,16 +185,35 @@ export function backupCounts(data: BackupData) {
 
 const nameKey = (name: string) => name.trim().toLowerCase();
 
-/** Pairs each incoming record with one here (same id, or same `key`); the rest are new. */
-function matchExisting<T extends { id: string }>(existing: T[], incoming: T[], key: (record: T) => string) {
+/** "HDFC (backup)", "HDFC (backup 2)", within the name's limit. */
+const backupName = (name: string, n: number, max: number) => {
+  const suffix = n === 1 ? " (backup)" : ` (backup ${n})`;
+  return `${name.trim().slice(0, max - suffix.length)}${suffix}`;
+};
+
+/**
+ * Pairs each incoming record with one here (same id, or same `key`); the rest are new. One here is
+ * never paired twice: when its id matches another record (names were swapped since), the one that
+ * only shares its name is new, under a name of its own.
+ */
+function matchExisting<T extends { id: string; name: string }>(existing: T[], incoming: T[], key: (record: T) => string, maxName: number) {
   const ids = new Map<string, string>();
   const byKey = new Map(existing.map((r) => [key(r), r.id]));
   const existingIds = new Set(existing.map((r) => r.id));
+  const incomingIds = new Set(incoming.map((r) => r.id));
+  const taken = new Set([...existing, ...incoming].map(key));
   const added: T[] = [];
   for (const r of incoming) {
-    const match = existingIds.has(r.id) ? r.id : byKey.get(key(r));
-    if (match) ids.set(r.id, match);
-    else added.push(r);
+    const same = byKey.get(key(r));
+    if (existingIds.has(r.id)) ids.set(r.id, r.id);
+    else if (same && !incomingIds.has(same)) ids.set(r.id, same);
+    else if (!same) added.push(r);
+    else {
+      let renamed = r;
+      for (let n = 1; taken.has(key(renamed)); n++) renamed = { ...r, name: backupName(r.name, n, maxName) };
+      taken.add(key(renamed));
+      added.push(renamed);
+    }
   }
   return { added, map: (id: string) => ids.get(id) ?? id };
 }
@@ -215,7 +234,7 @@ export type MergePlan = Omit<BackupData, "settings"> & {
  * of zero (the starter Cash) takes the backup's. Settings are not merged.
  */
 export function planMerge(existing: Omit<BackupData, "settings">, backup: BackupData): MergePlan {
-  const { added: accounts, map: mapAccount } = matchExisting(existing.accounts, backup.accounts, (a) => nameKey(a.name));
+  const { added: accounts, map: mapAccount } = matchExisting(existing.accounts, backup.accounts, (a) => nameKey(a.name), 40);
   const openingBalances: MergePlan["openingBalances"] = [];
   const toCheck: string[] = [];
   const accountsHere = new Map(existing.accounts.map((a) => [a.id, a]));
@@ -226,14 +245,14 @@ export function planMerge(existing: Omit<BackupData, "settings">, backup: Backup
     if (here.openingBalance === 0) openingBalances.push({ id: here.id, openingBalance });
     else toCheck.push(here.name);
   }
-  const { added: categories, map: mapCategory } = matchExisting(existing.categories, backup.categories, (c) => `${c.kind}:${nameKey(c.name)}`);
+  const { added: categories, map: mapCategory } = matchExisting(existing.categories, backup.categories, (c) => `${c.kind}:${nameKey(c.name)}`, 30);
   const moved = <T extends { accountId: string; toAccountId: string | null; categoryId: string | null }>(t: T): T => ({
     ...t,
     accountId: mapAccount(t.accountId),
     toAccountId: t.toAccountId && mapAccount(t.toAccountId),
     categoryId: t.categoryId && mapCategory(t.categoryId),
   });
-  const { added, map: mapRepeating } = matchExisting(existing.repeatingPayments, backup.repeatingPayments, (r) => `${r.type}:${noteKey(r.name)}`);
+  const { added, map: mapRepeating } = matchExisting(existing.repeatingPayments, backup.repeatingPayments, (r) => `${r.type}:${noteKey(r.name)}`, 200);
   const repeatingPayments = added.map(moved);
   // Which date a transaction pays here. One already paid here, or that this phone's payment doesn't
   // have, is matched like an entry added by hand; without a match it stays as a plain transaction.

@@ -97,7 +97,7 @@ function Actions({ payment, due, open, onClose }: RepeatingItem & { open: boolea
     // A second tap while the sheet slides away.
     if (!open) return;
     onClose();
-    pay(payment, due, { date: today })
+    pay(payment, due)
       .then((settled) => settled && confirmSettled(settled))
       .catch(notifyError);
   };

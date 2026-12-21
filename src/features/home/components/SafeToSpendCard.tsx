@@ -1,11 +1,10 @@
 import { router } from "expo-router";
 import { StyleSheet, Text, View } from "react-native";
 
-import { Amount } from "@/components/Amount";
+import { Amount, useMoney } from "@/components/Amount";
 import { Button, Card } from "@/components/controls";
 import { HatchedFill } from "@/components/HatchedFill";
 import { Icon, type IconName } from "@/components/Icon";
-import { formatMoney } from "@/domain/money";
 import type { BudgetStatus } from "@/domain/summary";
 import { radius, spacing, type, useColors } from "@/theme";
 
@@ -18,7 +17,7 @@ const METER_HEIGHT = 12;
 function Meter({ status }: { status: BudgetStatus }) {
   const colors = useColors();
   const ratio = Math.min(status.spent / status.budget, 1);
-  const fill = status.state === "over" ? colors.danger : status.state === "fast" ? colors.warning : colors.income;
+  const fill = status.state === "over" ? colors.danger : status.state === "ok" ? colors.income : colors.warning;
   return (
     <View>
       <View style={[styles.track, { backgroundColor: colors.track }]}>
@@ -31,15 +30,17 @@ function Meter({ status }: { status: BudgetStatus }) {
   );
 }
 
-const STATE: Record<BudgetStatus["state"], { icon: IconName; text: (s: BudgetStatus) => string }> = {
+const STATE: Record<BudgetStatus["state"], { icon: IconName; text: (s: BudgetStatus, money: (value: number) => string) => string }> = {
   ok: { icon: "check", text: () => "On track for the month" },
   fast: { icon: "warning", text: () => "Ahead of an even pace for the month" },
-  over: { icon: "warning", text: (s) => `Over budget by ${formatMoney(-s.left)}` },
+  bills: { icon: "warning", text: () => "Bills still due are more than what's left" },
+  over: { icon: "warning", text: (s, money) => `Over budget by ${money(-s.left)}` },
 };
 
 /** "Am I okay this month?": what can be spent per day for the rest of the cycle, and the pace so far. */
 export function SafeToSpendCard({ status }: { status: BudgetStatus | null }) {
   const colors = useColors();
+  const money = useMoney();
 
   if (!status) {
     return (
@@ -53,7 +54,7 @@ export function SafeToSpendCard({ status }: { status: BudgetStatus | null }) {
     );
   }
 
-  const tone = status.state === "over" ? colors.danger : status.state === "fast" ? colors.warning : colors.income;
+  const tone = status.state === "over" ? colors.danger : status.state === "ok" ? colors.income : colors.warning;
   const { icon, text } = STATE[status.state];
   // Whole rupees: a day's allowance doesn't need paise.
   const safe = Math.floor(status.safeToday / 100) * 100;
@@ -70,6 +71,11 @@ export function SafeToSpendCard({ status }: { status: BudgetStatus | null }) {
         <Amount value={safe} role="balance" />
         <Text style={[type.body, { color: colors.inkMuted }]}>{status.spentToday > 0 ? "left today" : "a day"}</Text>
       </View>
+      {status.billsDue > 0 && (
+        <Text style={[type.label, { color: colors.inkMuted }]}>
+          After <Amount value={status.billsDue} role="label" color={colors.inkMuted} /> of bills still due this month
+        </Text>
+      )}
       <Meter status={status} />
       <View style={styles.headRow}>
         <Text style={[type.label, { color: colors.inkMuted }]}>
@@ -82,7 +88,7 @@ export function SafeToSpendCard({ status }: { status: BudgetStatus | null }) {
       </View>
       <View style={styles.state}>
         <Icon name={icon} color={tone} size={16} />
-        <Text style={[type.label, styles.flex, { color: tone }]}>{text(status)}</Text>
+        <Text style={[type.label, styles.flex, { color: tone }]}>{text(status, money)}</Text>
       </View>
     </Card>
   );

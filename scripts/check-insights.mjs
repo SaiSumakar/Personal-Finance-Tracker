@@ -28,7 +28,7 @@ const txs = [
   e("2026-12-12", 1_000_00, "food"),
 ];
 const names = { rent: "Rent", food: "Food", bills: "Bills", shopping: "Shopping" };
-const input = { transactions: txs, today: "2026-12-17", startDay: 1, budget: 25_000_00, categoryName: (id) => names[id] };
+const input = { transactions: txs, today: "2026-12-17", startDay: 1, budget: 25_000_00, bills: [], caughtUpTo: null, categoryName: (id) => names[id] };
 
 assert.deepEqual(insightWindow("2026-12-17", 1), { start: "2026-09-01", end: "2026-12-18" });
 
@@ -99,6 +99,20 @@ assert.equal(kind(Array.from({ length: 15 }, (_, n) => e(`2026-12-${String(n + 7
 // A payment that stopped is no longer a regular one
 const stopped = [...["2026-09-02", "2026-10-02", "2026-11-02"].map((d) => e(d, 649_00, "bills", "Netflix")), e("2026-12-20", 100, "food")];
 assert.equal(kind(stopped, "2026-12-31", "recurring"), undefined);
+
+// Rent happens once: 200 a day besides it stays inside the budget, until bills still due don't fit
+const settled = [e("2026-11-20", 100, "food"), { ...e("2026-12-01", 15_000_00, "rent"), repeatingId: "rent" }, ...[2, 3, 4, 5, 6, 7, 8].map((d) => e(`2026-12-0${d}`, 200_00, "food"))];
+const risk = (bills) => buildInsights({ ...input, transactions: settled, today: "2026-12-08", budget: 30_000_00, bills }).find((x) => x.kind === "budget-risk")?.body;
+assert.equal(risk([]), undefined);
+assert.equal(risk([{ due: "2026-12-20", amount: 5_000_00 }]), undefined);
+assert.match(risk([{ due: "2026-12-20", amount: 13_000_00 }]), /with ₹13,000 of bills still due, you'll pass your ₹30,000 budget around 20 Dec/);
+
+// Days that look missed aren't no-spend days until they are caught up on; short quiet spells are
+const logged = [...Array.from({ length: 10 }, (_, n) => `2026-11-${n + 20}`), "2026-12-01", "2026-12-02", "2026-12-05", "2026-12-12"].map((d) => e(d, 100_00, "food"));
+const quiet = (extra) => buildInsights({ ...input, transactions: logged, today: "2026-12-13", ...extra }).find((x) => x.kind === "no-spend")?.title;
+assert.equal(quiet({}), "2 no-spend days", "3 and 4 Dec; 6 to 11 look missed");
+assert.equal(quiet({ caughtUpTo: "2026-12-11" }), "8 no-spend days");
+assert.equal(quiet({ caughtUpTo: "2026-12-11", transactions: [...logged, e("2026-12-12", 500_00, "unrecorded")] }), "2 no-spend days", "money went missing in those days");
 
 // Thresholds and guards
 const noBudget = buildInsights({ ...input, budget: null });

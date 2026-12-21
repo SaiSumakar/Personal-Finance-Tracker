@@ -32,6 +32,28 @@ function usualQuietSpell(recorded: LocalDay[]): number {
   return spells[Math.ceil(spells.length * 0.9) - 1];
 }
 
+/** How many quiet days in a row look like missed ones, for someone who recorded on these days. */
+const waitFor = (recorded: LocalDay[]) => (recorded.length < MIN_RECORDED_DAYS ? DEFAULT_WAIT : Math.min(MAX_WAIT, usualQuietSpell(recorded) + PATIENCE));
+
+/**
+ * Days before `today` with nothing recorded where money may still have been spent: quiet spells long
+ * enough to look missed that weren't caught up on, very long ones, and ones that ended in unrecorded money.
+ */
+export function unloggedDays(entries: { date: LocalDay; createdAt?: Date; categoryId: string | null }[], today: LocalDay, settledTo: LocalDay | null): Set<LocalDay> {
+  const recorded = [...new Set(entries.flatMap((e) => (e.createdAt ? [e.date, toLocalDay(e.createdAt)] : [e.date])))].filter((day) => day < today).sort();
+  const wait = waitFor(recorded);
+  const leftover = new Set(entries.filter((e) => e.categoryId === UNRECORDED_ID).map((e) => e.date));
+  const unlogged = new Set<LocalDay>();
+  recorded.forEach((from, i) => {
+    const to = recorded[i + 1] ?? today;
+    const count = daysBetween(from, to) - 1;
+    const always = count > LONG_GAP || leftover.has(to);
+    if (count < wait && !always) return;
+    for (let day = addDays(from, 1); day < to; day = addDays(day, 1)) if (always || !settledTo || day > settledTo) unlogged.add(day);
+  });
+  return unlogged;
+}
+
 /**
  * The gap worth catching up on, or null. A day counts as recorded when something is dated on it or
  * was entered on it; today never counts as missed. How long a gap must be depends on how often
@@ -61,7 +83,7 @@ export function missedDays(input: {
   if (settledTo && settledTo >= first) first = addDays(settledTo, 1);
 
   const count = daysBetween(first, last) + 1;
-  const wait = before.length < MIN_RECORDED_DAYS ? DEFAULT_WAIT : Math.min(MAX_WAIT, usualQuietSpell(before) + PATIENCE);
+  const wait = waitFor(before);
   return count >= wait ? { first, last, count, long: count > LONG_GAP } : null;
 }
 

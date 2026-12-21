@@ -1,8 +1,8 @@
-import { addDays, type LocalDay } from "@/domain/dates";
+import { addDays, cycleRange, type LocalDay } from "@/domain/dates";
 import type { RepeatingPayment } from "@/domain/entities/repeating";
 import { noteKey, type Transaction } from "@/domain/entities/transaction";
 import { duePayments, insightWindow, repeatSuggestions, type RepeatSuggestion } from "@/domain/insights";
-import { belongsTo, comingUp, firstOpen, linksFor, lookalike, lookFrom, nextAfter, openDates, resumeFrom, type Due, type Link } from "@/domain/repeating";
+import { belongsTo, billsDue, comingUp, firstOpen, linksFor, lookalike, lookFrom, nextAfter, openDates, resumeFrom, type Bill, type Due, type Link } from "@/domain/repeating";
 import type { AccountRepository } from "@/domain/repositories/account.repository";
 import type { CategoryRepository } from "@/domain/repositories/category.repository";
 import type { RepeatingRepository } from "@/domain/repositories/repeating.repository";
@@ -52,6 +52,12 @@ export class RepeatingService {
   async comingUp(today: LocalDay): Promise<{ items: Due[]; toPay: number }> {
     const active = (await this.list()).filter((p) => !p.pausedAt);
     return comingUp(active, await this.links(), today);
+  }
+
+  /** Tracked expenses still to pay in the budget month containing `today`. */
+  async billsDue(today: LocalDay, startDay: number): Promise<Bill[]> {
+    const { payments, links } = await this.tracked();
+    return billsDue(payments, links, cycleRange(today, startDay));
   }
 
   /** Every repeating payment with its oldest open date, soonest first. */

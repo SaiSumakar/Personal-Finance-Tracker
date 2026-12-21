@@ -5,7 +5,7 @@ import { linksFor, type Link } from "@/domain/repeating";
 import type { DataSource } from "./data-source";
 import { repeatingPayments, settings, transactions } from "./schema";
 
-const LINKED_KEY = "repeatingLinked";
+export const LINKED_KEY = "repeatingLinked";
 
 /**
  * Once: Trace used to work out on every load which entries added by hand pay a repeating payment.

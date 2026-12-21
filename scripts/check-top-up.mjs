@@ -51,4 +51,8 @@ assert.equal(t.topUpSource([move("sbi", "cash")], [], accounts, "w"), "sbi", "no
 assert.equal(t.topUpSource([], [], accounts.filter((a) => a.type !== "bank"), "w"), null, "no bank: ask");
 assert.equal(t.topUpSource([], [paid("hdfc")], accounts, "hdfc"), "sbi", "never itself");
 
+// The balance check asks what is owed on cards, and on loans until they are paid off
+const owing = (type, openingBalance, balance) => t.isOwing({ type, openingBalance, balance });
+assert.deepEqual([owing("card", 0, 0), owing("bank", -500, -400), owing("bank", -500, 20), owing("bank", 0, -5)], [true, true, false, false]);
+
 console.log("check-top-up: ok");

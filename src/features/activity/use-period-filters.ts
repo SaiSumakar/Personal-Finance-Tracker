@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { periodRange, today, type DayRange, type Period } from "@/domain/dates";
+import { inRange, periodRange, today, type DayRange, type Period } from "@/domain/dates";
 import { useSettingsStore } from "@/features/settings/stores/settings.store";
 
 import type { ActivityLink } from "./open-activity";
@@ -16,6 +16,12 @@ export function usePeriodFilters(initial: Partial<ActivityLink> = {}) {
   const startDay = useSettingsStore((s) => s.settings.cycleStartDay);
   const [period, setPeriod] = useState<Period>(initial.period ?? "month");
   const [range, setRange] = useState<DayRange>(() => periodRange(period, initial.day ?? today(), startDay));
+  // Another month start: a month kept from before it would overlap its neighbours.
+  const [rangeStartDay, setRangeStartDay] = useState(startDay);
+  if (startDay !== rangeStartDay) {
+    setRangeStartDay(startDay);
+    setRange(periodRange(period, inRange(today(), range) ? today() : range.start, startDay));
+  }
   const [accountIds, setAccountIds] = useState<string[]>(initial.accountIds ?? []);
   const [categoryIds, setCategoryIds] = useState<string[]>(initial.categoryId ? [initial.categoryId] : []);
   const [showFilters, setShowFilters] = useState(false);

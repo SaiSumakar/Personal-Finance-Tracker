@@ -17,22 +17,27 @@ import { useSettingsStore } from "@/features/settings/stores/settings.store";
 /** What settling a payment is called: the button, and the past tense in messages. */
 export const paidLabel = (type: TransactionType) => (type === "income" ? "Received" : "Paid");
 
-type PayOptions = Parameters<ReturnType<typeof container>["repeatingService"]["pay"]>[2];
+type ServiceOptions = Parameters<ReturnType<typeof container>["repeatingService"]["pay"]>[2];
+/** Without a `date`, it is today, or for a late payment the day the person picks. */
+type PayOptions = Omit<ServiceOptions, "date"> & { date?: LocalDay };
 
 /** `undo` when it takes more than the service's own. */
 type Done = Settled & { undo?: () => Promise<void> };
 
 /**
  * Pays `due`. Asks first when an expense added by hand could already be it, or unrecorded money could
- * already hold it. Null when the person backs out.
+ * already hold it, and which day a late one was paid. Null when the person backs out.
  */
-export async function pay(payment: RepeatingPayment, due: LocalDay, options: PayOptions): Promise<Done | null> {
+export async function pay(payment: RepeatingPayment, due: LocalDay, options: PayOptions = {}): Promise<Done | null> {
   const { repeatingService } = container();
   const found = await repeatingService.lookalike(payment, due, today());
   const answer = found ? await askIsThisIt(found) : "new";
   if (answer === "cancel") return null;
   if (found && answer === "this") return repeatingService.payWith(payment.id, due, found.id);
-  return (await payFromUnrecorded(payment, due, options)) ?? repeatingService.pay(payment.id, due, options);
+  const taken = await payFromUnrecorded(payment, due, options);
+  if (taken !== undefined) return taken;
+  const date = options.date ?? (due < today() ? await askWhichDay(payment, due) : today());
+  return date === null ? null : repeatingService.pay(payment.id, due, { ...options, date });
 }
 
 /** A balance check may have counted this payment as unrecorded: paying it again would count it twice. Undefined when it didn't. */
@@ -40,7 +45,8 @@ async function payFromUnrecorded(payment: RepeatingPayment, due: LocalDay, optio
   if (payment.type !== "expense") return undefined;
   const { repeatingService, transactionService } = container();
   const { amount = payment.amount, accountId = payment.accountId } = options;
-  const day = due < options.date ? due : options.date;
+  const chosen = options.date ?? today();
+  const day = due < chosen ? due : chosen;
   const leftovers = unrecordedFor(await transactionService.unrecorded(), accountId, day);
   const waiting = leftovers.reduce((total, l) => total + l.amount, 0);
   if (waiting < amount) return undefined;
@@ -48,7 +54,7 @@ async function payFromUnrecorded(payment: RepeatingPayment, due: LocalDay, optio
   if (answer !== "this") return answer === "cancel" ? null : undefined;
 
   // Its own day if that was chosen and the money had left by then.
-  const date = options.date <= leftovers[leftovers.length - 1].date ? options.date : day;
+  const date = chosen <= leftovers[leftovers.length - 1].date ? chosen : day;
   const input = { type: "expense", amount, accountId, categoryId: payment.categoryId, date, note: payment.name };
   const taken = await transactionService.takeFromUnrecorded(leftovers.map((l) => l.id), input, false, { repeatingId: payment.id, repeatingDue: due });
   // Paid by now, so a failure from here on mustn't invite paying it again.
@@ -87,6 +93,13 @@ const askWasUnrecorded = (name: string, waiting: number) =>
     "No, add it",
     "Yes, take it",
   );
+
+/** The day decides which month it counts in, so a late one isn't quietly today's. */
+async function askWhichDay({ name, type }: RepeatingPayment, due: LocalDay): Promise<LocalDay | null> {
+  const day = format(fromLocalDay(due), "d MMM");
+  const answer = await ask(`When was ${name} ${paidLabel(type).toLowerCase()}?`, `It was due on ${day}. The day decides which month it counts in.`, "Today", `On ${day}`);
+  return answer === "cancel" ? null : answer === "this" ? due : today();
+}
 
 /** After Paid or Skip: refreshes the ledger, says when it's next due, offers Undo. */
 export function confirmSettled(settled: Done) {

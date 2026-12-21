@@ -76,7 +76,7 @@ export function ComingUpCard({ items, toPay, today, children }: Props) {
                   accessibilityLabel={`${label}, ${payment.name}`}
                   variant="tonal"
                   small
-                  onPress={() => settle(() => pay(payment, due, { date: today }))}
+                  onPress={() => settle(() => pay(payment, due))}
                 />
               </View>
             );

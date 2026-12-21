@@ -2,7 +2,7 @@
 
 import { addMonths, format } from "date-fns";
 
-import { addDays, daysBetween, fromLocalDay, toLocalDay, type LocalDay } from "./dates";
+import { addDays, daysBetween, fromLocalDay, toLocalDay, type DayRange, type LocalDay } from "./dates";
 import type { Repeat, RepeatingPayment, RepeatUnit } from "./entities/repeating";
 import { noteKey, type Transaction } from "./entities/transaction";
 
@@ -129,6 +129,15 @@ export function comingUp(payments: RepeatingPayment[], links: Link[], today: Loc
   }
   items.sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : b.payment.amount - a.payment.amount));
   return { items, toPay };
+}
+
+export type Bill = { due: LocalDay; amount: number };
+
+/** Expenses that fall due inside `range` and aren't paid yet. */
+export function billsDue(payments: RepeatingPayment[], links: Link[], range: DayRange): Bill[] {
+  return payments
+    .filter((p) => p.type === "expense" && !p.pausedAt)
+    .flatMap((p) => openDates(p, links, addDays(range.end, -1)).filter((due) => due >= range.start).map((due) => ({ due, amount: p.amount })));
 }
 
 const DAYS_A_MONTH = 365.25 / 12;

@@ -12,6 +12,9 @@ const isDebt = (account: Pick<Account, "type" | "openingBalance">) => account.ty
 
 export const isBelowZero = (account: WithBalance) => account.balance < 0 && !isDebt(account);
 
+/** Its balance is asked for as what is owed: a card, or a loan not paid off yet. */
+export const isOwing = (account: WithBalance) => account.type === "card" || (account.openingBalance < 0 && account.balance < 0);
+
 /**
  * What you have and what you owe; `have - owe` is the total balance. Cash below zero is a missing
  * entry, not a debt, so it stays with what you have.

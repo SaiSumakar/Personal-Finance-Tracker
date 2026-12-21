@@ -94,16 +94,18 @@ export type BudgetStatus = {
   /** Negative when over budget. */
   left: number;
   daysLeft: number;
-  /** What can still be spent today: an even share of what was left this morning, less what today took. Never below 0. */
+  /** What can still be spent today: an even share of what was left this morning, less what today took. Bills still due this month are set aside first. Never below 0. */
   safeToday: number;
   spentToday: number;
   /** Share of the budget an even pace would have used by the end of today (0..1). */
   paceShare: number;
-  /** ok: on track; fast: spending ahead of the calendar; over: budget exceeded. */
-  state: "ok" | "fast" | "over";
+  /** ok: on track; fast: spending ahead of the calendar; bills: less left than the bills still due; over: budget exceeded. */
+  state: "ok" | "fast" | "bills" | "over";
+  /** Repeating expenses still due this month. */
+  billsDue: number;
 };
 
-export function budgetStatus(budget: number, { spent, spentToday }: { spent: number; spentToday: number }, today: LocalDay, startDay: number): BudgetStatus {
+export function budgetStatus(budget: number, { spent, spentToday }: { spent: number; spentToday: number }, today: LocalDay, startDay: number, billsDue: number): BudgetStatus {
   const { length, elapsed } = cycleSoFar(today, startDay);
   const daysLeft = length - elapsed + 1; // counts today
   const left = budget - spent;
@@ -115,10 +117,11 @@ export function budgetStatus(budget: number, { spent, spentToday }: { spent: num
     spent,
     left,
     daysLeft,
-    safeToday: Math.max(0, Math.floor((left + spentToday) / daysLeft) - spentToday),
+    safeToday: Math.max(0, Math.floor((left + spentToday - billsDue) / daysLeft) - spentToday),
     spentToday,
+    billsDue,
     paceShare,
-    state: spent > budget ? "over" : spent > expected ? "fast" : "ok",
+    state: spent > budget ? "over" : billsDue > left ? "bills" : spent > expected ? "fast" : "ok",
   };
 }
 

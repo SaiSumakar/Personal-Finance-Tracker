@@ -3,14 +3,15 @@
 
 import { format } from "date-fns";
 
-import { UNRECORDED_ID } from "./catch-up";
+import { unloggedDays, UNRECORDED_ID } from "./catch-up";
 import { addDays, cycleSoFar, daysBetween, fromLocalDay, inRange, previousCycles, type DayRange, type LocalDay } from "./dates";
 import type { Repeat } from "./entities/repeating";
 import { noteKey as normalNote, type Transaction } from "./entities/transaction";
 import { formatMoney } from "./money";
+import type { Bill } from "./repeating";
 import { sumOf } from "./summary";
 
-type Tx = Pick<Transaction, "type" | "amount" | "categoryId" | "date" | "note"> & { accountId?: string };
+type Tx = Pick<Transaction, "type" | "amount" | "categoryId" | "date" | "note"> & { accountId?: string; repeatingId?: string | null; createdAt?: Date };
 
 type InsightKind = "budget-risk" | "unusual" | "recurring" | "biggest" | "no-spend" | "savings";
 
@@ -31,6 +32,10 @@ type InsightInput = {
   startDay: number;
   /** Overall monthly budget, if set. */
   budget: number | null;
+  /** Repeating expenses still due this month. */
+  bills: Bill[];
+  /** Days up to here were caught up on, or marked as no spending. */
+  caughtUpTo: LocalDay | null;
   categoryName: (id: string) => string;
 };
 
@@ -146,7 +151,7 @@ export function duePayments(txs: Tx[], range: DayRange): (Upcoming & { accountId
 
 /** Every insight that applies, best first. Callers show the top few. */
 export function buildInsights(input: InsightInput): Insight[] {
-  const { transactions: txs, today, startDay, budget, categoryName } = input;
+  const { transactions: txs, today, startDay, budget, bills, caughtUpTo, categoryName } = input;
   if (txs.length === 0) return [];
   const firstDay = txs.reduce((min, t) => (t.date < min ? t.date : min), txs[0].date);
   const history = daysBetween(firstDay, today) + 1;
@@ -158,16 +163,24 @@ export function buildInsights(input: InsightInput): Insight[] {
   const spentSoFar = spend(txs, soFar);
   const insights: Insight[] = [];
 
-  // Budget at risk: spending evenly at today's rate would pass the budget before the month ends.
+  const found = findRecurring(txs);
+  const recurringKeys = new Set(found.map((r) => r.key));
+
+  // Budget at risk: everyday spending at today's rate would pass the budget before the month ends.
+  // Regular payments happen once, so they aren't part of the rate; those still due are added.
   if (budget !== null && elapsed >= 3 && spentSoFar > 0 && spentSoFar <= budget) {
-    const perDay = spentSoFar / elapsed;
-    const projected = perDay * length;
+    const everyday = txs.filter((t) => !t.repeatingId && !recurringKeys.has(noteKey(t) ?? ""));
+    const perDay = spend(everyday, soFar) / elapsed;
+    const toPay = bills.reduce((sum, b) => sum + b.amount, 0);
+    const projected = spentSoFar + toPay + perDay * (length - elapsed);
     if (projected > budget * 1.05) {
-      const day = addDays(current.start, Math.ceil(budget / perDay) - 1);
+      let day = today;
+      const spentBy = (d: LocalDay) => spentSoFar + perDay * daysBetween(today, d) + bills.reduce((sum, b) => (b.due <= d ? sum + b.amount : sum), 0);
+      while (spentBy(day) < budget) day = addDays(day, 1);
       insights.push({
         kind: "budget-risk",
         title: "Budget at risk",
-        body: `At this pace you'll pass your ${money(budget)} budget around ${shortDate(day)}.`,
+        body: `At this pace${toPay > 0 ? `, with ${money(toPay)} of bills still due,` : ""} you'll pass your ${money(budget)} budget around ${shortDate(day)}.`,
         tone: "warn",
         // Weighted up: a warning you can still act on beats good news.
         score: (projected - budget) * 3,
@@ -199,8 +212,6 @@ export function buildInsights(input: InsightInput): Insight[] {
   }
 
   // Recurring payments: same note, similar amount, about a month apart, three or more times.
-  const found = findRecurring(txs);
-  const recurringKeys = new Set(found.map((r) => r.key));
   const recurring = found.filter((r) => isCurrent(r, today));
   if (recurring.length > 0) {
     recurring.sort((a, b) => b.amount - a.amount);
@@ -236,11 +247,12 @@ export function buildInsights(input: InsightInput): Insight[] {
     });
   }
 
-  // No-spend days so far this month (today isn't over, so it doesn't count).
+  // No-spend days so far this month (today isn't over, so it doesn't count). Days that may just not be logged don't either.
   if (elapsed >= 5) {
     const spentDays = new Set(thisMonth.map((t) => t.date));
+    const unlogged = unloggedDays(txs, today, caughtUpTo);
     let quiet = 0;
-    for (let day = firstDay > current.start ? firstDay : current.start; day < today; day = addDays(day, 1)) if (!spentDays.has(day)) quiet++;
+    for (let day = firstDay > current.start ? firstDay : current.start; day < today; day = addDays(day, 1)) if (!spentDays.has(day) && !unlogged.has(day)) quiet++;
     if (quiet >= 2) {
       insights.push({
         kind: "no-spend",

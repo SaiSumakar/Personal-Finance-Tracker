@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { CATEGORY_COLOR_COUNT } from "@/domain/entities/category";
 
 import type { DataSource, Db } from "./data-source";
+import { LINKED_KEY } from "./link-past";
 import { accounts, categories, settings } from "./schema";
 
 export const SEEDED_KEY = "seeded";
@@ -33,5 +34,6 @@ export async function insertDefaults(tx: Db, newId: () => string): Promise<void>
     ...EXPENSE.map((name, i) => ({ id: newId(), name, kind: "expense" as const, colorIndex: i % CATEGORY_COLOR_COUNT, sortOrder: i })),
     ...INCOME.map((name, i) => ({ id: newId(), name, kind: "income" as const, colorIndex: i % CATEGORY_COLOR_COUNT, sortOrder: i })),
   ]);
-  await tx.insert(settings).values({ key: SEEDED_KEY, value: "1" });
+  // Nothing from before to link: without the flag, the next start would link entries the person said no to.
+  await tx.insert(settings).values([SEEDED_KEY, LINKED_KEY].map((key) => ({ key, value: "1" })));
 }

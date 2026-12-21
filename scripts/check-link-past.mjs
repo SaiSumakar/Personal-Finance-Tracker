@@ -10,6 +10,7 @@ const { openDates } = await import("@/domain/repeating");
 
 const ds = createTestDataSource();
 await seedOnce(ds);
+ds.client.exec("DELETE FROM settings WHERE key = 'repeatingLinked'"); // a phone from before the flag
 const one = (sql) => ds.client.prepare(sql).get();
 const { id: cash } = one("SELECT id FROM accounts");
 const { id: food } = one("SELECT id FROM categories WHERE kind = 'expense'");
