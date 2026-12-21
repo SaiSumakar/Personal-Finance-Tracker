@@ -10,6 +10,8 @@ import { findMissed } from "@/features/catch-up/missed";
 import { InsightCard } from "@/features/insights/components/InsightCard";
 import { useInsights } from "@/features/insights/use-insights";
 import { useLedgerQuery } from "@/features/ledger/ledger.store";
+import { SuggestionCard } from "@/features/repeating/components/SuggestionCard";
+import { useComingUp } from "@/features/repeating/use-coming-up";
 import { useSettingsStore } from "@/features/settings/stores/settings.store";
 
 import { BalanceHeader } from "../components/BalanceHeader";
@@ -30,8 +32,9 @@ export function HomeScreen() {
   const caughtUpTo = useSettingsStore((s) => s.settings.caughtUpTo);
   const snoozedTo = useSettingsStore((s) => s.settings.catchUpSnoozedTo);
   const insights = useInsights().data;
+  const soon = useComingUp().data;
   // Coming up already lists regular payments, so Home's one insight is something else.
-  const top = insights?.insights.find((i) => i.kind !== "recurring");
+  const top = insights?.find((i) => i.kind !== "recurring");
 
   const { data } = useLedgerQuery(async () => {
     const { accountService, categoryService, transactionService, budgetService } = container();
@@ -67,6 +70,13 @@ export function HomeScreen() {
 
   const missed = data && !(snoozedTo && data.today < snoozedTo) ? findMissed(data.history, data.oldest, data.today, caughtUpTo) : null;
 
+  const comingUp = soon && (
+    <>
+      <ComingUpCard items={soon.items} toPay={soon.toPay} today={soon.today} />
+      <SuggestionCard suggestions={soon.suggestions} nothingTracked={soon.nothingTracked} />
+    </>
+  );
+
   return (
     <Screen title="Trace" showAdd>
       {!data && (
@@ -80,7 +90,10 @@ export function HomeScreen() {
         <>
           <BalanceHeader accounts={data.accounts} spent={data.spending.spent} />
           {data.empty ? (
-            <EmptyState title="Add your first expense" body="Tap add, type the amount, pick a category. That's it." />
+            <>
+              <EmptyState title="Add your first expense" body="Tap add, type the amount, pick a category. That's it." />
+              {comingUp}
+            </>
           ) : (
             <>
               {missed && <CatchUpCard missed={missed} today={data.today} />}
@@ -88,7 +101,7 @@ export function HomeScreen() {
               <SafeToSpendCard status={data.status} />
               <WeekCard start={data.week.start} today={data.today} byDay={data.week.byDay} />
               <WhereItWentCard />
-              <ComingUpCard upcoming={insights?.upcoming ?? []} today={data.today} />
+              {comingUp}
               {top && <InsightCard insight={top} />}
             </>
           )}

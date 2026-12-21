@@ -78,6 +78,10 @@ export default function RootLayout() {
           // steals scroll-up gestures to close itself.
           options={{ presentation: "transparentModal", animation: "none", contentStyle: { backgroundColor: "transparent" } }}
         />
+        <Stack.Screen
+          name="pay"
+          options={{ presentation: "transparentModal", animation: "none", contentStyle: { backgroundColor: "transparent" } }}
+        />
       </Stack>
       <SnackbarHost />
     </>

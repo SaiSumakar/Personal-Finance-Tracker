@@ -71,7 +71,8 @@ assert.equal(dSettings.hideBalances, "1", "data preferences come from the backup
   await from.txs.recordUnrecorded([{ accountId: from.cash.id, amount: 900_00 }], "2026-11-29", "2026-12-03", 1);
   await from.categories.update(UNRECORDED_ID, { name: "Lost money", kind: "expense", colorIndex: 2 });
   const item = { date: "2026-12-18", amount: 100, categoryId: from.food.id, accountId: from.cash.id, note: "x".repeat(150) };
-  await settingsOf(from).update({ caughtUpTo: "2026-12-03", catchUpDraft: { items: Array(10).fill(item), quiet: ["2026-12-17"] } });
+  await settingsOf(from).update({ caughtUpTo: "2026-12-03", catchUpDraft: { items: Array(10).fill(item), quiet: ["2026-12-17"] }, ignoredRepeats: ["netflix"] });
+  assert.deepEqual((await settingsOf(from).get()).ignoredRepeats, ["netflix"]);
   assert.equal((await settingsOf(from).get()).catchUpDraft.items.length, 10, "the list survives closing the app");
   const copy = parseBackup((await from.backups.export()).text);
 
@@ -80,6 +81,7 @@ assert.equal(dSettings.hideBalances, "1", "data preferences come from the backup
   const there = await settingsOf(restored).get();
   assert.equal(there.caughtUpTo, "2026-12-03");
   assert.deepEqual(there.catchUpDraft, { items: [], quiet: [] });
+  assert.deepEqual(there.ignoredRepeats, []);
 
   const joined = await phone();
   await joined.txs.recordUnrecorded([{ accountId: joined.cash.id, amount: 50_00 }], "2026-12-01", "2026-12-01", 1);

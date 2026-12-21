@@ -1,7 +1,7 @@
 // Run: npm run check. A four-month fixture where every rule has something to say.
 import assert from "node:assert/strict";
 
-const { buildInsights, duePayments, insightWindow, repeatSuggestions, upcomingPayments } = await import("@/domain/insights");
+const { buildInsights, duePayments, insightWindow, repeatSuggestions } = await import("@/domain/insights");
 const { cumulativeSpend } = await import("@/domain/summary");
 
 const e = (date, amount, categoryId, note = null) => ({ type: "expense", amount, categoryId, date, note });
@@ -64,13 +64,6 @@ assert.equal(byKind["no-spend"].title, "10 no-spend days");
 // November kept 72% (60,000 - 16,649); October 39% (60,000 - 36,649)
 assert.equal(byKind.savings.title, "You saved more");
 assert.match(byKind.savings.body, /kept 72% of your income last month, up from 39%/);
-
-// Upcoming: Netflix on 5 Sep, 5 Oct, 5 Nov, 5 Dec → every ~30 days → next about 4 Jan
-assert.deepEqual(upcomingPayments(txs, "2026-12-17"), [{ name: "netflix", amount: 649_00, categoryId: "bills", due: "2027-01-04" }]);
-assert.deepEqual(upcomingPayments(txs, "2026-12-17", 10), [], "beyond the horizon");
-assert.equal(upcomingPayments(txs, "2027-01-08").length, 1, "a few days overdue still shows (maybe not logged yet)");
-assert.deepEqual(upcomingPayments(txs, "2027-01-12"), [], "long overdue: no longer expected");
-assert.deepEqual(upcomingPayments(withNotes, "2026-12-17").map((u) => u.name), ["Rent", "netflix"], "soonest first");
 
 // Suggestions: what looks monthly and isn't tracked or refused, biggest first
 const suggested = (list, today, skip = []) => repeatSuggestions(list, today, new Set(skip)).map((x) => [x.key, x.amount, x.last]);

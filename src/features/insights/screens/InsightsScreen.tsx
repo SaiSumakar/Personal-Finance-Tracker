@@ -38,7 +38,7 @@ export function InsightsScreen() {
   while (ranges.length < FLOW_PERIODS) ranges.unshift(shiftPeriod(period, ranges[0], -1, startDay));
   const previousRange = ranges[FLOW_PERIODS - 2];
 
-  const insights = useInsights().data?.insights.slice(0, MAX_INSIGHTS) ?? [];
+  const insights = useInsights().data?.slice(0, MAX_INSIGHTS) ?? [];
   const refsQuery = useRefs();
   const refs = refsQuery.data;
   const query = useLedgerQuery(

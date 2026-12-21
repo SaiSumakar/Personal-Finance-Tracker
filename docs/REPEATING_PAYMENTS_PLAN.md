@@ -1,6 +1,6 @@
 # Repeating payments: build plan
 
-Screens: `docs/design/repeating-payments.html`. Status: steps 1 to 3 built; steps 4 and 5 to do.
+Screens: `docs/design/repeating-payments.html`. Status: steps 1 to 4 built; step 5 to do.
 
 **Goal:** people say what repeats, Trace suggests what it notices, and one tap records each payment when it is due. Nothing is added to the ledger without a tap.
 
@@ -33,7 +33,7 @@ New table `repeating_payments`:
 
 New nullable column `transactions.repeating_id`, set by Paid and by the add sheet. It keeps a late payment from being mistaken for the next one (rule 6 looks only at entries without it), and it fills "Already paid".
 
-Refused suggestions go in a setting, `ignoredRepeats`. It is left out of backups, because a backup setting is limited to 1,000 characters; after a restore Trace may suggest them again.
+Refused suggestions go in a setting, `ignoredRepeats`. It is left out of backups, because a backup setting is limited to 1,000 characters; after a restore Trace may suggest them again. Deleting a repeating expense adds its name too, or Trace would suggest it straight back.
 
 ## Traps in the current code
 
@@ -72,7 +72,7 @@ Each step is one commit, leaves the app working, and ends with typecheck, lint a
 
 **Done when** you can add rent from the add sheet, see it in the list, edit, pause and delete it.
 
-### 4. Home
+### 4. Home (done)
 - `ComingUpCard`: Paid and Skip on due payments, the 30-day total (expenses only), All.
 - The pay sheet, with "Use ₹15,500 from now on" when the amount changed.
 - The suggestion card, including the first-time version. Remove `upcomingPayments`, which nothing uses after this.

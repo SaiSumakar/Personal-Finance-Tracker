@@ -11,11 +11,13 @@ import { showSnackbar } from "@/components/Snackbar";
 import { container } from "@/di/container";
 import { fromLocalDay, today as todayOf, type LocalDay } from "@/domain/dates";
 import type { RepeatingPayment } from "@/domain/entities/repeating";
+import { noteKey } from "@/domain/entities/transaction";
 import { repeatLabel, repeatOn } from "@/domain/repeating";
 import { bumpLedger, notifyError, useLedgerQuery } from "@/features/ledger/ledger.store";
 import { useRefs } from "@/features/ledger/use-refs";
 import { radius, spacing, type, useColors } from "@/theme";
 
+import { ignoreRepeats } from "../actions";
 import { dueText } from "../due-text";
 
 /** Past payments shown. */
@@ -95,10 +97,16 @@ function Actions({ payment, onClose }: { payment: RepeatingPayment; onClose: () 
       const saved = await container().repeatingService.setPaused(id, !pausedAt, todayOf());
       return saved.pausedAt ? `${name} is paused` : `${name} is back. Next on ${format(fromLocalDay(saved.nextDue), "d MMM")}`;
     });
+  const stop = async () => {
+    // Its history still looks monthly: without this, Home would suggest it straight back.
+    if (payment.type === "expense") await ignoreRepeats([noteKey(name)]);
+    await container().repeatingService.delete(id);
+    return `${name} no longer repeats`;
+  };
   const remove = () =>
     Alert.alert(`Delete ${name}?`, "It stops repeating. Payments you already recorded stay.", [
       { text: "Cancel", style: "cancel" },
-      { text: "Delete", style: "destructive", onPress: () => act(() => container().repeatingService.delete(id).then(() => `${name} no longer repeats`)) },
+      { text: "Delete", style: "destructive", onPress: () => act(stop) },
     ]);
 
   return (

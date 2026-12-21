@@ -286,6 +286,28 @@ await fails(txs.create({ type: "expense", amount: 100, accountId: cash.id, categ
   await repeating.undo(await repeating.pay(netflix.id, "2027-01-05", { date: day, accountId: cash.id }));
   await accounts.setArchived(bank.id, false);
 
+  // Suggestions: what looks monthly, tracked from its last payment on, all or none
+  const monthly = [];
+  for (const [note, categoryId] of [["Gym", home.id], ["Spotify", home.id]])
+    for (const date of ["2027-01-10", "2027-02-10", "2027-03-10"])
+      monthly.push(await txs.create({ type: "expense", amount: note === "Gym" ? 900_00 : 119_00, accountId: bank.id, categoryId, date, note }));
+  const offered = async (ignored = []) => (await repeating.suggestions("2027-03-20", ignored)).suggestions;
+  assert.deepEqual((await offered()).map((s) => s.name), ["Gym", "Spotify"]);
+  assert.deepEqual((await offered(["gym"])).map((s) => s.name), ["Spotify"]);
+  assert.equal((await repeating.suggestions("2027-03-20", [])).nothingTracked, false);
+  const countPayments = async () => (await repeating.list()).length;
+  const tracked = await countPayments();
+  await assert.rejects(repeating.track([...(await offered()), { ...(await offered())[0], name: "Gone", accountId: "nowhere" }]));
+  assert.equal(await countPayments(), tracked, "one bad: none added");
+  const [gym] = await repeating.track((await offered()).slice(0, 1));
+  assert.deepEqual([gym.nextDue, gym.unit, gym.every], ["2027-04-10", "month", 1]);
+  assert.deepEqual((await offered()).map((s) => s.name), ["Spotify"], "tracked: no longer offered");
+  await accounts.setArchived(bank.id, true);
+  assert.deepEqual(await offered(), [], "an archived account can't be tracked");
+  await accounts.setArchived(bank.id, false);
+  await repeating.delete(gym.id);
+  await txs.deleteAll(monthly.map((t) => t.id));
+
   // Delete keeps what was paid, without the link
   await repeating.delete(rent.id);
   assert.equal((await txs.get(linked.transaction.id)).repeatingId, null);

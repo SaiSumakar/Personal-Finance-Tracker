@@ -19,6 +19,7 @@ function parse(key: Key, raw: string | null | undefined): unknown {
     case "lastBackupAt":
       return raw === null ? null : new Date(raw);
     case "catchUpDraft":
+    case "ignoredRepeats":
       try {
         return JSON.parse(raw ?? "");
       } catch {

@@ -6,8 +6,8 @@ import { RepositoryError, storage, ValidationError } from "./errors";
 /** Settings that belong to this phone, not to the data: a restore keeps this phone's values. */
 const DEVICE_SETTINGS = ["lastBackupAt"];
 
-/** An unfinished list, not data: left out of backups (it can also outgrow a setting's size limit there). */
-const NOT_BACKED_UP = ["catchUpDraft"];
+/** Lists that aren't data: left out of backups (they can also outgrow a setting's size limit there). */
+const NOT_BACKED_UP = ["catchUpDraft", "ignoredRepeats"];
 
 export type BackupPreview = {
   file: BackupFile;

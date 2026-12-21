@@ -19,6 +19,8 @@ export type Settings = {
   catchUpSnoozedTo: LocalDay | null;
   /** The unsaved catch-up list, so closing the app doesn't lose it. `quiet`: days marked as no spending. */
   catchUpDraft: { items: CatchUpItem[]; quiet: LocalDay[] };
+  /** Names (as `noteKey`) that look monthly but the person doesn't want to track. */
+  ignoredRepeats: string[];
   /** When the user last exported a backup, for the reminder banner. */
   lastBackupAt: Date | null;
 };
@@ -31,5 +33,6 @@ export const DEFAULT_SETTINGS: Settings = {
   caughtUpTo: null,
   catchUpSnoozedTo: null,
   catchUpDraft: { items: [], quiet: [] },
+  ignoredRepeats: [],
   lastBackupAt: null,
 };

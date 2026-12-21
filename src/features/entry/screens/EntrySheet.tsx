@@ -1,10 +1,11 @@
 import { format } from "date-fns";
 import { router } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
-import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Keyboard, StyleSheet, Text, TextInput, View } from "react-native";
 
 import type { AccountWithBalance } from "@/application/account.service";
 import { Amount, useMoney } from "@/components/Amount";
+import { AmountInput } from "@/components/AmountInput";
 import { Calendar } from "@/components/Calendar";
 import { Button, Chip, Field, IconButton, ListRow, Segmented, useInputColors } from "@/components/controls";
 import { DetailDivider, DetailRow } from "@/components/DetailRow";
@@ -21,14 +22,14 @@ import type { Transaction, TransactionType } from "@/domain/entities/transaction
 import { formatMoney, minorToInput, parseMoney } from "@/domain/money";
 import { nextAfter, repeatLabel } from "@/domain/repeating";
 import { shortBy, topUpAmounts, topUpSource } from "@/domain/top-up";
-import { cleanAmountInput, rankCategories, suggestAccount, suggestCategoryForNote, type HistoryItem } from "@/domain/quick-entry";
+import { rankCategories, suggestAccount, suggestCategoryForNote, type HistoryItem } from "@/domain/quick-entry";
 import { confirmAdded, confirmAddedAll, deleteWithUndo } from "@/features/activity/transaction-actions";
 import { confirmTaken } from "@/features/catch-up/confirm-taken";
 import { bumpLedger, messageOf, useLedgerQuery } from "@/features/ledger/ledger.store";
 import { useRefs, withoutArchived } from "@/features/ledger/use-refs";
 import { RepeatSheet, type Rhythm } from "@/features/repeating/components/RepeatSheet";
 import { TRANSACTION_TYPE_OPTIONS } from "@/features/shared/options";
-import { paletteColor, radius, spacing, tabular, type, useColors } from "@/theme";
+import { paletteColor, radius, spacing, type, useColors } from "@/theme";
 
 import { TopUpQuestion } from "../components/TopUpQuestion";
 
@@ -327,24 +328,14 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
       >
         <Segmented options={TRANSACTION_TYPE_OPTIONS} value={kind} onChange={changeKind} />
 
-        <Pressable accessible={false} onPress={() => amountInput.current?.focus()} style={styles.amountRow}>
-          <Text style={[styles.currency, { color: text ? colors.ink : colors.inkMuted }]}>₹</Text>
-          <TextInput
-            ref={amountInput}
-            accessibilityLabel="Amount"
-            value={text}
-            onChangeText={(t) => {
-              setText(cleanAmountInput(t));
-              setError(null);
-            }}
-            placeholder="0"
-            {...inputColors}
-            keyboardType="decimal-pad"
-            inputMode="decimal"
-            returnKeyType="done"
-            style={[styles.amount, tabular, { color: colors.ink }]}
-          />
-        </Pressable>
+        <AmountInput
+          ref={amountInput}
+          value={text}
+          onChange={(t) => {
+            setText(t);
+            setError(null);
+          }}
+        />
 
         {!isTransfer && (
           <Field label={suggestedId ? "Category · first one matches your note" : "Category"}>
@@ -493,9 +484,6 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
 
 const styles = StyleSheet.create({
   loading: { gap: spacing.lg },
-  amountRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: spacing.xs, paddingVertical: spacing.sm },
-  currency: { fontSize: 32, lineHeight: 40, fontWeight: "500" },
-  amount: { fontSize: 48, lineHeight: 56, fontWeight: "700", minWidth: 48, paddingVertical: 0, textAlign: "center" },
   wrap: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   details: { borderRadius: radius.xl, overflow: "hidden" },
   noteRow: { minHeight: 52, flexDirection: "row", alignItems: "center", gap: spacing.md, paddingHorizontal: spacing.lg },

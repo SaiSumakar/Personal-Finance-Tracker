@@ -1,6 +1,7 @@
 import { addDays, type LocalDay } from "@/domain/dates";
 import type { RepeatingPayment } from "@/domain/entities/repeating";
 import { noteKey, type Transaction } from "@/domain/entities/transaction";
+import { insightWindow, repeatSuggestions, type RepeatSuggestion } from "@/domain/insights";
 import { belongsTo, comingUp, firstOpen, MAX_EARLY_DAYS, nextAfter, resumeFrom, type Due } from "@/domain/repeating";
 import type { AccountRepository } from "@/domain/repositories/account.repository";
 import type { CategoryRepository } from "@/domain/repositories/category.repository";
@@ -49,6 +50,39 @@ export class RepeatingService {
     const payments = await this.list();
     const logged = await this.logged(payments, today);
     return payments.map((payment) => ({ payment, due: firstOpen(payment, logged) })).sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : 0));
+  }
+
+  /** Payments that look monthly but aren't tracked or in `ignored`, and can be tracked as they are. */
+  async suggestions(today: LocalDay, ignored: string[]): Promise<{ suggestions: RepeatSuggestion[]; nothingTracked: boolean }> {
+    const { transactions, accounts, categories } = this.repositories;
+    const [payments, history, usableAccounts, usableCategories] = await Promise.all([
+      this.list(),
+      storage(() => transactions.list({ range: insightWindow(today, 1), types: ["expense"] }), "Couldn't load your transactions."),
+      storage(() => accounts.list(), "Couldn't load your accounts."),
+      storage(() => categories.list(), "Couldn't load your categories."),
+    ]);
+    // Both lists leave out archived items, which can't take new entries.
+    const usable = new Set([...usableAccounts, ...usableCategories].map((x) => x.id));
+    const skip = new Set([...ignored, ...payments.filter((p) => p.type === "expense").map((p) => noteKey(p.name))]);
+    return {
+      suggestions: repeatSuggestions(history, today, skip).filter((s) => usable.has(s.accountId ?? "") && usable.has(s.categoryId ?? "")),
+      nothingTracked: payments.length === 0,
+    };
+  }
+
+  /** Tracks suggestions as monthly, continuing from the last payment: all or none. */
+  async track(suggestions: RepeatSuggestion[]): Promise<RepeatingPayment[]> {
+    const added: RepeatingPayment[] = [];
+    try {
+      for (const { name, amount, accountId, categoryId, last } of suggestions) {
+        const input = { type: "expense", name, amount, accountId, categoryId, unit: "month", every: 1, start: last };
+        added.push((await this.createPaid(input, false)).payment);
+      }
+    } catch (e) {
+      for (const p of added) await this.delete(p.id);
+      throw e;
+    }
+    return added;
   }
 
   /** What was already paid (or received) for it, newest first. */

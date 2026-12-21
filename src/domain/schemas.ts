@@ -118,6 +118,7 @@ export const settingsUpdateSchema = z
       items: z.array(z.strictObject({ date: day, amount, categoryId: id, accountId: id, note })),
       quiet: z.array(day),
     }),
+    ignoredRepeats: z.array(z.string()),
     lastBackupAt: z.date().nullable(),
   })
   .partial();

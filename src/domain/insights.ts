@@ -110,14 +110,6 @@ export type Upcoming = { name: string; amount: number; categoryId: string | null
 /** How far back a missed payment still shows (it may just not be logged yet). */
 const OVERDUE_GRACE_DAYS = 5;
 
-/** Regular payments expected in the next `horizon` days (or a few days overdue), soonest first. */
-export function upcomingPayments(txs: Tx[], today: LocalDay, horizon = 30): Upcoming[] {
-  return findRecurring(txs)
-    .map((r) => ({ name: r.name, amount: r.amount, categoryId: r.categoryId, due: addDays(r.last, r.gap) }))
-    .filter((u) => daysBetween(today, u.due) >= -OVERDUE_GRACE_DAYS && daysBetween(today, u.due) <= horizon)
-    .sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : b.amount - a.amount));
-}
-
 export type RepeatSuggestion = { key: string; name: string; amount: number; categoryId: string | null; accountId?: string; last: LocalDay };
 
 /**
