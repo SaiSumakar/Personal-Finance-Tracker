@@ -99,6 +99,22 @@ assert.equal(r.monthlyCost([{ ...rent, amount: 349_00, unit: "day", every: 28 }]
 assert.equal(r.repeatLabel({ unit: "month", every: 1 }), "Every month");
 assert.equal(r.repeatLabel({ unit: "day", every: 28 }), "Every 28 days");
 
+assert.equal(r.repeatOn({ unit: "week", every: 1, start: "2026-12-21" }), "On Mondays");
+assert.equal(r.repeatOn({ unit: "month", every: 1, start: "2026-12-21" }), "On the 21st");
+assert.equal(r.repeatOn({ unit: "month", every: 1, start: "2026-12-31" }), "On the 31st, or the last day");
+assert.equal(r.repeatOn({ unit: "year", every: 1, start: "2026-12-21" }), "On 21 December");
+assert.equal(r.repeatOn({ unit: "day", every: 28, start: "2026-12-21" }), "");
+
+// The next open date looks past ones logged by hand, however far off
+assert.equal(r.firstOpen(rent, []), "2026-12-21");
+assert.equal(r.firstOpen(rent, [paid("2026-12-20"), paid("2027-01-21")]), "2027-02-21");
+assert.equal(r.firstOpen(insurance, []), "2027-03-12");
+
+// Its history: linked ones whatever their note, others by name
+assert.equal(r.belongsTo(rent, paid("2026-12-01", { note: "changed", repeatingId: "rent" })), true);
+assert.equal(r.belongsTo(rent, paid("2026-12-01", { repeatingId: "other" })), false);
+assert.equal(r.belongsTo(rent, paid("2020-12-01", { amount: 1 })), true);
+
 // What a person can save
 const input = { type: "expense", name: " Rent ", amount: 100, accountId: "a", categoryId: "c", unit: "month", every: 1, start: "2026-12-21" };
 assert.deepEqual(repeatingInputSchema.parse(input), { ...input, name: "Rent", toAccountId: null });

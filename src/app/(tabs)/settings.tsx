@@ -39,6 +39,7 @@ export default function SettingsRoute() {
         <ListRow left={rowIcon("wallet")} title="Accounts" subtitle="Cash, bank, cards, wallets" onPress={() => router.push("/accounts")} />
         <ListRow left={rowIcon("category")} title="Categories" subtitle="Rename, recolor, merge" onPress={() => router.push("/categories")} />
         <ListRow left={rowIcon("budget")} title="Budgets" subtitle="Monthly budget and the day your month starts" onPress={() => router.push("/budgets")} />
+        <ListRow left={rowIcon("repeat")} title="Repeating payments" subtitle="Rent, subscriptions, salary" onPress={() => router.push("/repeating")} />
       </Group>
 
       <Group title="App">

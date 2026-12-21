@@ -1,3 +1,4 @@
+import { format } from "date-fns";
 import { router } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
@@ -6,35 +7,33 @@ import type { AccountWithBalance } from "@/application/account.service";
 import { Amount, useMoney } from "@/components/Amount";
 import { Calendar } from "@/components/Calendar";
 import { Button, Chip, Field, IconButton, ListRow, Segmented, useInputColors } from "@/components/controls";
-import { Icon, type IconName } from "@/components/Icon";
+import { DetailDivider, DetailRow } from "@/components/DetailRow";
+import { Icon } from "@/components/Icon";
 import { PickerSheet } from "@/components/PickerSheet";
 import { Sheet } from "@/components/Sheet";
 import { Bone, Skeleton } from "@/components/Skeleton";
 import { showSnackbar } from "@/components/Snackbar";
 import { container } from "@/di/container";
 import { unrecordedFor, UNRECORDED_ID } from "@/domain/catch-up";
-import { addDays, dayLabel, today as todayOf, type LocalDay } from "@/domain/dates";
+import { addDays, dayLabel, fromLocalDay, today as todayOf, type LocalDay } from "@/domain/dates";
 import type { Category } from "@/domain/entities/category";
 import type { Transaction, TransactionType } from "@/domain/entities/transaction";
 import { formatMoney, minorToInput, parseMoney } from "@/domain/money";
+import { nextAfter, repeatLabel } from "@/domain/repeating";
 import { shortBy, topUpAmounts, topUpSource } from "@/domain/top-up";
 import { cleanAmountInput, rankCategories, suggestAccount, suggestCategoryForNote, type HistoryItem } from "@/domain/quick-entry";
 import { confirmAdded, confirmAddedAll, deleteWithUndo } from "@/features/activity/transaction-actions";
 import { confirmTaken } from "@/features/catch-up/confirm-taken";
 import { bumpLedger, messageOf, useLedgerQuery } from "@/features/ledger/ledger.store";
 import { useRefs, withoutArchived } from "@/features/ledger/use-refs";
+import { RepeatSheet, type Rhythm } from "@/features/repeating/components/RepeatSheet";
+import { TRANSACTION_TYPE_OPTIONS } from "@/features/shared/options";
 import { paletteColor, radius, spacing, tabular, type, useColors } from "@/theme";
 
 import { TopUpQuestion } from "../components/TopUpQuestion";
 
 /** Category chips shown before "More". */
 const TOP_CATEGORIES = 5;
-
-const TYPES = [
-  { value: "expense", label: "Expense" },
-  { value: "income", label: "Income" },
-  { value: "transfer", label: "Transfer" },
-] as const;
 
 const SAVE_LABEL: Record<TransactionType, string> = { expense: "Save expense", income: "Save income", transfer: "Move money" };
 
@@ -128,17 +127,19 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
   );
   const [date, setDate] = useState<LocalDay>(existing?.date ?? today);
   const [note, setNote] = useState(existing?.note ?? "");
+  const [repeat, setRepeat] = useState<Rhythm | null>(null);
   const [takeUnrecorded, setTakeUnrecorded] = useState(true);
   // Money added to the account this is paid from. Tied to that account: another one starts empty.
   const [topUp, setTopUp] = useState<{ to: string | null; text: string; from: string | null }>({ to: null, text: "", from: null });
   const [showAll, setShowAll] = useState(false);
-  const [picker, setPicker] = useState<"from" | "to" | "date" | "topUp" | null>(null);
+  const [picker, setPicker] = useState<"from" | "to" | "date" | "topUp" | "repeat" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   // Blocks a second save from a quick double tap, before `saving` has re-rendered.
   const busy = useRef(false);
 
   const amountInput = useRef<ComponentRef<typeof TextInput>>(null);
+  const noteInput = useRef<ComponentRef<typeof TextInput>>(null);
   useEffect(() => {
     if (editing) return;
     // autoFocus fires before the sheet has risen; focus once it is up.
@@ -200,7 +201,7 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
     if (!accountTouched) setAccountId(suggestAccount(cid, history, activeAccountIds));
   };
 
-  const openPicker = (which: "from" | "to" | "date" | "topUp") => {
+  const openPicker = (which: "from" | "to" | "date" | "topUp" | "repeat") => {
     Keyboard.dismiss();
     setPicker(which);
   };
@@ -214,19 +215,40 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
       ? { type: kind, amount, accountId, toAccountId, date, note }
       : { type: kind, amount, accountId, categoryId, date, note };
 
+    if (repeat && !note.trim()) {
+      noteInput.current?.focus();
+      return setError("Add a note to name what repeats, like Rent.");
+    }
     if (topUpAmount && !topUpFrom) return setError("Pick where the added money came from.");
     const what = isTransfer ? `moved to ${accountName(toAccountId)}` : (data.categories.find((c) => c.id === categoryId)?.name ?? "");
+
+    const { transactionService, repeatingService } = container();
+    const { note: _note, date: start, ...movement } = input;
+    const repeating = repeat && { ...movement, name: note, ...repeat, start };
+    const next = repeat ? `. Next on ${format(fromLocalDay(nextAfter({ ...repeat, start }, start)), "d MMM")}` : "";
+    let undoRepeat: (() => Promise<void>) | undefined;
 
     busy.current = true;
     setSaving(true);
     setError(null);
     try {
-      const { transactionService } = container();
+      if (repeating) {
+        // Saved in a way of its own below: what repeats goes in first, and comes out if that fails.
+        const separately = (leftover && takeUnrecorded) || !!topUpAmount;
+        const { payment, transaction } = await repeatingService.createPaid(repeating, !separately);
+        undoRepeat = () => repeatingService.delete(payment.id);
+        if (transaction) {
+          Keyboard.dismiss();
+          close();
+          confirmAddedAll([transaction], `${formatMoney(amount)} · ${what}${next}`, undoRepeat);
+          return;
+        }
+      }
       if (leftover && takeUnrecorded) {
         const taken = await transactionService.takeFromUnrecorded(leftover.id, input, true);
         Keyboard.dismiss();
         close();
-        confirmTaken(taken, what);
+        confirmTaken(taken, `${what}${next}`, undoRepeat);
         return;
       }
       if (topUpAmount) {
@@ -236,7 +258,7 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
         ]);
         Keyboard.dismiss();
         close();
-        confirmAddedAll(saved, `${money(amount)} · ${what}, and ${money(topUpAmount)} added to ${accountName(accountId)}`);
+        confirmAddedAll(saved, `${money(amount)} · ${what}, and ${money(topUpAmount)} added to ${accountName(accountId)}${next}`, undoRepeat);
         return;
       }
       const saved = existing ? await transactionService.update(existing.id, input) : await transactionService.create(input);
@@ -249,6 +271,7 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
         confirmAdded(saved, `${formatMoney(amount)} · ${what}`);
       }
     } catch (e) {
+      await undoRepeat?.().catch(() => {});
       busy.current = false;
       setError(messageOf(e));
       setSaving(false);
@@ -302,7 +325,7 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
           </View>
         }
       >
-        <Segmented options={TYPES} value={kind} onChange={changeKind} />
+        <Segmented options={TRANSACTION_TYPE_OPTIONS} value={kind} onChange={changeKind} />
 
         <Pressable accessible={false} onPress={() => amountInput.current?.focus()} style={styles.amountRow}>
           <Text style={[styles.currency, { color: text ? colors.ink : colors.inkMuted }]}>₹</Text>
@@ -367,7 +390,7 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
           />
           {isTransfer && (
             <>
-              <Divider />
+              <DetailDivider />
               <DetailRow
                 icon="transfer"
                 label="To"
@@ -376,14 +399,21 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
               />
             </>
           )}
-          <Divider />
+          <DetailDivider />
           <DetailRow icon="calendar" label="Date" value={dayLabel(date, today)} onPress={() => openPicker("date")} />
-          <Divider />
-          <View style={styles.detail}>
+          {!editing && (
+            <>
+              <DetailDivider />
+              <DetailRow icon="repeat" label="Repeat" value={repeat ? repeatLabel(repeat) : "Never"} active={repeat !== null} onPress={() => openPicker("repeat")} />
+            </>
+          )}
+          <DetailDivider />
+          <View style={styles.noteRow}>
             <Icon name="note" color={colors.inkMuted} size={20} />
             <TextInput
+              ref={noteInput}
               accessibilityLabel="Note"
-              placeholder="Add a note"
+              placeholder={repeat ? "Name it, e.g. Rent" : "Add a note"}
               {...inputColors}
               value={note}
               onChangeText={setNote}
@@ -433,6 +463,7 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
         onPick={(from) => setTopUp({ to: accountId, text: topUpText, from })}
         onClose={() => setPicker(null)}
       />
+      <RepeatSheet open={picker === "repeat"} value={repeat} start={date} allowNever onPick={setRepeat} onClose={() => setPicker(null)} />
       <Sheet open={picker === "date"} onClose={() => setPicker(null)} title="Date">
         <View style={styles.quickDays}>
           {[today, addDays(today, -1)].map((d) => (
@@ -460,31 +491,6 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
   );
 }
 
-function DetailRow({ icon, label, value, onPress }: { icon: IconName; label: string; value: string; onPress: () => void }) {
-  const colors = useColors();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${label}: ${value}`}
-      android_ripple={{ color: colors.track }}
-      onPress={onPress}
-      style={styles.detail}
-    >
-      <Icon name={icon} color={colors.inkMuted} size={20} />
-      <Text style={[type.body, { color: colors.inkMuted }]}>{label}</Text>
-      <Text numberOfLines={1} style={[type.body, styles.detailValue, { color: colors.ink }]}>
-        {value}
-      </Text>
-      <Icon name="chevron" color={colors.inkMuted} size={18} />
-    </Pressable>
-  );
-}
-
-function Divider() {
-  const colors = useColors();
-  return <View style={[styles.divider, { backgroundColor: colors.line }]} />;
-}
-
 const styles = StyleSheet.create({
   loading: { gap: spacing.lg },
   amountRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: spacing.xs, paddingVertical: spacing.sm },
@@ -492,10 +498,8 @@ const styles = StyleSheet.create({
   amount: { fontSize: 48, lineHeight: 56, fontWeight: "700", minWidth: 48, paddingVertical: 0, textAlign: "center" },
   wrap: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   details: { borderRadius: radius.xl, overflow: "hidden" },
-  detail: { minHeight: 52, flexDirection: "row", alignItems: "center", gap: spacing.md, paddingHorizontal: spacing.lg },
-  detailValue: { flex: 1, textAlign: "right", fontWeight: "500" },
+  noteRow: { minHeight: 52, flexDirection: "row", alignItems: "center", gap: spacing.md, paddingHorizontal: spacing.lg },
   noteInput: { flex: 1, minHeight: 52, paddingVertical: 0, paddingHorizontal: 0 },
-  divider: { height: StyleSheet.hairlineWidth, marginLeft: spacing.lg + 20 + spacing.md },
   leftover: { marginHorizontal: -spacing.lg },
   footer: { gap: spacing.sm },
   quickDays: { flexDirection: "row", gap: spacing.sm },

@@ -6,6 +6,12 @@ export const PERIOD_OPTIONS = [
   { value: "year", label: "Year" },
 ] as const;
 
+export const TRANSACTION_TYPE_OPTIONS = [
+  { value: "expense", label: "Expense" },
+  { value: "income", label: "Income" },
+  { value: "transfer", label: "Transfer" },
+] as const;
+
 export const CATEGORY_KIND_OPTIONS = [
   { value: "expense", label: "Expense" },
   { value: "income", label: "Income" },

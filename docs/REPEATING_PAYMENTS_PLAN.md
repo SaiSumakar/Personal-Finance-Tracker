@@ -1,6 +1,6 @@
 # Repeating payments: build plan
 
-Screens: `docs/design/repeating-payments.html`. Status: steps 1 and 2 built; steps 3 to 5 to do.
+Screens: `docs/design/repeating-payments.html`. Status: steps 1 to 3 built; steps 4 and 5 to do.
 
 **Goal:** people say what repeats, Trace suggests what it notices, and one tap records each payment when it is due. Nothing is added to the ledger without a tap.
 
@@ -64,7 +64,7 @@ Each step is one commit, leaves the app working, and ends with typecheck, lint a
 
 **Done when** the checks cover: Paid is all or nothing, Undo restores both parts, a version 2 file still restores, export then replace gives identical data, merging twice adds nothing, and a category merge moves its repeating payments.
 
-### 3. Adding and managing
+### 3. Adding and managing (done)
 - Add sheet: the **Repeat** row (new entries only) and the Repeat sheet. The transaction and the repeating payment are saved together, with one Undo.
 - `src/app/repeating/index.tsx` (list and total) and `[id].tsx` (add and edit form), linked from Settings → Money.
 - The one-payment sheet: details, past payments, Edit, Pause, Delete.
@@ -90,6 +90,6 @@ Phone reminders, adding payments automatically, taking bills out of Safe to spen
 
 ## Known limits
 
-- Two payments with the same name and type (two "Recharge") can settle each other when their amounts are close. Give them different names.
+- Two repeating payments of one type can't share a name (two "Recharge"): they would settle each other's dates. Trace asks for another name.
 - Deleting a payment recorded with **Paid** later, from Activity, doesn't make it due again.
 - After a long break, a weekly payment takes one tap per missed week, unless it is caught up in Catch up.

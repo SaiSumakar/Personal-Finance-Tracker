@@ -15,12 +15,12 @@ import { spacing, type, useColors } from "@/theme";
 /** After adding `added`: refreshes the ledger and offers Undo, which deletes it again. */
 export const confirmAdded = (added: Transaction, message: string) => confirmAddedAll([added], message);
 
-/** The same for several saved together: one Undo takes them all back. */
-export function confirmAddedAll(added: Transaction[], message: string) {
+/** The same for several saved together: one Undo takes them all back, `alsoUndo` included. */
+export function confirmAddedAll(added: Transaction[], message: string, alsoUndo?: () => Promise<void>) {
   bumpLedger();
   showSnackbar(message, {
     label: "Undo",
-    onPress: () => container().transactionService.deleteAll(added.map((t) => t.id)).then(bumpLedger).catch(notifyError),
+    onPress: () => container().transactionService.deleteAll(added.map((t) => t.id)).then(alsoUndo).then(bumpLedger).catch(notifyError),
   });
 }
 

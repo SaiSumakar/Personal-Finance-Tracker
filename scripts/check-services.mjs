@@ -188,6 +188,13 @@ await fails(txs.create({ type: "expense", amount: 100, accountId: cash.id, categ
   assert.equal(rent.nextDue, "2026-12-31", "the first date is still to pay");
   assert.deepEqual(await dueOn("2027-02-28"), [["2026-12-31", 2]]);
 
+  // One name each, whatever the case; the same name is fine for another type
+  await fails(repeating.create({ ...rentInput, name: " RENT " }), ValidationError, "name");
+  await repeating.update(rent.id, rentInput, false);
+  const got = await repeating.create({ ...rentInput, type: "income", categoryId: salary.id });
+  assert.deepEqual((await repeating.listWithDue("2026-12-31")).map((i) => i.due), ["2026-12-31", "2026-12-31"]);
+  await repeating.delete(got.id);
+
   // Paid: the transaction and the next date land together; Undo takes both back
   const before = await balance();
   const count = async () => (await txs.list()).length;
@@ -200,6 +207,7 @@ await fails(txs.create({ type: "expense", amount: 100, accountId: cash.id, categ
   await fails(repeating.pay(rent.id, "2026-12-31", { date: "2027-01-02" }), ConflictError);
   assert.equal(await repo.settle({ id: rent.id, from: "2026-12-31", to: "2027-01-31", transaction: { ...paid.transaction } }), null, "the date moved on meanwhile");
   assert.equal(await count(), had + 1);
+  assert.deepEqual((await repeating.past(rent)).map((t) => t.id), [paid.transaction.id]);
   await repeating.undo(paid);
   assert.deepEqual([await balance(), await count(), (await repeating.get(rent.id)).nextDue], [before, had, "2026-12-31"]);
 
@@ -245,8 +253,11 @@ await fails(txs.create({ type: "expense", amount: 100, accountId: cash.id, categ
   assert.equal((await repeating.setPaused(rent.id, false, "2027-04-10")).nextDue, "2027-04-30");
 
   // Edit: the name keeps the dates; a new rhythm starts on its first date
-  assert.equal((await repeating.update(rent.id, { ...rentInput, name: "House rent" })).nextDue, "2027-04-30");
-  assert.equal((await repeating.update(rent.id, { ...rentInput, unit: "week", start: "2027-05-03" })).nextDue, "2027-05-03");
+  assert.equal((await repeating.update(rent.id, { ...rentInput, name: "House rent" }, false)).nextDue, "2027-04-30");
+  assert.equal((await repeating.update(rent.id, { ...rentInput, unit: "week", start: "2027-05-03" }, true)).nextDue, "2027-05-03");
+  // Back to the date it was first counted from is a change too
+  await repeating.skip(rent.id, "2027-05-03");
+  assert.equal((await repeating.update(rent.id, { ...rentInput, unit: "week", start: "2027-05-03" }, true)).nextDue, "2027-05-03");
 
   // In use: its account and category can't be deleted or change kind; a merge moves it
   const spare = await accounts.create({ name: "Spare", type: "bank" });

@@ -1,6 +1,6 @@
 // Repeating payments: when they fall due, and which are settled already. Pure: no database.
 
-import { addMonths } from "date-fns";
+import { addMonths, format } from "date-fns";
 
 import { addDays, daysBetween, fromLocalDay, toLocalDay, type LocalDay } from "./dates";
 import type { Repeat, RepeatingPayment, RepeatUnit } from "./entities/repeating";
@@ -43,9 +43,9 @@ type Logged = Pick<Transaction, "type" | "amount" | "date" | "note"> & { repeati
  * The dates up to and including `until` that still need paying, oldest first. A date is settled by
  * a payment logged by hand: same type and name, a close amount, and dated from a few days before
  * it until the next date's turn. One recorded through a repeating payment (`repeatingId`) has
- * already moved `nextDue`, so it never settles a second date.
+ * already moved `nextDue`, so it never settles a second date. Stops after `limit` dates.
  */
-export function openDates(payment: RepeatingPayment, logged: Logged[], until: LocalDay): LocalDay[] {
+export function openDates(payment: RepeatingPayment, logged: Logged[], until: LocalDay, limit = Infinity): LocalDay[] {
   const early = Math.min(MAX_EARLY_DAYS, Math.floor((payment.every * SHORTEST[payment.unit]) / 3));
   const name = noteKey(payment.name);
   const matches = logged.filter(
@@ -56,7 +56,7 @@ export function openDates(payment: RepeatingPayment, logged: Logged[], until: Lo
       Math.abs(t.amount - payment.amount) <= payment.amount * AMOUNT_TOLERANCE,
   );
   const open: LocalDay[] = [];
-  for (let due = payment.nextDue; due <= until; ) {
+  for (let due = payment.nextDue; due <= until && open.length < limit; ) {
     const next = nextAfter(payment, due);
     const from = addDays(due, -early);
     const to = addDays(next, -early);
@@ -65,6 +65,13 @@ export function openDates(payment: RepeatingPayment, logged: Logged[], until: Lo
   }
   return open;
 }
+
+/** The oldest date that still needs paying, however far off. */
+export const firstOpen = (payment: RepeatingPayment, logged: Logged[]): LocalDay => openDates(payment, logged, "9999-12-31", 1)[0];
+
+/** Whether a transaction is one of this payment's: recorded through it, or logged by hand under its name. */
+export const belongsTo = (payment: Pick<RepeatingPayment, "id" | "type" | "name">, t: Logged): boolean =>
+  t.repeatingId ? t.repeatingId === payment.id : t.type === payment.type && noteKey(t.note) === noteKey(payment.name);
 
 export type Due = {
   payment: RepeatingPayment;
@@ -105,3 +112,12 @@ export function monthlyCost(payments: RepeatingPayment[]): number {
 
 /** "Every month", "Every 28 days". */
 export const repeatLabel = ({ unit, every }: Pick<Repeat, "unit" | "every">) => (every === 1 ? `Every ${unit}` : `Every ${every} ${unit}s`);
+
+/** The day it falls on: "On Mondays", "On the 21st", "On 21 December". "" for a gap of its own. */
+export function repeatOn({ unit, every, start }: Repeat): string {
+  if (every !== 1 || unit === "day") return "";
+  const date = fromLocalDay(start);
+  if (unit === "week") return `On ${format(date, "EEEE")}s`;
+  if (unit === "year") return `On ${format(date, "d MMMM")}`;
+  return `On the ${format(date, "do")}${date.getDate() > 28 ? ", or the last day" : ""}`;
+}

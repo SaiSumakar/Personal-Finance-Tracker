@@ -65,14 +65,26 @@ export function Button({ label, onPress, variant = "filled", icon, disabled = fa
   );
 }
 
+type IconButtonProps = {
+  icon: IconName;
+  label: string;
+  onPress: () => void;
+  onLongPress?: () => void;
+  onPressOut?: () => void;
+  color?: string;
+  tone?: "plain" | "tonal";
+};
+
 /** A round 48dp button holding one icon, e.g. close or delete in a sheet header. */
-export function IconButton({ icon, label, onPress, color, tone = "plain" }: { icon: IconName; label: string; onPress: () => void; color?: string; tone?: "plain" | "tonal" }) {
+export function IconButton({ icon, label, onPress, onLongPress, onPressOut, color, tone = "plain" }: IconButtonProps) {
   const colors = useColors();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
+      onLongPress={onLongPress}
+      onPressOut={onPressOut}
       android_ripple={{ color: colors.track, borderless: true, radius: touchTarget / 2 }}
       hitSlop={4}
       style={({ pressed }) => [

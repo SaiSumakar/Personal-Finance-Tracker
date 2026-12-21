@@ -1,14 +1,14 @@
 import { addDays, type LocalDay } from "@/domain/dates";
 import type { RepeatingPayment } from "@/domain/entities/repeating";
-import type { Transaction } from "@/domain/entities/transaction";
-import { comingUp, MAX_EARLY_DAYS, nextAfter, resumeFrom, type Due } from "@/domain/repeating";
+import { noteKey, type Transaction } from "@/domain/entities/transaction";
+import { belongsTo, comingUp, firstOpen, MAX_EARLY_DAYS, nextAfter, resumeFrom, type Due } from "@/domain/repeating";
 import type { AccountRepository } from "@/domain/repositories/account.repository";
 import type { CategoryRepository } from "@/domain/repositories/category.repository";
 import type { RepeatingRepository } from "@/domain/repositories/repeating.repository";
 import type { TransactionRepository } from "@/domain/repositories/transaction.repository";
 import { repeatingInputSchema, transactionInputSchema, type RepeatingInput, type TransactionInput } from "@/domain/schemas";
 
-import { ConflictError, NotFoundError, parseInput, storage } from "./errors";
+import { ConflictError, fieldError, NotFoundError, parseInput, storage } from "./errors";
 import { checkReferences } from "./references";
 
 /** What `pay` or `skip` did, for Undo. */
@@ -41,25 +41,32 @@ export class RepeatingService {
   /** What is due, late, or comes up in the next 30 days. */
   async comingUp(today: LocalDay): Promise<{ items: Due[]; toPay: number }> {
     const active = (await this.list()).filter((p) => !p.pausedAt);
-    if (active.length === 0) return { items: [], toPay: 0 };
-    const oldest = active.reduce((min, p) => (p.nextDue < min ? p.nextDue : min), today);
-    const range = { start: addDays(oldest, -MAX_EARLY_DAYS), end: addDays(today, 1) };
-    const logged = await storage(() => this.repositories.transactions.list({ range }), "Couldn't load your transactions.");
-    return comingUp(active, logged, today);
+    return comingUp(active, await this.logged(active, today), today);
+  }
+
+  /** Every repeating payment with its oldest open date, soonest first. */
+  async listWithDue(today: LocalDay): Promise<{ payment: RepeatingPayment; due: LocalDay }[]> {
+    const payments = await this.list();
+    const logged = await this.logged(payments, today);
+    return payments.map((payment) => ({ payment, due: firstOpen(payment, logged) })).sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : 0));
+  }
+
+  /** What was already paid (or received) for it, newest first. */
+  async past(payment: RepeatingPayment): Promise<Transaction[]> {
+    const all = await storage(() => this.repositories.transactions.list({ types: [payment.type] }), "Couldn't load your transactions.");
+    return all.filter((t) => belongsTo(payment, t));
   }
 
   /** Starts on `start`, which is the first date to pay. */
   async create(raw: unknown): Promise<RepeatingPayment> {
-    const input = parseInput(repeatingInputSchema, raw);
-    await checkReferences(this.repositories, input, null);
+    const input = await this.checked(raw, null);
     const { payment } = await storage(() => this.repositories.repeating.create({ ...input, nextDue: input.start }), "Couldn't save the repeating payment.");
     return payment;
   }
 
   /** `start` was already paid: continues from the date after it. With `record`, that first payment is saved too. */
   async createPaid(raw: unknown, record: boolean): Promise<{ payment: RepeatingPayment; transaction: Transaction | null }> {
-    const input = parseInput(repeatingInputSchema, raw);
-    await checkReferences(this.repositories, input, null);
+    const input = await this.checked(raw, null);
     const first = record ? transactionOf(input, input.start) : undefined;
     return storage(
       () => this.repositories.repeating.create({ ...input, nextDue: nextAfter(input, input.start) }, first),
@@ -67,13 +74,12 @@ export class RepeatingService {
     );
   }
 
-  /** Changing how it repeats makes `start` the next date to pay; anything else keeps the dates. */
-  async update(id: string, raw: unknown): Promise<RepeatingPayment> {
+  /** With `newDates`, `start` is the next date to pay; without, the dates stay as they are. */
+  async update(id: string, raw: unknown, newDates: boolean): Promise<RepeatingPayment> {
     const existing = await this.get(id);
-    const input = parseInput(repeatingInputSchema, raw);
-    await checkReferences(this.repositories, input, existing);
-    const moved = input.unit !== existing.unit || input.every !== existing.every || input.start !== existing.start;
-    return this.save(id, { ...input, nextDue: moved ? input.start : existing.nextDue });
+    const input = await this.checked(raw, existing);
+    const { unit, every, start } = existing;
+    return this.save(id, newDates ? { ...input, nextDue: input.start } : { ...input, unit, every, start });
   }
 
   async setPaused(id: string, paused: boolean, today: LocalDay): Promise<RepeatingPayment> {
@@ -110,6 +116,23 @@ export class RepeatingService {
   /** Its past transactions stay. `alsoTransactions` is for undoing `createPaid`. */
   async delete(id: string, alsoTransactions: string[] = []): Promise<void> {
     await storage(() => this.repositories.repeating.delete(id, alsoTransactions), "Couldn't delete the repeating payment.");
+  }
+
+  /** The transactions that can settle a date of one of these. */
+  private async logged(payments: RepeatingPayment[], today: LocalDay): Promise<Transaction[]> {
+    if (payments.length === 0) return [];
+    const oldest = payments.reduce((min, p) => (p.nextDue < min ? p.nextDue : min), today);
+    const range = { start: addDays(oldest, -MAX_EARLY_DAYS), end: addDays(today, 1) };
+    return storage(() => this.repositories.transactions.list({ range }), "Couldn't load your transactions.");
+  }
+
+  /** Two with one name and type would settle each other's dates, so the name must be free. */
+  private async checked(raw: unknown, existing: RepeatingPayment | null): Promise<RepeatingInput> {
+    const input = parseInput(repeatingInputSchema, raw);
+    await checkReferences(this.repositories, input, existing);
+    const clash = (await this.list()).find((p) => p.id !== existing?.id && p.type === input.type && noteKey(p.name) === noteKey(input.name));
+    if (clash) throw fieldError("name", `${clash.name} already repeats. Use another name, or edit that one.`);
+    return input;
   }
 
   private async settle(before: RepeatingPayment, due: LocalDay, transaction?: TransactionInput, amount?: number): Promise<Settled> {
