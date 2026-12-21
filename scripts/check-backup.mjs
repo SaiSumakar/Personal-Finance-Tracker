@@ -8,6 +8,7 @@ const { SQLiteCategoryRepository } = await import("@/infrastructure/database/rep
 const { SQLiteTransactionRepository } = await import("@/infrastructure/database/repositories/sqlite-transaction.repository");
 const { SQLiteBudgetRepository } = await import("@/infrastructure/database/repositories/sqlite-budget.repository");
 const { SQLiteBackupRepository } = await import("@/infrastructure/database/repositories/sqlite-backup.repository");
+const { SQLiteRepeatingRepository } = await import("@/infrastructure/database/repositories/sqlite-repeating.repository");
 const { seedOnce } = await import("@/infrastructure/database/seed");
 const { TransactionService } = await import("@/application/transaction.service");
 const { BackupService } = await import("@/application/backup.service");
@@ -20,7 +21,7 @@ async function phone() {
   await seedOnce(ds);
   const accounts = new SQLiteAccountRepository(ds);
   const categories = new SQLiteCategoryRepository(ds);
-  const txs = new TransactionService({ transactions: new SQLiteTransactionRepository(ds), accounts, categories });
+  const txs = new TransactionService({ transactions: new SQLiteTransactionRepository(ds), accounts, categories, repeating: new SQLiteRepeatingRepository(ds) });
   const repo = new SQLiteBackupRepository(ds);
   const [cash] = await accounts.list();
   const food = (await categories.list({ kind: "expense" })).find((c) => c.name === "Food");
@@ -116,7 +117,6 @@ assert.deepEqual(await ledger(c.repo), merged, "merging twice changes nothing");
 // --- Repeating payments: round trip, merge, older files and damaged ones
 {
   const { RepeatingService } = await import("@/application/repeating.service");
-  const { SQLiteRepeatingRepository } = await import("@/infrastructure/database/repositories/sqlite-repeating.repository");
   const repeating = (p) =>
     new RepeatingService({ repeating: new SQLiteRepeatingRepository(p.ds), transactions: new SQLiteTransactionRepository(p.ds), accounts: p.accounts, categories: p.categories });
   const rentOn = (p, name = "Rent") => ({ type: "expense", name, amount: 15_000_00, accountId: p.cash.id, categoryId: p.food.id, unit: "month", every: 1, start: "2026-11-21" });
@@ -142,7 +142,7 @@ assert.deepEqual(await ledger(c.repo), merged, "merging twice changes nothing");
   const joined = await ledger(other.repo);
   const gym = joined.repeatingPayments.find((r) => r.name === "Gym");
   assert.deepEqual([gym.accountId, gym.categoryId], [other.cash.id, other.food.id], "moved onto this phone's Cash and Food");
-  assert.equal(joined.transactions[0].repeatingId, null);
+  assert.deepEqual([joined.transactions[0].repeatingId, joined.transactions[0].repeatingDue], [own.id, "2026-11-21"], "it pays this phone's Rent");
   assert.deepEqual((await repeating(other).comingUp("2026-11-25")).items.map((i) => [i.payment.name, i.due]), [["Gym", "2026-12-03"], ["rent", "2026-12-21"]]);
   assert.equal((await repeating(other).get(own.id)).nextDue, "2026-11-21", "existing records never change");
   assert.deepEqual(await other.backups.merge(copy), { accounts: 0, categories: 0, transactions: 0, repeatingPayments: 0, budgets: 0 });
@@ -152,11 +152,39 @@ assert.deepEqual(await ledger(c.repo), merged, "merging twice changes nothing");
   await empty.backups.merge(copy);
   assert.equal((await ledger(empty.repo)).transactions[0].repeatingId, rent.id);
 
+  // An older backup restored, then a newer one merged: what was paid in between is paid
+  const behind = await phone();
+  const before = JSON.parse(exported.text);
+  before.data.transactions = [];
+  await behind.backups.replace(parseBackup(JSON.stringify(before)));
+  assert.equal((await repeating(behind).comingUp("2026-11-25")).items[0].due, "2026-11-21");
+  await behind.backups.merge(copy);
+  assert.deepEqual(await ledger(behind.repo), await ledger(from.repo));
+  // Both phones paid that date: this phone's stays, the other is kept as a plain expense
+  const both = await phone();
+  await both.backups.replace(parseBackup(JSON.stringify(before)));
+  await repeating(both).pay(rent.id, "2026-11-21", { date: "2026-11-23" });
+  await both.backups.merge(copy);
+  assert.deepEqual((await ledger(both.repo)).transactions.map((t) => t.repeatingDue).sort(), ["2026-11-21", null]);
+
+  // Version 3 files (no dates on transactions) still restore and merge
+  const v3 = JSON.parse(exported.text);
+  v3.version = 3;
+  for (const t of v3.data.transactions) delete t.repeatingDue;
+  await restored.backups.replace(parseBackup(JSON.stringify(v3)));
+  assert.deepEqual((await ledger(restored.repo)).transactions.map((t) => [t.repeatingId, t.repeatingDue]), [[rent.id, null]]);
+
+  // with an entry added by hand still paying its date, as that version worked it out
+  v3.data.repeatingPayments.find((p) => p.id === rent.id).nextDue = "2026-12-21";
+  v3.data.transactions.push({ ...v3.data.transactions[0], id: "by-hand", repeatingId: null, date: "2026-12-20", note: "rent" });
+  await restored.backups.replace(parseBackup(JSON.stringify(v3)));
+  assert.deepEqual((await repeating(restored).comingUp("2026-12-25")).items.map((i) => [i.payment.name, i.due]), [["Gym", "2026-12-03"], ["Rent", "2027-01-21"]]);
+
   // A file from before repeating payments still restores
   const old = JSON.parse(text);
   old.version = 2;
   delete old.data.repeatingPayments;
-  for (const t of old.data.transactions) delete t.repeatingId;
+  for (const t of old.data.transactions) delete t.repeatingId, delete t.repeatingDue;
   await restored.backups.replace(parseBackup(JSON.stringify(old)));
   const afterOld = await ledger(restored.repo);
   assert.deepEqual([afterOld.repeatingPayments.length, afterOld.transactions.length], [0, 2]);
@@ -171,6 +199,9 @@ assert.deepEqual(await ledger(c.repo), merged, "merging twice changes nothing");
   assert.throws(broken((d) => (d.repeatingPayments[0].every = 0)), /damaged/);
   assert.throws(broken((d) => (d.repeatingPayments[0].categoryId = null)), /damaged/);
   assert.throws(broken((d) => d.repeatingPayments.push(d.repeatingPayments[0])), /share an id/);
+
+  assert.throws(broken((d) => d.transactions.push({ ...d.transactions[0], id: "copy" })), /payments for one date/);
+  assert.throws(broken((d) => (d.transactions[0].repeatingId = null)), /date of nothing/);
 
   // Delete all data takes them too
   await from.backups.reset();
@@ -189,7 +220,7 @@ const refused = (input, pattern) => assert.throws(() => parseBackup(input), patt
 refused("not json", /isn't valid JSON/);
 refused(variant((f) => (f.format = "other")), /isn't a Trace backup/);
 refused(variant((f) => (f.version = 1)), /different version/);
-refused(variant((f) => (f.version = 4)), /different version/);
+refused(variant((f) => (f.version = 5)), /different version/);
 refused(variant((f) => (f.data.transactions[0].amount = 12.5)), /damaged/);
 refused(variant((f) => (f.data.transactions[0].amount = -100)), /damaged/);
 refused(variant((f) => (f.data.transactions[0].date = "2026-12-17T10:00:00Z")), /damaged/);

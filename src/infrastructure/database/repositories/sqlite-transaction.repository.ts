@@ -2,7 +2,6 @@ import { and, asc, desc, eq, gte, inArray, lt, or, sql } from "drizzle-orm";
 
 import type { Transaction, TransactionFilter } from "@/domain/entities/transaction";
 import type { NewTransaction, TransactionChanges, TransactionRepository } from "@/domain/repositories/transaction.repository";
-import type { TransactionInput } from "@/domain/schemas";
 
 import type { DataSource } from "../data-source";
 import { transactions } from "../schema";
@@ -21,7 +20,7 @@ export class SQLiteTransactionRepository implements TransactionRepository {
     return rows[0];
   }
 
-  async update(id: string, input: TransactionInput): Promise<Transaction | null> {
+  async update(id: string, input: NewTransaction): Promise<Transaction | null> {
     const rows = await this.ds.db
       .update(transactions)
       .set({ ...input, updatedAt: new Date() })

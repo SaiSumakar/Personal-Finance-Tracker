@@ -13,6 +13,7 @@ import { SQLiteCategoryRepository } from "@/infrastructure/database/repositories
 import { SQLiteRepeatingRepository } from "@/infrastructure/database/repositories/sqlite-repeating.repository";
 import { SQLiteSettingsRepository } from "@/infrastructure/database/repositories/sqlite-settings.repository";
 import { SQLiteTransactionRepository } from "@/infrastructure/database/repositories/sqlite-transaction.repository";
+import { linkPastOnce } from "@/infrastructure/database/link-past";
 import { seedOnce } from "@/infrastructure/database/seed";
 
 type Services = {
@@ -33,17 +34,19 @@ export async function initializeContainer(): Promise<void> {
   await initializeDatabase();
   const ds = createDataSource();
   await seedOnce(ds);
+  await linkPastOnce(ds);
   const accounts = new SQLiteAccountRepository(ds);
   const categories = new SQLiteCategoryRepository(ds);
   const transactions = new SQLiteTransactionRepository(ds);
+  const repeating = new SQLiteRepeatingRepository(ds);
   services = {
     accountService: new AccountService(accounts),
     backupService: new BackupService(new SQLiteBackupRepository(ds)),
     budgetService: new BudgetService({ budgets: new SQLiteBudgetRepository(ds), categories }),
     categoryService: new CategoryService(categories),
-    repeatingService: new RepeatingService({ repeating: new SQLiteRepeatingRepository(ds), transactions, accounts, categories }),
+    repeatingService: new RepeatingService({ repeating, transactions, accounts, categories }),
     settingsService: new SettingsService(new SQLiteSettingsRepository(ds)),
-    transactionService: new TransactionService({ transactions, accounts, categories }),
+    transactionService: new TransactionService({ transactions, accounts, categories, repeating }),
   };
 }
 

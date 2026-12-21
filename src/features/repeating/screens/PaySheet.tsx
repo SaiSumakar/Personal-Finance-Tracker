@@ -18,7 +18,7 @@ import { messageOf, useLedgerQuery } from "@/features/ledger/ledger.store";
 import { useRefs, withoutArchived } from "@/features/ledger/use-refs";
 import { paletteColor, radius, spacing, type, useColors } from "@/theme";
 
-import { confirmSettled, paidLabel } from "../actions";
+import { confirmSettled, paidLabel, pay } from "../actions";
 
 type Refs = NonNullable<ReturnType<typeof useRefs>["data"]>;
 type SheetState = { open: boolean; close: () => void };
@@ -75,7 +75,12 @@ function PayForm({ payment, due, refs, open, close }: { payment: RepeatingPaymen
     setSaving(true);
     setError(null);
     try {
-      const settled = await container().repeatingService.pay(payment.id, due, { date, amount, accountId, keepAmount: changed && keepAmount });
+      const settled = await pay(payment, due, { date, amount, accountId, keepAmount: changed && keepAmount });
+      if (!settled) {
+        busy.current = false;
+        setSaving(false);
+        return;
+      }
       Keyboard.dismiss();
       close();
       confirmSettled(settled);

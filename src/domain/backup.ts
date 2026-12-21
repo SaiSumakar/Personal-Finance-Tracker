@@ -9,13 +9,14 @@ import type { Budget } from "./entities/budget";
 import { CATEGORY_KINDS, type Category } from "./entities/category";
 import { REPEAT_UNITS, type RepeatingPayment } from "./entities/repeating";
 import { noteKey, TRANSACTION_TYPES, type Transaction } from "./entities/transaction";
+import { linkFor, linksFor, openDates, type Link } from "./repeating";
 import { MAX_AMOUNT } from "./money";
 import { accountName, categoryName, colorIndex } from "./schemas";
 
 export const BACKUP_FORMAT = "trace-backup";
-export const BACKUP_VERSION = 3;
-/** Made before repeating payments: the same file without them. */
-const VERSION_WITHOUT_REPEATING = 2;
+export const BACKUP_VERSION = 4;
+/** 2: before repeating payments. 3: before transactions said which date they pay. Both read the same without them. */
+const OLDER_VERSIONS = [2, 3];
 /** Refuse bigger files before reading them: no real ledger gets near this. */
 export const MAX_BACKUP_BYTES = 20 * 1024 * 1024;
 
@@ -100,6 +101,7 @@ const transaction = z
     date: localDay,
     note: z.string().max(200).nullable(),
     repeatingId: id.nullable().default(null),
+    repeatingDue: localDay.nullable().default(null),
     ...stamps,
   })
   .refine(rightShape, "A transaction has the wrong accounts or category for its type.");
@@ -109,7 +111,7 @@ const setting = z.strictObject({ key: z.string().min(1).max(100), value: z.strin
 
 const backupFileSchema = z.strictObject({
   format: z.literal(BACKUP_FORMAT, { error: "This isn't a Trace backup file." }),
-  version: z.literal([VERSION_WITHOUT_REPEATING, BACKUP_VERSION], { error: "This backup was made by a different version of Trace." }),
+  version: z.literal([...OLDER_VERSIONS, BACKUP_VERSION], { error: "This backup was made by a different version of Trace." }),
   exportedAt: date,
   data: z.strictObject({
     accounts: z.array(account),
@@ -155,11 +157,18 @@ export function parseBackup(text: string): BackupFile {
     if (pointsNowhere(t)) throw new Error("The backup is damaged: a transaction points at a missing account or category.");
     if (t.repeatingId && !repeating.has(t.repeatingId)) throw new Error("The backup is damaged: a transaction points at a missing repeating payment.");
   }
+  unique(data.transactions.flatMap((t) => (t.repeatingDue ? [`${t.repeatingId}:${t.repeatingDue}`] : [])), "payments for one date");
+  if (data.transactions.some((t) => t.repeatingDue && !t.repeatingId)) throw new Error("The backup is damaged: a transaction pays a date of nothing.");
   if (data.repeatingPayments.some(pointsNowhere)) {
     throw new Error("The backup is damaged: a repeating payment points at a missing account or category.");
   }
   for (const b of data.budgets) {
     if (b.categoryId && !categories.has(b.categoryId)) throw new Error("The backup is damaged: a budget points at a missing category.");
+  }
+  // Older files don't say which date an entry added by hand pays, so it is worked out here, once.
+  if (result.data.version < BACKUP_VERSION) {
+    const links = new Map(linksFor(data.repeatingPayments, [], data.transactions).map(({ id, ...link }) => [id, link]));
+    data.transactions = data.transactions.map((t) => ({ ...t, ...links.get(t.id) }));
   }
   return result.data;
 }
@@ -208,15 +217,29 @@ export function planMerge(existing: Pick<BackupData, "accounts" | "categories" |
   });
   const { added, map: mapRepeating } = matchExisting(existing.repeatingPayments, backup.repeatingPayments, (r) => `${r.type}:${noteKey(r.name)}`);
   const repeatingPayments = added.map(moved);
+  // Which date a transaction pays here. One already paid here, or that this phone's payment doesn't
+  // have, is matched like an entry added by hand; without a match it stays as a plain transaction.
+  const links = existing.transactions.filter((t) => t.repeatingId && t.repeatingDue) as Link[];
+  const paymentsHere = new Map(existing.repeatingPayments.map((r) => [r.id, r]));
+  const linkHere = (t: Transaction): Pick<Transaction, "repeatingId" | "repeatingDue"> => {
+    if (!t.repeatingId) return { repeatingId: null, repeatingDue: null };
+    const repeatingId = mapRepeating(t.repeatingId);
+    const payment = paymentsHere.get(repeatingId);
+    const kept = { repeatingId, repeatingDue: t.repeatingDue };
+    if (!payment) return kept;
+    const { repeatingDue: due } = t;
+    if (due && repeatingId === t.repeatingId && !links.some((l) => l.repeatingId === repeatingId && l.repeatingDue === due)) return kept;
+    if (due && openDates(payment, links, due).at(-1) === due) return kept;
+    return linkFor([payment], links, { ...t, note: payment.name }) ?? { repeatingId: null, repeatingDue: null };
+  };
   const existingTransactionIds = new Set(existing.transactions.map((t) => t.id));
   const transactions = backup.transactions
     .filter((t) => !existingTransactionIds.has(t.id))
-    .map((t) => ({
-      ...moved(t),
-      // Matched by name to one here, whose dates know nothing of this payment: without the link it
-      // counts like one logged by hand and settles its date.
-      repeatingId: t.repeatingId && mapRepeating(t.repeatingId) === t.repeatingId ? t.repeatingId : null,
-    }));
+    .map((t) => {
+      const link = linkHere(t);
+      if (link.repeatingDue) links.push(link as Link);
+      return { ...moved(t), ...link };
+    });
 
   // A budget's id is its category id (or "overall"); keep the one already set here.
   const existingBudgetIds = new Set(existing.budgets.map((b) => b.id));

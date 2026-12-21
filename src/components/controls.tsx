@@ -29,9 +29,12 @@ type ButtonProps = {
   disabled?: boolean;
   /** Shows a spinner in place of the icon and ignores presses. */
   busy?: boolean;
+  /** 36 high (48 to touch), for a button inside a row. */
+  small?: boolean;
+  accessibilityLabel?: string;
 };
 
-export function Button({ label, onPress, variant = "filled", icon, disabled = false, busy = false }: ButtonProps) {
+export function Button({ label, onPress, variant = "filled", icon, disabled = false, busy = false, small = false, accessibilityLabel }: ButtonProps) {
   const colors = useColors();
   const look = {
     filled: { bg: colors.accent, fg: colors.onAccent, border: colors.accent },
@@ -45,22 +48,40 @@ export function Button({ label, onPress, variant = "filled", icon, disabled = fa
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled: off, busy }}
       disabled={off}
       onPress={onPress}
+      hitSlop={small ? { top: 6, bottom: 6 } : undefined}
       android_ripple={{ color: variant === "filled" || variant === "dangerFilled" ? look.fg + "33" : colors.track, foreground: true }}
       style={({ pressed }) => [
         styles.button,
+        small && styles.smallButton,
         { backgroundColor: look.bg, borderColor: look.border },
         disabled && !busy && styles.disabled,
         pressed && Platform.OS === "ios" && styles.pressed,
       ]}
     >
       {busy ? <ActivityIndicator size="small" color={look.fg} /> : icon && <Icon name={icon} color={look.fg} size={20} />}
-      <Text numberOfLines={1} style={[styles.buttonLabel, { color: look.fg }]}>
+      <Text numberOfLines={1} style={[styles.buttonLabel, small && type.label, small && strong, { color: look.fg }]}>
         {label}
       </Text>
+    </Pressable>
+  );
+}
+
+/** The quietest action: words only, still 48 high. Muted, or accent for the one that says yes. */
+export function TextButton({ label, onPress, accent = false, accessibilityLabel }: { label: string; onPress: () => void; accent?: boolean; accessibilityLabel?: string }) {
+  const colors = useColors();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? label}
+      onPress={onPress}
+      android_ripple={{ color: colors.track, foreground: true }}
+      style={({ pressed }) => [styles.textButton, pressed && Platform.OS === "ios" && styles.pressed]}
+    >
+      <Text style={[type.label, strong, { color: accent ? colors.accent : colors.inkMuted }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -353,7 +374,9 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     overflow: "hidden",
   },
+  smallButton: { minHeight: 36, paddingHorizontal: spacing.lg },
   buttonLabel: { fontSize: 15, lineHeight: 20, fontWeight: "600", letterSpacing: 0.1 },
+  textButton: { minHeight: touchTarget, paddingHorizontal: spacing.md, borderRadius: radius.pill, alignItems: "center", justifyContent: "center", overflow: "hidden" },
   disabled: { opacity: 0.4 },
   pressed: { opacity: 0.75 },
   iconButton: { width: touchTarget, height: touchTarget, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" },

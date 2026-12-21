@@ -10,7 +10,7 @@ import { findMissed } from "@/features/catch-up/missed";
 import { InsightCard } from "@/features/insights/components/InsightCard";
 import { useInsights } from "@/features/insights/use-insights";
 import { useLedgerQuery } from "@/features/ledger/ledger.store";
-import { SuggestionCard } from "@/features/repeating/components/SuggestionCard";
+import { Suggestions } from "@/features/repeating/components/Suggestions";
 import { useComingUp } from "@/features/repeating/use-coming-up";
 import { useSettingsStore } from "@/features/settings/stores/settings.store";
 
@@ -71,10 +71,9 @@ export function HomeScreen() {
   const missed = data && !(snoozedTo && data.today < snoozedTo) ? findMissed(data.history, data.oldest, data.today, caughtUpTo) : null;
 
   const comingUp = soon && (
-    <>
-      <ComingUpCard items={soon.items} toPay={soon.toPay} today={soon.today} />
-      <SuggestionCard suggestions={soon.suggestions} nothingTracked={soon.nothingTracked} />
-    </>
+    <ComingUpCard items={soon.items} toPay={soon.toPay} today={soon.today}>
+      {soon.suggestions.length > 0 && <Suggestions suggestions={soon.suggestions} nothingTracked={soon.nothingTracked} />}
+    </ComingUpCard>
   );
 
   return (

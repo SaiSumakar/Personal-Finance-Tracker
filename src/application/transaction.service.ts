@@ -2,10 +2,12 @@ import { splitByMonth, UNRECORDED_ID } from "@/domain/catch-up";
 import { addDays, type LocalDay } from "@/domain/dates";
 import type { Transaction, TransactionFilter } from "@/domain/entities/transaction";
 import type { HistoryItem } from "@/domain/quick-entry";
+import { linkFor, type Link } from "@/domain/repeating";
 import type { AccountRepository } from "@/domain/repositories/account.repository";
 import type { CategoryRepository } from "@/domain/repositories/category.repository";
+import type { RepeatingRepository } from "@/domain/repositories/repeating.repository";
 import type { NewTransaction, TransactionRepository } from "@/domain/repositories/transaction.repository";
-import { transactionInputSchema } from "@/domain/schemas";
+import { transactionInputSchema, type TransactionInput } from "@/domain/schemas";
 
 import { ConflictError, fieldError, NotFoundError, parseInput, storage, ValidationError } from "./errors";
 import { checkReferences } from "./references";
@@ -16,30 +18,43 @@ export const HISTORY_DAYS = 60;
 /** What `takeFromUnrecorded` did, for Undo. */
 export type Taken = { added: Transaction[]; original: Transaction; left: number };
 
+/**
+ * The repeating payment and date an entry pays. Left out: Trace links it itself when name and
+ * amount fit. Null: the person said it isn't one.
+ */
+type LinkChoice = Link | null | undefined;
+
+const NO_LINK = { repeatingId: null, repeatingDue: null };
+const ALREADY_PAID = "That repeating payment is already paid for this date.";
+
 const inputOf = ({ id: _id, createdAt: _createdAt, updatedAt: _updatedAt, ...input }: Transaction): NewTransaction => input;
 
 export class TransactionService {
   private readonly transactions: TransactionRepository;
   private readonly categories: CategoryRepository;
+  private readonly repeating: RepeatingRepository;
   private readonly references: { accounts: AccountRepository; categories: CategoryRepository };
 
-  constructor(deps: { transactions: TransactionRepository; accounts: AccountRepository; categories: CategoryRepository }) {
+  constructor(deps: { transactions: TransactionRepository; accounts: AccountRepository; categories: CategoryRepository; repeating: RepeatingRepository }) {
     this.transactions = deps.transactions;
     this.categories = deps.categories;
+    this.repeating = deps.repeating;
     this.references = deps;
   }
 
-  async create(raw: unknown): Promise<Transaction> {
+  async create(raw: unknown, link?: LinkChoice): Promise<Transaction> {
     const input = parseInput(transactionInputSchema, raw);
     await checkReferences(this.references, input, null);
-    return storage(() => this.transactions.create(input), "Couldn't save the transaction.");
+    const [linked] = await this.linked([input], [link]);
+    return storage(() => this.transactions.create(linked), "Couldn't save the transaction.", ALREADY_PAID);
   }
 
-  /** Saves a whole list at once: every entry is checked first, then all are stored or none. */
-  async createAll(raws: unknown[]): Promise<Transaction[]> {
+  /** Saves a whole list at once: every entry is checked first, then all are stored or none. `links` go by position. */
+  async createAll(raws: unknown[], links: LinkChoice[] = []): Promise<Transaction[]> {
     const inputs = raws.map((raw) => parseInput(transactionInputSchema, raw));
     for (const input of inputs) await checkReferences(this.references, input, null);
-    return storage(() => this.transactions.apply({ add: inputs.map((input) => ({ input })) }), "Couldn't save these. Nothing was added.");
+    const add = (await this.linked(inputs, links)).map((input) => ({ input }));
+    return storage(() => this.transactions.apply({ add }), "Couldn't save these. Nothing was added.", ALREADY_PAID);
   }
 
   /** Undo for a list saved together. */
@@ -70,7 +85,7 @@ export class TransactionService {
    * zero. The account's balance doesn't change. More than what is left is refused, unless `allowMore`
    * (then only what is left comes off).
    */
-  async takeFromUnrecorded(id: string, raw: unknown, allowMore = false): Promise<Taken> {
+  async takeFromUnrecorded(id: string, raw: unknown, allowMore = false, link?: LinkChoice): Promise<Taken> {
     const original = await this.get(id);
     if (original.categoryId !== UNRECORDED_ID) throw new ConflictError("That amount is already sorted out.");
     const input = parseInput(transactionInputSchema, raw);
@@ -83,7 +98,8 @@ export class TransactionService {
 
     const left = Math.max(0, original.amount - input.amount);
     const rest = left > 0 ? [{ input: { ...inputOf(original), amount: left }, id, createdAt: original.createdAt }] : [];
-    const added = await storage(() => this.transactions.apply({ remove: [id], add: [{ input }, ...rest] }), "Couldn't save the transaction.");
+    const [linked] = await this.linked([input], [link]);
+    const added = await storage(() => this.transactions.apply({ remove: [id], add: [{ input: linked }, ...rest] }), "Couldn't save the transaction.", ALREADY_PAID);
     return { added: added.slice(0, 1), original, left };
   }
 
@@ -99,11 +115,14 @@ export class TransactionService {
     );
   }
 
-  async update(id: string, raw: unknown): Promise<Transaction> {
+  /** Whatever it pays stays paid, unless `link` changes that or it becomes another type. */
+  async update(id: string, raw: unknown, link?: LinkChoice): Promise<Transaction> {
     const existing = await this.get(id);
     const input = parseInput(transactionInputSchema, raw);
     await checkReferences(this.references, input, existing);
-    const updated = await storage(() => this.transactions.update(id, input), "Couldn't save the transaction.");
+    const change = link === undefined && input.type !== existing.type ? null : link;
+    const linked = change === undefined ? input : { ...input, ...(change ?? NO_LINK) };
+    const updated = await storage(() => this.transactions.update(id, linked), "Couldn't save the transaction.", ALREADY_PAID);
     if (!updated) throw new NotFoundError("That transaction no longer exists.");
     return updated;
   }
@@ -115,8 +134,14 @@ export class TransactionService {
     return deleted;
   }
 
-  /** Undo for delete: puts the same transaction (same id) back. */
+  /** Undo for delete: puts the same transaction (same id) back, linked if its repeating payment is still there and the date still open. */
   async restore(transaction: Transaction): Promise<Transaction> {
+    const { repeatingId, repeatingDue } = transaction;
+    if (repeatingId) {
+      const [payment, links] = await storage(() => Promise.all([this.repeating.getById(repeatingId), this.repeating.links()]), "Couldn't restore the transaction.");
+      const taken = links.some((l) => l.repeatingId === repeatingId && l.repeatingDue === repeatingDue);
+      if (!payment || taken) transaction = { ...transaction, ...NO_LINK };
+    }
     return storage(() => this.transactions.create(inputOf(transaction), transaction.id), "Couldn't restore the transaction.");
   }
 
@@ -137,6 +162,18 @@ export class TransactionService {
 
   async oldestDate(): Promise<LocalDay | null> {
     return storage(() => this.transactions.oldestDate(), "Couldn't load your transactions.");
+  }
+
+  /** Adds each entry's link: the one chosen, or the one it clearly is. */
+  private async linked(inputs: TransactionInput[], choices: LinkChoice[]): Promise<NewTransaction[]> {
+    if (!inputs.some((input, i) => choices[i] === undefined && input.note)) return inputs.map((input, i) => ({ ...input, ...choices[i] }));
+    const [payments, stored] = await storage(() => Promise.all([this.repeating.list(), this.repeating.links()]), "Couldn't check your repeating payments.");
+    const links = [...stored, ...choices.filter((c) => !!c)];
+    return inputs.map((input, i) => {
+      const link = choices[i] === undefined ? linkFor(payments, links, input) : choices[i];
+      if (link && choices[i] === undefined) links.push(link);
+      return { ...input, ...link };
+    });
   }
 
   private async ensureUnrecorded(): Promise<void> {

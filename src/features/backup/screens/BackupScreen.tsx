@@ -65,7 +65,7 @@ export function BackupScreen() {
     Alert.alert(
       "Replace everything on this phone?",
       preview?.hereHasTransactions
-        ? "Your current accounts, categories, transactions and budgets will be deleted and replaced by the backup. This can't be undone. Export a backup first if you might need them."
+        ? "Your current accounts, categories, transactions, budgets and repeating payments will be deleted and replaced by the backup. This can't be undone. Export a backup first if you might need them."
         : "This phone's starter data will be replaced by the backup.",
       [
         { text: "Cancel", style: "cancel" },
@@ -83,7 +83,12 @@ export function BackupScreen() {
   const merge = () =>
     run(async () => {
       const added = await container().backupService.merge(preview!.file);
-      await finish(added.transactions + added.accounts + added.categories === 0 ? "Nothing new in that backup" : `Added ${plural(added.transactions, "transaction")}`);
+      const parts = [
+        added.transactions && plural(added.transactions, "transaction"),
+        added.repeatingPayments && plural(added.repeatingPayments, "repeating payment"),
+      ].filter(Boolean);
+      const other = added.accounts + added.categories + added.budgets > 0;
+      await finish(parts.length > 0 ? `Added ${parts.join(" and ")}` : other ? "Added what was missing" : "Nothing new in that backup");
     });
 
   return (

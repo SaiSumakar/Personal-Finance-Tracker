@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { check, index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 import { TRANSACTION_TYPES } from "@/domain/entities/transaction";
 
@@ -24,8 +24,9 @@ export const transactions = sqliteTable(
     // Local calendar day, "YYYY-MM-DD".
     date: text("date").notNull(),
     note: text("note"),
-    // Set when it was recorded through a repeating payment.
+    // The repeating payment this pays, and which of its dates.
     repeatingId: text("repeating_id").references(() => repeatingPayments.id, { onDelete: "set null" }),
+    repeatingDue: text("repeating_due"),
     ...timestamps,
   },
   (t) => [
@@ -33,6 +34,8 @@ export const transactions = sqliteTable(
     index("transactions_account_idx").on(t.accountId),
     index("transactions_to_account_idx").on(t.toAccountId),
     index("transactions_category_idx").on(t.categoryId),
+    // One date can only be paid once.
+    uniqueIndex("transactions_repeating_idx").on(t.repeatingId, t.repeatingDue),
     // Money and shape rules repeat the zod schema, so no code path can store a broken row.
     check("transactions_amount_check", sql`typeof(${t.amount}) = 'integer' AND ${t.amount} > 0`),
     check("transactions_date_check", sql`${t.date} GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]'`),

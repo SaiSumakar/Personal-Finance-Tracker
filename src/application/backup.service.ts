@@ -4,7 +4,7 @@ import type { BackupRepository } from "@/domain/repositories/backup.repository";
 import { RepositoryError, storage, ValidationError } from "./errors";
 
 /** Settings that belong to this phone, not to the data: a restore keeps this phone's values. */
-const DEVICE_SETTINGS = ["lastBackupAt"];
+const DEVICE_SETTINGS = ["lastBackupAt", "repeatingLinked"];
 
 /** Lists that aren't data: left out of backups (they can also outgrow a setting's size limit there). */
 const NOT_BACKED_UP = ["catchUpDraft", "ignoredRepeats"];

@@ -105,7 +105,7 @@ function findRecurring(txs: Tx[]): Recurring[] {
   return found;
 }
 
-export type Upcoming = { name: string; amount: number; categoryId: string | null; due: LocalDay };
+type Upcoming = { name: string; amount: number; categoryId: string | null; due: LocalDay };
 
 /** How far back a missed payment still shows (it may just not be logged yet). */
 const OVERDUE_GRACE_DAYS = 5;

@@ -38,43 +38,47 @@ const rent = {
   id: "rent", type: "expense", name: "Rent", amount: 15_000_00, accountId: "bank", toAccountId: null, categoryId: "home",
   unit: "month", every: 1, start: "2026-10-21", nextDue: "2026-12-21", pausedAt: null, createdAt: new Date(0), updatedAt: new Date(0),
 };
-const paid = (date, more = {}) => ({ type: "expense", amount: 15_000_00, note: "Rent", date, ...more });
-const open = (payment, logged, until) => r.openDates(payment, logged, until);
+const paid = (due, id = "rent") => ({ repeatingId: id, repeatingDue: due });
+const entry = (date, more = {}) => ({ type: "expense", amount: 15_000_00, note: "Rent", date, repeatingId: null, ...more });
 
-// Late dates stay open, oldest first
-assert.deepEqual(open(rent, [], "2027-02-21"), ["2026-12-21", "2027-01-21", "2027-02-21"]);
-assert.deepEqual(open(rent, [], "2026-12-20"), [], "not yet");
+// Late dates stay open, oldest first; a linked transaction pays exactly its date
+assert.deepEqual(r.openDates(rent, [], "2027-02-21"), ["2026-12-21", "2027-01-21", "2027-02-21"]);
+assert.deepEqual(r.openDates(rent, [], "2026-12-20"), [], "not yet");
+assert.deepEqual(r.openDates(rent, [paid("2027-01-21"), paid("2026-12-21", "other")], "2027-02-21"), ["2026-12-21", "2027-02-21"]);
 
-// Logged by hand: up to 7 days early, or late until the next date's turn
-const settles = (t) => !open(rent, [t], "2026-12-21").includes("2026-12-21");
-assert.equal(settles(paid("2026-12-14")), true);
-assert.equal(settles(paid("2026-12-13")), false, "too early: the last one, not this one");
-assert.equal(settles(paid("2027-01-13")), true, "late");
-assert.equal(settles(paid("2027-01-14")), false, "the next one's turn");
-assert.deepEqual(open(rent, [paid("2027-01-14")], "2027-01-21"), ["2026-12-21"], "it settles January; December stays due");
-assert.equal(settles(paid("2026-12-21", { note: "  RENT " })), true, "case and spaces don't matter");
-assert.equal(settles(paid("2026-12-21", { note: "Rent deposit" })), false);
-assert.equal(settles(paid("2026-12-21", { note: null })), false);
-assert.equal(settles(paid("2026-12-21", { type: "income" })), false);
-assert.equal(settles(paid("2026-12-21", { amount: 18_750_00 })), true, "25% more");
-assert.equal(settles(paid("2026-12-21", { amount: 18_750_01 })), false);
-assert.equal(settles(paid("2026-12-21", { amount: 500_00 })), false, "a small Rent can't hide the real one");
-
-// Recorded with Paid: December's, paid late on 22 Jan, must not settle January too
-const january = { ...rent, nextDue: "2027-01-21" };
-assert.deepEqual(open(january, [paid("2027-01-22", { repeatingId: "rent" })], "2027-01-22"), ["2027-01-21"]);
-
-// Daily and weekly: no room to be early by more than a third of the gap
+// What an entry looks like: same type and name; its own day if open, otherwise the oldest open date
+const looks = (payment, e, links = []) => r.matchEntry([payment], links, e)?.due ?? null;
+assert.equal(looks(rent, entry("2026-12-14")), "2026-12-21", "7 days early");
+assert.equal(looks(rent, entry("2026-12-13")), null, "too early");
+assert.equal(looks(rent, entry("2027-01-16")), "2026-12-21", "26 days late: still December's");
+assert.equal(looks(rent, entry("2027-01-21")), "2027-01-21", "on a date of its own");
+assert.equal(looks(rent, entry("2026-12-28"), [paid("2026-12-21")]), null, "a second one that month isn't a payment");
+assert.equal(looks(rent, entry("2026-12-21", { note: "  RENT " })), "2026-12-21");
+for (const other of [{ note: "Rent deposit" }, { note: null }, { note: " " }, { type: "income" }]) assert.equal(looks(rent, entry("2026-12-21", other)), null);
+assert.equal(looks({ ...rent, pausedAt: new Date(0) }, entry("2026-12-21")), null, "paused");
 const daily = { ...rent, unit: "day", start: "2026-12-21" };
-assert.deepEqual(open(daily, [paid("2026-12-22")], "2026-12-23"), ["2026-12-21", "2026-12-23"]);
+assert.equal(looks(daily, entry("2026-12-20")), null, "daily: never early");
 const weekly = { ...rent, unit: "week", start: "2026-12-21" };
-assert.deepEqual(open(weekly, [paid("2026-12-26")], "2026-12-28"), ["2026-12-21"], "two days early counts for the 28th");
-assert.deepEqual(open(weekly, [paid("2026-12-25")], "2026-12-28"), ["2026-12-28"], "three days early is the 21st, late");
+assert.equal(looks(weekly, entry("2026-12-26"), [paid("2026-12-21")]), "2026-12-28", "weekly: two days early");
+assert.equal(looks(weekly, entry("2026-12-25"), [paid("2026-12-21")]), null, "weekly: not three");
+
+// Linked without asking only when the amount is close; another plan's price is shown, not assumed
+const links = (amount) => r.linkFor([rent], [], entry("2026-12-21", { amount })) !== null;
+assert.deepEqual([links(18_750_00), links(18_750_01), links(500_00)], [true, false, false]);
+// Several at once: oldest first, one date each, linked ones left alone
+const three = ["2027-02-20", "2026-12-22", "2027-01-21"].map((date, i) => ({ id: `t${i}`, ...entry(date) }));
+assert.deepEqual(r.linksFor([rent], [], three).map((l) => [l.id, l.repeatingDue]), [["t1", "2026-12-21"], ["t2", "2027-01-21"], ["t0", "2027-02-21"]]);
+assert.deepEqual(r.linksFor([rent], [], [{ id: "x", ...entry("2026-12-21", { repeatingId: "gym" }) }]), []);
+
+// "Is this it?": the nearest entry with that name, whatever it cost, not linked and not from the month before
+const near = (...entries) => r.lookalike(rent, "2026-12-21", entries)?.date ?? null;
+assert.equal(near(entry("2026-12-20", { amount: 1 }), entry("2026-12-28")), "2026-12-20");
+assert.equal(near(entry("2026-12-13"), entry("2026-12-21", { repeatingId: "gym" }), entry("2026-12-21", { note: "Milk" })), null);
 
 // Pause: back without a backlog, and never on a date already settled
 assert.equal(r.resumeFrom(rent, "2027-03-02"), "2027-03-21");
 assert.equal(r.resumeFrom(rent, "2027-03-21"), "2027-03-21", "due the day it resumes");
-assert.equal(r.resumeFrom(january, "2026-12-21"), "2027-01-21", "December was paid before the pause");
+assert.equal(r.resumeFrom({ ...rent, nextDue: "2027-01-21" }, "2026-12-21"), "2027-01-21", "December was skipped before the pause");
 
 // Coming up: one row a payment, soonest first; the total counts every date and only expenses
 const netflix = { ...rent, id: "netflix", name: "Netflix", amount: 649_00, start: "2026-10-05", nextDue: "2027-01-05" };
@@ -87,7 +91,7 @@ assert.deepEqual(now.items.map((i) => [i.payment.id, i.due, i.more]), [["rent", 
 assert.equal(now.toPay, 15_649_00);
 const late = r.comingUp([rent], [], "2027-02-25");
 assert.deepEqual([late.items[0].due, late.items[0].more, late.toPay], ["2026-12-21", 2, 60_000_00], "three late and one ahead");
-assert.deepEqual(r.comingUp([rent], [paid("2026-12-20")], "2026-12-21").items.map((i) => i.due), [], "paid early by hand; the next is 31 days off");
+assert.deepEqual(r.comingUp([rent], [paid("2026-12-21")], "2026-12-21").items.map((i) => i.due), [], "paid; the next is 31 days off");
 assert.deepEqual(r.comingUp([], [], "2026-12-21"), { items: [], toPay: 0 });
 
 // An average month: yearly and 28-day ones spread out; income and paused ones left out
@@ -105,15 +109,17 @@ assert.equal(r.repeatOn({ unit: "month", every: 1, start: "2026-12-31" }), "On t
 assert.equal(r.repeatOn({ unit: "year", every: 1, start: "2026-12-21" }), "On 21 December");
 assert.equal(r.repeatOn({ unit: "day", every: 28, start: "2026-12-21" }), "");
 
-// The next open date looks past ones logged by hand, however far off
+// The next open date looks past paid ones, however far off
 assert.equal(r.firstOpen(rent, []), "2026-12-21");
-assert.equal(r.firstOpen(rent, [paid("2026-12-20"), paid("2027-01-21")]), "2027-02-21");
+assert.equal(r.firstOpen(rent, [paid("2026-12-21"), paid("2027-01-21")]), "2027-02-21");
 assert.equal(r.firstOpen(insurance, []), "2027-03-12");
 
 // Its history: linked ones whatever their note, others by name
-assert.equal(r.belongsTo(rent, paid("2026-12-01", { note: "changed", repeatingId: "rent" })), true);
-assert.equal(r.belongsTo(rent, paid("2026-12-01", { repeatingId: "other" })), false);
-assert.equal(r.belongsTo(rent, paid("2020-12-01", { amount: 1 })), true);
+assert.equal(r.belongsTo(rent, entry("2026-12-01", { note: "changed", repeatingId: "rent" })), true);
+assert.equal(r.belongsTo(rent, entry("2026-12-01", { repeatingId: "other" })), false);
+assert.equal(r.belongsTo(rent, entry("2020-12-01", { amount: 1 })), true);
+
+assert.equal(r.belongsTo(rent, entry("2026-12-21")), false, "not linked while its date is open: not paid");
 
 // What a person can save
 const input = { type: "expense", name: " Rent ", amount: 100, accountId: "a", categoryId: "c", unit: "month", every: 1, start: "2026-12-21" };

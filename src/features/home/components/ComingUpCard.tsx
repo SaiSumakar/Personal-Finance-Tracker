@@ -1,32 +1,36 @@
 import { format } from "date-fns";
 import { router } from "expo-router";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import type { Settled } from "@/application/repeating.service";
-import { Amount, useMoney } from "@/components/Amount";
-import { Button, Card } from "@/components/controls";
+import { useMoney } from "@/components/Amount";
+import { Button, Card, TextButton } from "@/components/controls";
 import { Icon } from "@/components/Icon";
 import { container } from "@/di/container";
 import { daysBetween, fromLocalDay, type LocalDay } from "@/domain/dates";
 import type { Due } from "@/domain/repeating";
-import { confirmSettled, paidLabel } from "@/features/repeating/actions";
+import { confirmSettled, paidLabel, pay } from "@/features/repeating/actions";
 import { notifyError } from "@/features/ledger/ledger.store";
 import { radius, spacing, tabular, type, useColors } from "@/theme";
 
 /** Shown before "All"; payments that are due always show. */
 const MAX_ROWS = 4;
 
+/** The tile already says the date. */
 function when({ due, more }: Due, today: LocalDay): string {
   const days = daysBetween(today, due);
-  if (days < 0) return `Was due ${format(fromLocalDay(due), "d MMM")}${more > 0 ? `, and ${more} more` : ""}`;
-  if (days === 0) return "Due today";
-  if (days === 1) return "Due tomorrow";
+  if (more > 0) return `${more + 1} due`;
+  if (days < 0) return "Late";
+  if (days === 0) return "Today";
+  if (days === 1) return "Tomorrow";
   return `In ${days} days`;
 }
 
+type Props = { items: Due[]; toPay: number; today: LocalDay; /** Suggestions, at the foot of the card. */ children?: ReactNode };
+
 /** Repeating payments due in the next 30 days. Paid or Skip settles one that is due; a tap on a row changes the details first. */
-export function ComingUpCard({ items, toPay, today }: { items: Due[]; toPay: number; today: LocalDay }) {
+export function ComingUpCard({ items, toPay, today, children }: Props) {
   const colors = useColors();
   const money = useMoney();
   // One settle at a time, until the list has caught up: a double tap can't settle the next date too.
@@ -35,55 +39,69 @@ export function ComingUpCard({ items, toPay, today }: { items: Due[]; toPay: num
     busy.current = false;
   }, [items]);
 
-  if (items.length === 0) return null;
-  const settle = (action: () => Promise<Settled>) => {
+  if (items.length === 0 && !children) return null;
+  const settle = (action: () => Promise<Settled | null>) => {
     if (busy.current) return;
     busy.current = true;
     action()
-      .then(confirmSettled)
+      .then((settled) => {
+        if (settled) confirmSettled(settled);
+        else busy.current = false;
+      })
       .catch((e) => {
         busy.current = false;
         notifyError(e);
       });
   };
+  const { repeatingService } = container();
   const dueCount = items.filter((i) => i.due <= today).length;
-  const shown = items.slice(0, Math.max(MAX_ROWS, dueCount));
+  const now = items.slice(0, dueCount);
+  const later = items.slice(dueCount, Math.max(MAX_ROWS, dueCount));
+  const divider = <View style={[styles.divider, { backgroundColor: colors.line }]} />;
 
   return (
     <Card title="Coming up" action={<AllLink />}>
       {toPay > 0 && <Text style={[type.label, styles.total, { color: colors.inkMuted }]}>{money(toPay)} to pay in the next 30 days</Text>}
-      <View style={styles.list}>
-        {shown.map((item) => {
-          const { payment, due } = item;
-          const { repeatingService } = container();
-          return (
-            <View key={payment.id} style={styles.item}>
+      {now.length > 0 && (
+        <View style={styles.list}>
+          {now.map((item) => {
+            const { payment, due } = item;
+            const label = paidLabel(payment.type);
+            return (
+              <View key={payment.id} style={styles.row}>
+                <Row item={item} today={today} />
+                <TextButton label="Skip" accessibilityLabel={`Skip ${payment.name}`} onPress={() => settle(() => repeatingService.skip(payment.id, due))} />
+                <Button
+                  label={label}
+                  accessibilityLabel={`${label}, ${payment.name}`}
+                  variant="tonal"
+                  small
+                  onPress={() => settle(() => pay(payment, due, { date: today }))}
+                />
+              </View>
+            );
+          })}
+        </View>
+      )}
+      {now.length > 0 && later.length > 0 && divider}
+      {later.length > 0 && (
+        <View style={styles.list}>
+          {later.map((item) => (
+            <View key={item.payment.id} style={styles.row}>
               <Row item={item} today={today} />
-              {due <= today && (
-                <View style={styles.actions}>
-                  <View style={styles.flex}>
-                    <Button
-                      label={paidLabel(payment.type)}
-                      icon="check"
-                      variant="tonal"
-                      onPress={() => settle(() => repeatingService.pay(payment.id, due, { date: today }))}
-                    />
-                  </View>
-                  <View style={styles.flex}>
-                    <Button label="Skip" variant="outline" onPress={() => settle(() => repeatingService.skip(payment.id, due))} />
-                  </View>
-                </View>
-              )}
             </View>
-          );
-        })}
-      </View>
+          ))}
+        </View>
+      )}
+      {items.length > 0 && children && divider}
+      {children}
     </Card>
   );
 }
 
 function Row({ item, today }: { item: Due; today: LocalDay }) {
   const colors = useColors();
+  const money = useMoney();
   const { payment, due } = item;
   const date = fromLocalDay(due);
   const isDue = due <= today;
@@ -92,19 +110,22 @@ function Row({ item, today }: { item: Due; today: LocalDay }) {
       accessibilityRole="button"
       accessibilityHint="Opens it to change the amount, account or date"
       onPress={() => router.push({ pathname: "/pay", params: { id: payment.id, due } })}
-      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.details, pressed && styles.pressed]}
     >
       <View style={[styles.tile, { backgroundColor: isDue ? `${colors.warning}24` : colors.track }]}>
         <Text style={[type.title, tabular, { color: isDue ? colors.warning : colors.ink }]}>{format(date, "d")}</Text>
         <Text style={[styles.month, { color: isDue ? colors.warning : colors.inkMuted }]}>{format(date, "MMM").toUpperCase()}</Text>
       </View>
       <View style={styles.text}>
-        <Text numberOfLines={1} style={[type.body, styles.name, { color: colors.ink }]}>
+        <Text numberOfLines={2} style={[type.body, styles.name, { color: colors.ink }]}>
           {payment.name}
         </Text>
-        <Text style={[type.label, { color: isDue ? colors.warning : colors.inkMuted }]}>{when(item, today)}</Text>
+        <Text style={[type.label, tabular, { color: colors.inkMuted }]}>
+          {payment.type === "income" ? <Text style={{ color: colors.income }}>+{money(payment.amount)}</Text> : money(payment.amount)}
+          {" · "}
+          <Text style={isDue && { color: colors.warning }}>{when(item, today)}</Text>
+        </Text>
       </View>
-      <Amount value={payment.amount} kind={payment.type === "income" ? "income" : "plain"} />
     </Pressable>
   );
 }
@@ -120,16 +141,15 @@ function AllLink() {
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
   total: { marginTop: -spacing.md },
-  list: { gap: spacing.lg },
-  item: { gap: spacing.md },
-  row: { flexDirection: "row", alignItems: "center", gap: spacing.md },
+  list: { gap: spacing.md },
+  row: { flexDirection: "row", alignItems: "center" },
+  details: { flex: 1, flexDirection: "row", alignItems: "center", gap: spacing.md },
   pressed: { opacity: 0.6 },
   tile: { width: 48, minHeight: 52, borderRadius: radius.md, alignItems: "center", justifyContent: "center" },
   month: { fontSize: 10, lineHeight: 12, fontWeight: "700", letterSpacing: 0.6 },
   text: { flex: 1, gap: 2 },
   name: { fontWeight: "500" },
-  actions: { flexDirection: "row", gap: spacing.sm },
+  divider: { height: StyleSheet.hairlineWidth },
   link: { flexDirection: "row", alignItems: "center", gap: 2 },
 });

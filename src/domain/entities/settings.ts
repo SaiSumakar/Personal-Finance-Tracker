@@ -4,7 +4,15 @@ export const THEMES = ["system", "light", "dark"] as const;
 export type Theme = (typeof THEMES)[number];
 
 /** An entry on the catch-up list that isn't saved as a transaction yet. */
-export type CatchUpItem = { date: LocalDay; amount: number; categoryId: string; accountId: string; note: string | null };
+export type CatchUpItem = {
+  date: LocalDay;
+  amount: number;
+  categoryId: string;
+  accountId: string;
+  note: string | null;
+  /** The repeating payment it pays, for `date`. */
+  repeatingId?: string;
+};
 
 export type Settings = {
   theme: Theme;

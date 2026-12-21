@@ -18,14 +18,15 @@ import { container } from "@/di/container";
 import { unrecordedFor, UNRECORDED_ID } from "@/domain/catch-up";
 import { addDays, dayLabel, fromLocalDay, today as todayOf, type LocalDay } from "@/domain/dates";
 import type { Category } from "@/domain/entities/category";
+import type { RepeatingPayment } from "@/domain/entities/repeating";
 import type { Transaction, TransactionType } from "@/domain/entities/transaction";
 import { formatMoney, minorToInput, parseMoney } from "@/domain/money";
-import { nextAfter, repeatLabel } from "@/domain/repeating";
+import { matchEntry, nextAfter, repeatLabel, type Link } from "@/domain/repeating";
 import { shortBy, topUpAmounts, topUpSource } from "@/domain/top-up";
 import { rankCategories, suggestAccount, suggestCategoryForNote, type HistoryItem } from "@/domain/quick-entry";
-import { confirmAdded, confirmAddedAll, deleteWithUndo } from "@/features/activity/transaction-actions";
+import { confirmAddedAll, deleteWithUndo } from "@/features/activity/transaction-actions";
 import { confirmTaken } from "@/features/catch-up/confirm-taken";
-import { bumpLedger, messageOf, useLedgerQuery } from "@/features/ledger/ledger.store";
+import { bumpLedger, messageOf, notifyError, useLedgerQuery } from "@/features/ledger/ledger.store";
 import { useRefs, withoutArchived } from "@/features/ledger/use-refs";
 import { RepeatSheet, type Rhythm } from "@/features/repeating/components/RepeatSheet";
 import { TRANSACTION_TYPE_OPTIONS } from "@/features/shared/options";
@@ -46,6 +47,7 @@ type Data = {
   unrecorded: Transaction[];
   /** Every transfer, newest first: what top-ups are guessed from. */
   transfers: Transaction[];
+  tracked: { payments: RepeatingPayment[]; links: Link[] };
   today: LocalDay;
 };
 
@@ -56,15 +58,16 @@ export function EntrySheet({ id }: { id?: string }) {
   const close = useCallback(() => setOpen(false), []);
   const refs = useRefs();
   const query = useLedgerQuery(async () => {
-    const { transactionService } = container();
+    const { transactionService, repeatingService } = container();
     const today = todayOf();
-    const [history, existing, unrecorded, transfers] = await Promise.all([
+    const [history, existing, unrecorded, transfers, tracked] = await Promise.all([
       transactionService.history(today),
       id ? transactionService.get(id) : Promise.resolve(null),
       transactionService.unrecorded(),
       transactionService.list({ types: ["transfer"] }),
+      repeatingService.tracked(),
     ]);
-    return { history, existing, unrecorded, transfers, today };
+    return { history, existing, unrecorded, transfers, tracked, today };
   }, `entry:${id ?? "new"}`);
 
   // Later reloads only refresh props: what was typed is kept.
@@ -120,8 +123,8 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
 
   const [kind, setKind] = useState<TransactionType>(existing?.type ?? "expense");
   const [text, setText] = useState(existing ? minorToInput(existing.amount) : "");
-  const [categoryId, setCategoryId] = useState<string | null>(existing?.categoryId ?? null);
-  const [accountId, setAccountId] = useState<string | null>(existing?.accountId ?? firstAccount);
+  const [chosenCategoryId, setCategoryId] = useState<string | null>(existing?.categoryId ?? null);
+  const [chosenAccountId, setAccountId] = useState<string | null>(existing?.accountId ?? firstAccount);
   const [accountTouched, setAccountTouched] = useState(editing);
   const [toAccountId, setToAccountId] = useState<string | null>(
     existing?.toAccountId ?? activeAccountIds.find((a) => a !== (existing?.accountId ?? firstAccount)) ?? null,
@@ -129,6 +132,9 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
   const [date, setDate] = useState<LocalDay>(existing?.date ?? today);
   const [note, setNote] = useState(existing?.note ?? "");
   const [repeat, setRepeat] = useState<Rhythm | null>(null);
+  // Whether it pays the repeating payment it looks like. Null: not touched, so the default holds.
+  const [counts, setCounts] = useState<boolean | null>(null);
+  const [keepAmount, setKeepAmount] = useState(false);
   const [takeUnrecorded, setTakeUnrecorded] = useState(true);
   // Money added to the account this is paid from. Tied to that account: another one starts empty.
   const [topUp, setTopUp] = useState<{ to: string | null; text: string; from: string | null }>({ to: null, text: "", from: null });
@@ -158,6 +164,16 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
     const byId = new Map(ofKind.map((c) => [c.id, c]));
     return ranked.map((cid) => byId.get(cid)!);
   }, [kind, data.categories, history, today, existing?.categoryId, isTransfer]);
+
+  const { payments, links } = data.tracked;
+  const pays = existing?.repeatingDue ? payments.find((p) => p.id === existing.repeatingId && p.type === kind) : undefined;
+  const match = pays ? { payment: pays, due: existing!.repeatingDue! } : repeat ? null : matchEntry(payments, links, { type: kind, note, date });
+  // On for a new entry, and for one that already pays it.
+  const paysMatch = match !== null && (counts ?? (!editing || pays !== undefined));
+  // It is that payment, so its category and account are known, until others are chosen.
+  const known = paysMatch && !isTransfer ? match.payment : null;
+  const categoryId = chosenCategoryId ?? categories.find((c) => c.id === known?.categoryId)?.id ?? null;
+  const accountId = accountTouched ? chosenAccountId : (activeAccountIds.find((a) => a === known?.accountId) ?? chosenAccountId);
 
   const suggestedId = !categoryId && note ? suggestCategoryForNote(note, kind, history) : null;
   const ordered = suggestedId
@@ -202,6 +218,8 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
     if (!accountTouched) setAccountId(suggestAccount(cid, history, activeAccountIds));
   };
 
+  const newAmount = paysMatch && amount && amount !== match.payment.amount && amount !== existing?.amount ? amount : null;
+
   const openPicker = (which: "from" | "to" | "date" | "topUp" | "repeat") => {
     Keyboard.dismiss();
     setPicker(which);
@@ -209,8 +227,15 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
 
   const save = async () => {
     if (busy.current) return;
-    if (!amount) return setError(text ? "Enter an amount more than zero." : "Enter an amount first.");
-    if (!isTransfer && !categoryId) return setError("Pick a category.");
+    // What is missing may be scrolled away while the note is typed: bring it into view.
+    if (!amount) {
+      amountInput.current?.focus();
+      return setError(text ? "Enter an amount more than zero." : "Enter an amount first.");
+    }
+    if (!isTransfer && !categoryId) {
+      Keyboard.dismiss();
+      return setError("Pick a category.");
+    }
 
     const input = isTransfer
       ? { type: kind, amount, accountId, toAccountId, date, note }
@@ -227,7 +252,17 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
     const { note: _note, date: start, ...movement } = input;
     const repeating = repeat && { ...movement, name: note, ...repeat, start };
     const next = repeat ? `. Next on ${format(fromLocalDay(nextAfter({ ...repeat, start }, start)), "d MMM")}` : "";
-    let undoRepeat: (() => Promise<void>) | undefined;
+    let alsoUndo: (() => Promise<void>) | undefined;
+    // Turned off means null: not this payment. An edit that never had a link leaves it at that.
+    const off = editing && !pays ? undefined : null;
+    let link: Link | null | undefined = match ? (paysMatch ? { repeatingId: match.payment.id, repeatingDue: match.due } : off) : undefined;
+    // The entry is saved by now, so a failure here mustn't invite saving it twice.
+    const keepNewAmount = async () => {
+      if (!match || !newAmount || !keepAmount) return;
+      const { id, amount: usual } = match.payment;
+      await repeatingService.setAmount(id, newAmount).catch(notifyError);
+      alsoUndo = () => repeatingService.setAmount(id, usual);
+    };
 
     busy.current = true;
     setSaving(true);
@@ -237,42 +272,50 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
         // Saved in a way of its own below: what repeats goes in first, and comes out if that fails.
         const separately = (leftover && takeUnrecorded) || !!topUpAmount;
         const { payment, transaction } = await repeatingService.createPaid(repeating, !separately);
-        undoRepeat = () => repeatingService.delete(payment.id);
         if (transaction) {
           Keyboard.dismiss();
           close();
-          confirmAddedAll([transaction], `${formatMoney(amount)} · ${what}${next}`, undoRepeat);
+          bumpLedger();
+          showSnackbar(`${formatMoney(amount)} · ${what}${next}`, {
+            label: "Undo",
+            onPress: () => void repeatingService.delete(payment.id, [transaction.id]).then(bumpLedger).catch(notifyError),
+          });
           return;
         }
+        alsoUndo = () => repeatingService.delete(payment.id);
+        link = { repeatingId: payment.id, repeatingDue: start };
       }
       if (leftover && takeUnrecorded) {
-        const taken = await transactionService.takeFromUnrecorded(leftover.id, input, true);
+        const taken = await transactionService.takeFromUnrecorded(leftover.id, input, true, link);
+        await keepNewAmount();
         Keyboard.dismiss();
         close();
-        confirmTaken(taken, `${what}${next}`, undoRepeat);
+        confirmTaken(taken, `${what}${next}`, alsoUndo);
         return;
       }
       if (topUpAmount) {
-        const saved = await transactionService.createAll([
-          { type: "transfer", amount: topUpAmount, accountId: topUpFrom, toAccountId: accountId, date },
-          input,
-        ]);
+        const saved = await transactionService.createAll(
+          [{ type: "transfer", amount: topUpAmount, accountId: topUpFrom, toAccountId: accountId, date }, input],
+          [null, link],
+        );
+        await keepNewAmount();
         Keyboard.dismiss();
         close();
-        confirmAddedAll(saved, `${money(amount)} · ${what}, and ${money(topUpAmount)} added to ${accountName(accountId)}${next}`, undoRepeat);
+        confirmAddedAll(saved, `${money(amount)} · ${what}, and ${money(topUpAmount)} added to ${accountName(accountId)}${next}`, alsoUndo);
         return;
       }
-      const saved = existing ? await transactionService.update(existing.id, input) : await transactionService.create(input);
+      const saved = existing ? await transactionService.update(existing.id, input, link) : await transactionService.create(input, link);
+      await keepNewAmount();
       Keyboard.dismiss();
       close();
       if (existing) {
         bumpLedger();
         showSnackbar("Saved");
       } else {
-        confirmAdded(saved, `${formatMoney(amount)} · ${what}`);
+        confirmAddedAll([saved], `${formatMoney(amount)} · ${what}`, alsoUndo);
       }
     } catch (e) {
-      await undoRepeat?.().catch(() => {});
+      await alsoUndo?.().catch(() => {});
       busy.current = false;
       setError(messageOf(e));
       setSaving(false);
@@ -317,6 +360,25 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
         }
         footer={
           <View style={styles.footer}>
+            {/* Pinned, so it shows while the note is being typed. */}
+            {match && (
+              <View style={styles.leftover}>
+                <ListRow
+                  title={`Counts as ${match.payment.name}`}
+                  subtitle={`Due ${format(fromLocalDay(match.due), "d MMM")}`}
+                  on={paysMatch}
+                  onPress={() => setCounts(!paysMatch)}
+                />
+                {newAmount && (
+                  <ListRow
+                    title={`Use ${money(newAmount)} from now on`}
+                    subtitle={`${match.payment.name} is usually ${money(match.payment.amount)}`}
+                    on={keepAmount}
+                    onPress={() => setKeepAmount(!keepAmount)}
+                  />
+                )}
+              </View>
+            )}
             {error && (
               <Text accessibilityLiveRegion="polite" style={[type.label, { color: colors.danger }]}>
                 {error}

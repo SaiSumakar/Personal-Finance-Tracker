@@ -6,10 +6,10 @@ import { addDays, daysBetween, fromLocalDay, toLocalDay, type LocalDay } from ".
 import type { Repeat, RepeatingPayment, RepeatUnit } from "./entities/repeating";
 import { noteKey, type Transaction } from "./entities/transaction";
 
-/** A payment logged by hand counts when its amount is this close; further off, the payment stays due. */
+/** An entry with the same name is linked without asking when its amount is this close. */
 const AMOUNT_TOLERANCE = 0.25;
-/** At most this many days before its date can a payment be logged and still count for it. */
-export const MAX_EARLY_DAYS = 7;
+/** The most a payment can be ahead of its date and still count for it. */
+const MAX_EARLY_DAYS = 7;
 
 const SHORTEST: Record<RepeatUnit, number> = { day: 1, week: 7, month: 28, year: 365 };
 const LONGEST: Record<RepeatUnit, number> = { day: 1, week: 7, month: 31, year: 366 };
@@ -37,41 +37,74 @@ export function resumeFrom(payment: Repeat & Pick<RepeatingPayment, "nextDue">, 
   return next > payment.nextDue ? next : payment.nextDue;
 }
 
-type Logged = Pick<Transaction, "type" | "amount" | "date" | "note"> & { repeatingId?: string | null };
+/** Which date of which repeating payment a transaction pays. */
+export type Link = { repeatingId: string; repeatingDue: LocalDay };
 
-/**
- * The dates up to and including `until` that still need paying, oldest first. A date is settled by
- * a payment logged by hand: same type and name, a close amount, and dated from a few days before
- * it until the next date's turn. One recorded through a repeating payment (`repeatingId`) has
- * already moved `nextDue`, so it never settles a second date. Stops after `limit` dates.
- */
-export function openDates(payment: RepeatingPayment, logged: Logged[], until: LocalDay, limit = Infinity): LocalDay[] {
-  const early = Math.min(MAX_EARLY_DAYS, Math.floor((payment.every * SHORTEST[payment.unit]) / 3));
-  const name = noteKey(payment.name);
-  const matches = logged.filter(
-    (t) =>
-      !t.repeatingId &&
-      t.type === payment.type &&
-      noteKey(t.note) === name &&
-      Math.abs(t.amount - payment.amount) <= payment.amount * AMOUNT_TOLERANCE,
-  );
+/** How many days before its date a payment can be made and still count for it. */
+const earlyDays = ({ unit, every }: Pick<Repeat, "unit" | "every">) => Math.min(MAX_EARLY_DAYS, Math.floor((every * SHORTEST[unit]) / 3));
+
+/** The dates from `nextDue` up to and including `until` that no transaction pays, oldest first. Stops after `limit`. */
+export function openDates(payment: RepeatingPayment, links: Link[], until: LocalDay, limit = Infinity): LocalDay[] {
+  const paid = new Set(links.filter((l) => l.repeatingId === payment.id).map((l) => l.repeatingDue));
   const open: LocalDay[] = [];
-  for (let due = payment.nextDue; due <= until && open.length < limit; ) {
-    const next = nextAfter(payment, due);
-    const from = addDays(due, -early);
-    const to = addDays(next, -early);
-    if (!matches.some((t) => t.date >= from && t.date < to)) open.push(due);
-    due = next;
-  }
+  for (let due = payment.nextDue; due <= until && open.length < limit; due = nextAfter(payment, due)) if (!paid.has(due)) open.push(due);
   return open;
 }
 
 /** The oldest date that still needs paying, however far off. */
-export const firstOpen = (payment: RepeatingPayment, logged: Logged[]): LocalDay => openDates(payment, logged, "9999-12-31", 1)[0];
+export const firstOpen = (payment: RepeatingPayment, links: Link[]): LocalDay => openDates(payment, links, "9999-12-31", 1)[0];
 
-/** Whether a transaction is one of this payment's: recorded through it, or logged by hand under its name. */
-export const belongsTo = (payment: Pick<RepeatingPayment, "id" | "type" | "name">, t: Logged): boolean =>
-  t.repeatingId ? t.repeatingId === payment.id : t.type === payment.type && noteKey(t.note) === noteKey(payment.name);
+type Entry = Pick<Transaction, "type" | "amount" | "date" | "note">;
+
+/**
+ * The payment and date an entry looks like: same type and name. Its own day if that is open,
+ * otherwise the oldest open date, up to a few days ahead. Only a suggestion, whatever the amount:
+ * once saved, the link decides.
+ */
+export function matchEntry(payments: RepeatingPayment[], links: Link[], entry: Omit<Entry, "amount">): { payment: RepeatingPayment; due: LocalDay } | null {
+  const name = noteKey(entry.note);
+  const payment = name ? payments.find((p) => !p.pausedAt && p.type === entry.type && noteKey(p.name) === name) : undefined;
+  if (!payment) return null;
+  const open = openDates(payment, links, addDays(entry.date, earlyDays(payment)));
+  const due = open.includes(entry.date) ? entry.date : open[0];
+  return due ? { payment, due } : null;
+}
+
+/** The link to store without asking: a match whose amount is close too. */
+export function linkFor(payments: RepeatingPayment[], links: Link[], entry: Entry): Link | null {
+  const match = matchEntry(payments, links, entry);
+  if (!match || Math.abs(entry.amount - match.payment.amount) > match.payment.amount * AMOUNT_TOLERANCE) return null;
+  return { repeatingId: match.payment.id, repeatingDue: match.due };
+}
+
+/** `linkFor` over entries that have no link yet, oldest first. */
+export function linksFor<T extends Entry & { id: string; repeatingId: string | null }>(payments: RepeatingPayment[], links: Link[], entries: T[]): (Link & { id: string })[] {
+  const found: (Link & { id: string })[] = [];
+  for (const entry of [...entries].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))) {
+    const link = entry.repeatingId ? null : linkFor(payments, [...links, ...found], entry);
+    if (link) found.push({ id: entry.id, ...link });
+  }
+  return found;
+}
+
+/**
+ * An expense added by hand that could be the payment for `due`: same type and name, any amount,
+ * from a few days before `due` on. The nearest one.
+ */
+export function lookalike<T extends Entry & { repeatingId: string | null }>(payment: RepeatingPayment, due: LocalDay, entries: T[]): T | null {
+  const from = lookFrom(payment, due);
+  const away = (t: T) => Math.abs(daysBetween(due, t.date));
+  return entries
+    .filter((t) => !t.repeatingId && t.type === payment.type && t.date >= from && noteKey(t.note) === noteKey(payment.name))
+    .reduce<T | null>((best, t) => (!best || away(t) < away(best) ? t : best), null);
+}
+
+/** The first day a payment for `due` can be dated. */
+export const lookFrom = (payment: Pick<Repeat, "unit" | "every">, due: LocalDay): LocalDay => addDays(due, -earlyDays(payment));
+
+/** For its history list only: linked to it, or from before it was tracked and under its name. */
+export const belongsTo = (payment: Pick<RepeatingPayment, "id" | "type" | "name" | "nextDue">, t: Pick<Transaction, "type" | "note" | "date" | "repeatingId">): boolean =>
+  t.repeatingId ? t.repeatingId === payment.id : t.type === payment.type && t.date < payment.nextDue && noteKey(t.note) === noteKey(payment.name);
 
 export type Due = {
   payment: RepeatingPayment;
@@ -84,12 +117,12 @@ export type Due = {
  * What is due or comes up in the next `horizon` days, soonest first, one row a payment; late ones
  * stay until they are settled. `toPay` adds up every expense among those dates.
  */
-export function comingUp(payments: RepeatingPayment[], logged: Logged[], today: LocalDay, horizon = 30): { items: Due[]; toPay: number } {
+export function comingUp(payments: RepeatingPayment[], links: Link[], today: LocalDay, horizon = 30): { items: Due[]; toPay: number } {
   const items: Due[] = [];
   let toPay = 0;
   for (const payment of payments) {
     if (payment.pausedAt) continue;
-    const open = openDates(payment, logged, addDays(today, horizon));
+    const open = openDates(payment, links, addDays(today, horizon));
     if (open.length === 0) continue;
     items.push({ payment, due: open[0], more: open.slice(1).filter((d) => d <= today).length });
     if (payment.type === "expense") toPay += open.length * payment.amount;

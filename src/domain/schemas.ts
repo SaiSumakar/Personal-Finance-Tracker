@@ -115,7 +115,7 @@ export const settingsUpdateSchema = z
     caughtUpTo: day.nullable(),
     catchUpSnoozedTo: day.nullable(),
     catchUpDraft: z.strictObject({
-      items: z.array(z.strictObject({ date: day, amount, categoryId: id, accountId: id, note })),
+      items: z.array(z.strictObject({ date: day, amount, categoryId: id, accountId: id, note, repeatingId: id.optional() })),
       quiet: z.array(day),
     }),
     ignoredRepeats: z.array(z.string()),

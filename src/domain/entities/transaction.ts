@@ -17,8 +17,10 @@ export type Transaction = {
   categoryId: string | null;
   date: LocalDay;
   note: string | null;
-  /** The repeating payment it was recorded through. */
+  /** The repeating payment this pays. */
   repeatingId: string | null;
+  /** Which of its dates. Null only on entries from before Trace stored this. */
+  repeatingDue: LocalDay | null;
   createdAt: Date;
   updatedAt: Date;
 };

@@ -44,7 +44,7 @@ function CategoryForm({ category, siblings, canDelete, initialKind }: FormProps)
   const merge = (from: Category, into: Category) =>
     Alert.alert(
       `Merge ${from.name} into ${into.name}?`,
-      `Every ${from.name} transaction moves to ${into.name}, and ${from.name} is removed. This can't be undone.`,
+      `Everything in ${from.name} moves to ${into.name}, and ${from.name} is removed. This can't be undone.`,
       [
         { text: "Cancel", style: "cancel", onPress: () => setMergeInto(null) },
         { text: "Merge", style: "destructive", onPress: () => void run(() => categoryService.merge(from.id, into.id), `Merged into ${into.name}`) },

@@ -84,7 +84,7 @@ function prepare({ fellDue, ...data }: Omit<Data, "due" | "usual"> & { fellDue: 
   const known = new Map(categories.map((c) => [c.id, c.name]));
   const due = fellDue.flatMap((d) =>
     d.categoryId && known.has(d.categoryId) && d.accountId && accounts.has(d.accountId)
-      ? [{ key: `${d.name}:${d.due}`, name: capital(d.name), date: d.due, amount: d.amount, categoryId: d.categoryId, accountId: d.accountId, note: d.name }]
+      ? [{ key: `${d.name}:${d.due}`, name: capital(d.name), date: d.due, amount: d.amount, categoryId: d.categoryId, accountId: d.accountId, note: d.name, repeatingId: d.repeatingId }]
       : [],
   );
   const usable = history.filter((t) => accounts.has(t.accountId) && t.categoryId && known.has(t.categoryId));
@@ -148,7 +148,13 @@ function CatchUp({ data }: { data: Data }) {
     const before = useSettingsStore.getState().settings.caughtUpTo;
     try {
       const { transactionService } = container();
-      const saved = items.length > 0 ? await transactionService.createAll(items.map((i) => ({ type: "expense", ...i }))) : [];
+      const saved =
+        items.length > 0
+          ? await transactionService.createAll(
+              items.map(({ repeatingId: _, ...i }) => ({ type: "expense", ...i })),
+              items.map(({ repeatingId, date }) => (repeatingId ? { repeatingId, repeatingDue: date } : undefined)),
+            )
+          : [];
       // Saved from here on: failing to note that must not invite saving the list twice.
       await writing.current;
       await update({ caughtUpTo: missed.last, catchUpDraft: { items: [], quiet: [] } }).catch(notifyError);
@@ -347,13 +353,16 @@ function CatchUp({ data }: { data: Data }) {
   );
 }
 
-/** A list kept from before, without days, accounts or categories that no longer apply. */
-function usableDraft(draft: Settings["catchUpDraft"], { missed, accounts, categories }: Data): Settings["catchUpDraft"] {
+/** A list kept from before, without days, accounts or categories that no longer apply, or payments that were paid meanwhile. */
+function usableDraft(draft: Settings["catchUpDraft"], { missed, accounts, categories, due }: Data): Settings["catchUpDraft"] {
   // A long gap has no day tabs, and its calendar allows earlier days.
   const inGap = (day: LocalDay) => day <= missed.last && (missed.long || day >= missed.first);
   return {
     items: draft.items.filter(
-      (i) => inGap(i.date) && accounts.some((a) => a.id === i.accountId) && categories.some((c) => c.id === i.categoryId),
+      (i) =>
+        inGap(i.date) &&
+        (!i.repeatingId || due.some((d) => d.repeatingId === i.repeatingId && d.date === i.date)) &&
+        accounts.some((a) => a.id === i.accountId) && categories.some((c) => c.id === i.categoryId),
     ),
     quiet: draft.quiet.filter(inGap),
   };

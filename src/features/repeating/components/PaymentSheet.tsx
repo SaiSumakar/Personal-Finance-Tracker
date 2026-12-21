@@ -17,7 +17,7 @@ import { bumpLedger, notifyError, useLedgerQuery } from "@/features/ledger/ledge
 import { useRefs } from "@/features/ledger/use-refs";
 import { radius, spacing, type, useColors } from "@/theme";
 
-import { ignoreRepeats } from "../actions";
+import { confirmSettled, ignoreRepeats, paidLabel, pay } from "../actions";
 import { dueText } from "../due-text";
 
 /** Past payments shown. */
@@ -25,13 +25,13 @@ const RECENT = 3;
 
 export type RepeatingItem = { payment: RepeatingPayment; due: LocalDay };
 
-/** One repeating payment: how it repeats, what was paid, and edit, pause or delete. */
+/** One repeating payment: how it repeats, what was paid, and Paid when it is due, edit, pause or delete. */
 export function PaymentSheet({ item, onClose }: { item: RepeatingItem | null; onClose: () => void }) {
   // Keeps the last one on screen while the sheet slides away.
   const [shown, setShown] = useState(item);
   if (item && item !== shown) setShown(item);
   return (
-    <Sheet open={item !== null} onClose={onClose} title={shown?.payment.name} footer={shown && <Actions payment={shown.payment} onClose={onClose} />}>
+    <Sheet open={item !== null} onClose={onClose} title={shown?.payment.name} footer={shown && <Actions {...shown} open={item !== null} onClose={onClose} />}>
       {shown && <Details {...shown} />}
     </Sheet>
   );
@@ -80,23 +80,32 @@ function Details({ payment, due }: RepeatingItem) {
   );
 }
 
-function Actions({ payment, onClose }: { payment: RepeatingPayment; onClose: () => void }) {
+function Actions({ payment, due, open, onClose }: RepeatingItem & { open: boolean; onClose: () => void }) {
   const { id, name, pausedAt } = payment;
 
-  const act = (change: () => Promise<string>) => {
+  const act = (change: () => Promise<string>, undo?: () => Promise<void>) => {
     onClose();
     change()
       .then((message) => {
         bumpLedger();
-        showSnackbar(message);
+        showSnackbar(message, undo && { label: "Undo", onPress: () => void undo().then(bumpLedger).catch(notifyError) });
       })
+      .catch(notifyError);
+  };
+  const today = todayOf();
+  const settle = () => {
+    // A second tap while the sheet slides away.
+    if (!open) return;
+    onClose();
+    pay(payment, due, { date: today })
+      .then((settled) => settled && confirmSettled(settled))
       .catch(notifyError);
   };
   const togglePause = () =>
     act(async () => {
       const saved = await container().repeatingService.setPaused(id, !pausedAt, todayOf());
       return saved.pausedAt ? `${name} is paused` : `${name} is back. Next on ${format(fromLocalDay(saved.nextDue), "d MMM")}`;
-    });
+    }, () => container().repeatingService.undoPaused(payment));
   const stop = async () => {
     // Its history still looks monthly: without this, Home would suggest it straight back.
     if (payment.type === "expense") await ignoreRepeats([noteKey(name)]);
@@ -111,6 +120,7 @@ function Actions({ payment, onClose }: { payment: RepeatingPayment; onClose: () 
 
   return (
     <View style={styles.actions}>
+      {!pausedAt && due <= today && <Button label={paidLabel(payment.type)} icon="check" onPress={settle} />}
       <Button
         label="Edit"
         icon="edit"

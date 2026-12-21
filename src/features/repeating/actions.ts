@@ -1,16 +1,46 @@
 import { format } from "date-fns";
+import { Alert } from "react-native";
 
 import type { Settled } from "@/application/repeating.service";
+import { HIDDEN_AMOUNT } from "@/components/Amount";
 import { showSnackbar } from "@/components/Snackbar";
 import { container } from "@/di/container";
-import { fromLocalDay } from "@/domain/dates";
-import type { TransactionType } from "@/domain/entities/transaction";
+import { fromLocalDay, today, type LocalDay } from "@/domain/dates";
+import type { RepeatingPayment } from "@/domain/entities/repeating";
+import type { Transaction, TransactionType } from "@/domain/entities/transaction";
 import type { RepeatSuggestion } from "@/domain/insights";
+import { formatMoney } from "@/domain/money";
 import { bumpLedger, notifyError } from "@/features/ledger/ledger.store";
 import { useSettingsStore } from "@/features/settings/stores/settings.store";
 
 /** What settling a payment is called: the button, and the past tense in messages. */
 export const paidLabel = (type: TransactionType) => (type === "income" ? "Received" : "Paid");
+
+type PayOptions = Parameters<ReturnType<typeof container>["repeatingService"]["pay"]>[2];
+
+/** Pays `due`. Asks first when an expense added by hand could already be it. Null when the person backs out. */
+export async function pay(payment: RepeatingPayment, due: LocalDay, options: PayOptions): Promise<Settled | null> {
+  const { repeatingService } = container();
+  const found = await repeatingService.lookalike(payment, due, today());
+  const answer = found ? await askIsThisIt(found) : "new";
+  if (answer === "cancel") return null;
+  return found && answer === "this" ? repeatingService.payWith(payment.id, due, found.id) : repeatingService.pay(payment.id, due, options);
+}
+
+const askIsThisIt = (t: Transaction) =>
+  new Promise<"this" | "new" | "cancel">((resolve) => {
+    const amount = useSettingsStore.getState().settings.hideBalances ? HIDDEN_AMOUNT : formatMoney(t.amount);
+    Alert.alert(
+      "Is this it?",
+      `You already added ${t.note?.trim()}, ${amount}, on ${format(fromLocalDay(t.date), "d MMM")}.`,
+      [
+        { text: "Cancel", style: "cancel", onPress: () => resolve("cancel") },
+        { text: "No, add another", onPress: () => resolve("new") },
+        { text: "Yes, that's it", onPress: () => resolve("this") },
+      ],
+      { cancelable: true, onDismiss: () => resolve("cancel") },
+    );
+  });
 
 /** After Paid or Skip: refreshes the ledger, says when it's next due, offers Undo. */
 export function confirmSettled(settled: Settled) {

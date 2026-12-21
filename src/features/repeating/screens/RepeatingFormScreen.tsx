@@ -32,7 +32,7 @@ export function RepeatingFormScreen({ id }: { id: string }) {
     if (id === "new") return { editing: null };
     const { repeatingService } = container();
     const payment = await repeatingService.get(id);
-    const due = (await repeatingService.listWithDue(todayOf())).find((i) => i.payment.id === id)?.due ?? payment.nextDue;
+    const due = (await repeatingService.listWithDue()).find((i) => i.payment.id === id)?.due ?? payment.nextDue;
     return { editing: { payment, due } };
   }, `repeating:${id}`);
 

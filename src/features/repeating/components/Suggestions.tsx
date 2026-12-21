@@ -1,14 +1,15 @@
 import { format } from "date-fns";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
-import { Amount, useMoney } from "@/components/Amount";
-import { Button, Card, ListRow } from "@/components/controls";
+import { useMoney } from "@/components/Amount";
+import { Button, IconButton, ListRow, TextButton } from "@/components/controls";
+import { Icon } from "@/components/Icon";
 import { Sheet } from "@/components/Sheet";
 import { fromLocalDay } from "@/domain/dates";
 import type { RepeatSuggestion } from "@/domain/insights";
 import { notifyError } from "@/features/ledger/ledger.store";
-import { spacing, type, useColors } from "@/theme";
+import { radius, spacing, type, useColors } from "@/theme";
 
 import { refuse, track } from "../actions";
 
@@ -16,10 +17,9 @@ const around = (s: RepeatSuggestion) => `around the ${format(fromLocalDay(s.last
 
 /**
  * Offers to track payments that look monthly: all at once while nothing is tracked yet,
- * after that one at a time, biggest first.
+ * after that one at a time, biggest first. Sits at the foot of Coming up, quieter than what is due.
  */
-export function SuggestionCard({ suggestions, nothingTracked }: { suggestions: RepeatSuggestion[]; nothingTracked: boolean }) {
-  const colors = useColors();
+export function Suggestions({ suggestions, nothingTracked }: { suggestions: RepeatSuggestion[]; nothingTracked: boolean }) {
   const money = useMoney();
   const [choosing, setChoosing] = useState(false);
   // One answer at a time, until the card has caught up.
@@ -40,22 +40,12 @@ export function SuggestionCard({ suggestions, nothingTracked }: { suggestions: R
 
   if (nothingTracked && suggestions.length > 1) {
     return (
-      <Card title={`${suggestions.length} payments look monthly`}>
-        <Text style={[type.body, styles.intro, { color: colors.inkMuted }]}>Track them, and Home shows when each one is due.</Text>
-        <View style={styles.list}>
-          {suggestions.map((s) => (
-            <View key={s.key} accessible style={styles.row}>
-              <View style={styles.flex}>
-                <Text numberOfLines={1} style={[type.body, { color: colors.ink }]}>
-                  {s.name}
-                </Text>
-                <Text style={[type.label, { color: colors.inkMuted }]}>{around(s).replace("a", "A")}</Text>
-              </View>
-              <Amount value={s.amount} />
-            </View>
-          ))}
+      <View>
+        <Suggestion title={`${suggestions.length} payments look monthly`} detail={suggestions.map((s) => s.name).join(", ")} />
+        <View style={styles.actions}>
+          <TextButton label="Track all" accent onPress={() => answer(() => track(suggestions))} />
+          <TextButton label="Choose" onPress={() => setChoosing(true)} />
         </View>
-        <Answers yes="Track all" onYes={() => answer(() => track(suggestions))} no="Choose" onNo={() => setChoosing(true)} />
         <ChooseSheet
           open={choosing}
           suggestions={suggestions}
@@ -65,30 +55,39 @@ export function SuggestionCard({ suggestions, nothingTracked }: { suggestions: R
             answer(() => track(chosen, rest));
           }}
         />
-      </Card>
+      </View>
     );
   }
 
   const [first] = suggestions;
   return (
-    <Card title={`${first.name} looks monthly`}>
-      <Text style={[type.body, styles.intro, { color: colors.inkMuted }]}>
-        {money(first.amount)} {around(first)} each month
-      </Text>
-      <Answers yes="Track it" onYes={() => answer(() => track([first]))} no="No thanks" onNo={() => answer(() => refuse(first))} />
-    </Card>
+    <Suggestion title={`${first.name} looks monthly`} detail={`${money(first.amount)} ${around(first)}`}>
+      <TextButton label="Track" accent accessibilityLabel={`Track ${first.name}`} onPress={() => answer(() => track([first]))} />
+      <View style={styles.dismiss}>
+        <IconButton icon="close" label={`No thanks, don't suggest ${first.name}`} onPress={() => answer(() => refuse(first))} />
+      </View>
+    </Suggestion>
   );
 }
 
-function Answers({ yes, onYes, no, onNo }: { yes: string; onYes: () => void; no: string; onNo: () => void }) {
+/** Lines up with the payments above; the dashed tile and muted text say it isn't one yet. */
+function Suggestion({ title, detail, children }: { title: string; detail: string; children?: ReactNode }) {
+  const colors = useColors();
+  const muted = { color: colors.inkMuted };
   return (
-    <View style={styles.actions}>
-      <View style={styles.flex}>
-        <Button label={yes} variant="tonal" onPress={onYes} />
+    <View style={styles.row}>
+      <View style={[styles.tile, { borderColor: colors.line }]}>
+        <Icon name="repeat" color={colors.inkMuted} size={20} />
       </View>
-      <View style={styles.flex}>
-        <Button label={no} variant="outline" onPress={onNo} />
+      <View accessible style={styles.text}>
+        <Text numberOfLines={2} style={[type.body, muted]}>
+          {title}
+        </Text>
+        <Text numberOfLines={2} style={[type.label, muted]}>
+          {detail}
+        </Text>
       </View>
+      {children}
     </View>
   );
 }
@@ -133,10 +132,12 @@ function ChooseSheet({ open, suggestions, onClose, onDone }: ChooseProps) {
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  intro: { marginTop: -spacing.md },
-  list: { gap: spacing.md },
-  row: { flexDirection: "row", alignItems: "center", gap: spacing.md },
-  actions: { flexDirection: "row", gap: spacing.sm },
+  row: { flexDirection: "row", alignItems: "center" },
+  tile: { width: 48, minHeight: 48, borderRadius: radius.md, borderWidth: 1, borderStyle: "dashed", alignItems: "center", justifyContent: "center", marginRight: spacing.md },
+  text: { flex: 1, gap: 2 },
+  // Its icon ends where the amounts above do.
+  dismiss: { marginLeft: -spacing.sm, marginRight: -13 },
+  // Under the text, past the tile.
+  actions: { flexDirection: "row", marginLeft: 48 },
   bleed: { marginHorizontal: -spacing.lg },
 });

@@ -26,7 +26,7 @@ export function RepeatingScreen() {
   const colors = useColors();
   const { data, error } = useLedgerQuery(async () => {
     const today = todayOf();
-    return { items: await container().repeatingService.listWithDue(today), today };
+    return { items: await container().repeatingService.listWithDue(), today };
   }, "repeating");
   const [open, setOpen] = useState<RepeatingItem | null>(null);
 

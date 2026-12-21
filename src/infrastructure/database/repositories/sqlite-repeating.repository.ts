@@ -1,11 +1,15 @@
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 
 import type { RepeatingPayment } from "@/domain/entities/repeating";
-import type { RepeatingRepository, Settlement } from "@/domain/repositories/repeating.repository";
+import type { Transaction } from "@/domain/entities/transaction";
+import type { Link } from "@/domain/repeating";
+import type { RepeatingRepository } from "@/domain/repositories/repeating.repository";
 import type { TransactionInput } from "@/domain/schemas";
 
 import type { DataSource, Db } from "../data-source";
 import { repeatingPayments, transactions } from "../schema";
+
+const NO_LINK = { repeatingId: null, repeatingDue: null };
 
 export class SQLiteRepeatingRepository implements RepeatingRepository {
   private readonly ds: DataSource;
@@ -22,10 +26,17 @@ export class SQLiteRepeatingRepository implements RepeatingRepository {
     return rows[0] ?? null;
   }
 
-  async create(input: Parameters<RepeatingRepository["create"]>[0], transaction?: TransactionInput) {
+  async links(): Promise<Link[]> {
+    const { repeatingId, repeatingDue } = transactions;
+    const rows = await this.ds.db.select({ repeatingId, repeatingDue }).from(transactions).where(and(isNotNull(repeatingId), isNotNull(repeatingDue)));
+    return rows as Link[];
+  }
+
+  async create(input: Parameters<RepeatingRepository["create"]>[0], first?: TransactionInput) {
     return this.ds.exclusive(async (tx) => {
       const [payment] = await tx.insert(repeatingPayments).values({ id: this.ds.newId(), ...input }).returning();
-      return { payment, transaction: transaction ? await this.record(tx, payment.id, transaction) : null };
+      const transaction = first ? await this.record(tx, { repeatingId: payment.id, repeatingDue: input.start }, first) : null;
+      return { payment, transaction };
     });
   }
 
@@ -38,25 +49,33 @@ export class SQLiteRepeatingRepository implements RepeatingRepository {
     return rows[0] ?? null;
   }
 
-  async settle({ id, from, to, transaction, amount }: Settlement) {
+  async pay(link: Link, by: TransactionInput | string, amount?: number): Promise<Transaction | null> {
     return this.ds.exclusive(async (tx) => {
-      const moved = await tx
-        .update(repeatingPayments)
-        .set({ nextDue: to, updatedAt: new Date(), ...(amount === undefined ? {} : { amount }) })
-        .where(and(eq(repeatingPayments.id, id), eq(repeatingPayments.nextDue, from)))
-        .returning();
-      if (moved.length === 0) return null;
-      return { transaction: transaction ? await this.record(tx, id, transaction) : null };
+      const [paid] =
+        typeof by === "string"
+          ? await tx.update(transactions).set(link).where(and(eq(transactions.id, by), isNull(transactions.repeatingDue))).returning()
+          : [await this.record(tx, link, by)];
+      if (!paid) return null;
+      // Foreign keys are off in here, so a payment deleted meanwhile has to be noticed by hand.
+      const payment = await tx.update(repeatingPayments).set({ updatedAt: new Date(), amount }).where(eq(repeatingPayments.id, link.repeatingId)).returning();
+      if (payment.length === 0) throw new Error("The repeating payment is gone.");
+      return paid;
     });
   }
 
-  async unsettle(before: Pick<RepeatingPayment, "id" | "nextDue" | "amount">, transactionId: string | null): Promise<void> {
+  async undoPay(before: Pick<RepeatingPayment, "id" | "amount">, transactionId: string, added: boolean): Promise<void> {
     await this.ds.exclusive(async (tx) => {
-      if (transactionId) await tx.delete(transactions).where(eq(transactions.id, transactionId));
-      await tx
-        .update(repeatingPayments)
-        .set({ nextDue: before.nextDue, amount: before.amount, updatedAt: new Date() })
-        .where(eq(repeatingPayments.id, before.id));
+      const it = eq(transactions.id, transactionId);
+      if (added) await tx.delete(transactions).where(it);
+      else await tx.update(transactions).set(NO_LINK).where(it);
+      await tx.update(repeatingPayments).set({ amount: before.amount, updatedAt: new Date() }).where(eq(repeatingPayments.id, before.id));
+    });
+  }
+
+  async link(links: (Link & { id: string })[]): Promise<void> {
+    if (links.length === 0) return;
+    await this.ds.exclusive(async (tx) => {
+      for (const { id, ...link } of links) await tx.update(transactions).set(link).where(eq(transactions.id, id));
     });
   }
 
@@ -64,13 +83,13 @@ export class SQLiteRepeatingRepository implements RepeatingRepository {
     await this.ds.exclusive(async (tx) => {
       if (transactionIds.length > 0) await tx.delete(transactions).where(inArray(transactions.id, transactionIds));
       // By hand: exclusive transactions run where foreign keys (and SET NULL) are off.
-      await tx.update(transactions).set({ repeatingId: null }).where(eq(transactions.repeatingId, id));
+      await tx.update(transactions).set(NO_LINK).where(eq(transactions.repeatingId, id));
       await tx.delete(repeatingPayments).where(eq(repeatingPayments.id, id));
     });
   }
 
-  private async record(tx: Db, repeatingId: string, input: TransactionInput) {
-    const [row] = await tx.insert(transactions).values({ id: this.ds.newId(), ...input, repeatingId }).returning();
+  private async record(tx: Db, link: Link, input: TransactionInput): Promise<Transaction> {
+    const [row] = await tx.insert(transactions).values({ id: this.ds.newId(), ...input, ...link }).returning();
     return row;
   }
 }
