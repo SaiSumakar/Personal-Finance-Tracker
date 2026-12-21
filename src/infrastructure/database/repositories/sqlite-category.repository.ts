@@ -5,7 +5,7 @@ import type { CategoryRepository } from "@/domain/repositories/category.reposito
 import type { CategoryInput } from "@/domain/schemas";
 
 import type { DataSource } from "../data-source";
-import { budgets, categories, transactions } from "../schema";
+import { budgets, categories, repeatingPayments, transactions } from "../schema";
 import { ArchivableRepository } from "./archivable.repository";
 
 export class SQLiteCategoryRepository extends ArchivableRepository<Category, CategoryInput> implements CategoryRepository {
@@ -35,6 +35,15 @@ export class SQLiteCategoryRepository extends ArchivableRepository<Category, Cat
     return rows.length > 0;
   }
 
+  async hasRepeating(id: string): Promise<boolean> {
+    const rows = await this.ds.db
+      .select({ id: repeatingPayments.id })
+      .from(repeatingPayments)
+      .where(eq(repeatingPayments.categoryId, id))
+      .limit(1);
+    return rows.length > 0;
+  }
+
   async merge(fromId: string, intoId: string): Promise<void> {
     await this.ds.exclusive(async (tx) => {
       // No foreign-key checks on this connection, so check the target here.
@@ -44,6 +53,10 @@ export class SQLiteCategoryRepository extends ArchivableRepository<Category, Cat
         .update(transactions)
         .set({ categoryId: intoId, updatedAt: new Date() })
         .where(eq(transactions.categoryId, fromId));
+      await tx
+        .update(repeatingPayments)
+        .set({ categoryId: intoId, updatedAt: new Date() })
+        .where(eq(repeatingPayments.categoryId, fromId));
       // The merged category's budget goes with it; the target keeps its own. Deleted by hand:
       // exclusive transactions run on a second connection where foreign keys (and cascades) are off.
       await tx.delete(budgets).where(eq(budgets.categoryId, fromId));

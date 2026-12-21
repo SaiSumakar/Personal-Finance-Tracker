@@ -7,12 +7,15 @@ import { daysBetween, isLocalDay, toLocalDay, type LocalDay } from "./dates";
 import { ACCOUNT_TYPES, type Account } from "./entities/account";
 import type { Budget } from "./entities/budget";
 import { CATEGORY_KINDS, type Category } from "./entities/category";
-import { TRANSACTION_TYPES, type Transaction } from "./entities/transaction";
+import { REPEAT_UNITS, type RepeatingPayment } from "./entities/repeating";
+import { noteKey, TRANSACTION_TYPES, type Transaction } from "./entities/transaction";
 import { MAX_AMOUNT } from "./money";
 import { accountName, categoryName, colorIndex } from "./schemas";
 
 export const BACKUP_FORMAT = "trace-backup";
-export const BACKUP_VERSION = 2;
+export const BACKUP_VERSION = 3;
+/** Made before repeating payments: the same file without them. */
+const VERSION_WITHOUT_REPEATING = 2;
 /** Refuse bigger files before reading them: no real ledger gets near this. */
 export const MAX_BACKUP_BYTES = 20 * 1024 * 1024;
 
@@ -20,6 +23,7 @@ export type BackupData = {
   accounts: Account[];
   categories: Category[];
   transactions: Transaction[];
+  repeatingPayments: RepeatingPayment[];
   budgets: Budget[];
   settings: { key: string; value: string | null }[];
 };
@@ -60,6 +64,31 @@ const category = z
   })
   .transform(withoutIcon);
 
+const localDay = z.string().refine(isLocalDay, "Invalid day");
+/** Accounts and category as the type needs them; the database CHECKs say the same. */
+const rightShape = (t: { type: string; accountId: string; toAccountId: string | null; categoryId: string | null }) =>
+  t.type === "transfer"
+    ? t.toAccountId !== null && t.toAccountId !== t.accountId && t.categoryId === null
+    : t.toAccountId === null && t.categoryId !== null;
+
+const repeatingPayment = z
+  .strictObject({
+    id,
+    type: z.enum(TRANSACTION_TYPES),
+    name: z.string().trim().min(1).max(200),
+    amount: positive,
+    accountId: id,
+    toAccountId: id.nullable(),
+    categoryId: id.nullable(),
+    unit: z.enum(REPEAT_UNITS),
+    every: z.number().int().min(1).max(365),
+    start: localDay,
+    nextDue: localDay,
+    pausedAt: date.nullable(),
+    ...stamps,
+  })
+  .refine(rightShape, "A repeating payment has the wrong accounts or category for its type.");
+
 const transaction = z
   .strictObject({
     id,
@@ -68,29 +97,25 @@ const transaction = z
     accountId: id,
     toAccountId: id.nullable(),
     categoryId: id.nullable(),
-    date: z.string().refine(isLocalDay, "Invalid day"),
+    date: localDay,
     note: z.string().max(200).nullable(),
+    repeatingId: id.nullable().default(null),
     ...stamps,
   })
-  .refine(
-    (t) =>
-      t.type === "transfer"
-        ? t.toAccountId !== null && t.toAccountId !== t.accountId && t.categoryId === null
-        : t.toAccountId === null && t.categoryId !== null,
-    "A transaction has the wrong accounts or category for its type.",
-  );
+  .refine(rightShape, "A transaction has the wrong accounts or category for its type.");
 
 const budget = z.strictObject({ id, categoryId: id.nullable(), amount: positive });
 const setting = z.strictObject({ key: z.string().min(1).max(100), value: z.string().max(1000).nullable() });
 
 const backupFileSchema = z.strictObject({
   format: z.literal(BACKUP_FORMAT, { error: "This isn't a Trace backup file." }),
-  version: z.literal(BACKUP_VERSION, { error: "This backup was made by a different version of Trace." }),
+  version: z.literal([VERSION_WITHOUT_REPEATING, BACKUP_VERSION], { error: "This backup was made by a different version of Trace." }),
   exportedAt: date,
   data: z.strictObject({
     accounts: z.array(account),
     categories: z.array(category),
     transactions: z.array(transaction),
+    repeatingPayments: z.array(repeatingPayment).default([]),
     budgets: z.array(budget),
     settings: z.array(setting),
   }),
@@ -122,10 +147,16 @@ export function parseBackup(text: string): BackupFile {
   unique(data.accounts.map((a) => a.id), "accounts");
   unique(data.categories.map((c) => c.id), "categories");
   unique(data.transactions.map((t) => t.id), "transactions");
+  unique(data.repeatingPayments.map((r) => r.id), "repeating payments");
+  const pointsNowhere = (t: { accountId: string; toAccountId: string | null; categoryId: string | null }) =>
+    !accounts.has(t.accountId) || (t.toAccountId && !accounts.has(t.toAccountId)) || (t.categoryId && !categories.has(t.categoryId));
+  const repeating = new Set(data.repeatingPayments.map((r) => r.id));
   for (const t of data.transactions) {
-    if (!accounts.has(t.accountId) || (t.toAccountId && !accounts.has(t.toAccountId)) || (t.categoryId && !categories.has(t.categoryId))) {
-      throw new Error("The backup is damaged: a transaction points at a missing account or category.");
-    }
+    if (pointsNowhere(t)) throw new Error("The backup is damaged: a transaction points at a missing account or category.");
+    if (t.repeatingId && !repeating.has(t.repeatingId)) throw new Error("The backup is damaged: a transaction points at a missing repeating payment.");
+  }
+  if (data.repeatingPayments.some(pointsNowhere)) {
+    throw new Error("The backup is damaged: a repeating payment points at a missing account or category.");
   }
   for (const b of data.budgets) {
     if (b.categoryId && !categories.has(b.categoryId)) throw new Error("The backup is damaged: a budget points at a missing category.");
@@ -138,6 +169,7 @@ export function backupCounts(data: BackupData) {
     accounts: data.accounts.length,
     categories: data.categories.length,
     transactions: data.transactions.length,
+    repeatingPayments: data.repeatingPayments.length,
     budgets: data.budgets.length,
   };
 }
@@ -161,20 +193,29 @@ function matchExisting<T extends { id: string }>(existing: T[], incoming: T[], k
 /**
  * What a merge adds. Records already here (same id) are skipped. An account or category with
  * the same name as one here but another id (every install seeds its own "Cash" and "Food") is
- * treated as the same one, and the backup's transactions and budgets are pointed at it.
+ * treated as the same one, and the backup's other records are pointed at it. The same goes for
+ * a repeating payment of the same type and name.
  * Existing data is never changed. Settings are not merged.
  */
-export function planMerge(existing: Pick<BackupData, "accounts" | "categories" | "transactions" | "budgets">, backup: BackupData): Omit<BackupData, "settings"> {
+export function planMerge(existing: Pick<BackupData, "accounts" | "categories" | "transactions" | "repeatingPayments" | "budgets">, backup: BackupData): Omit<BackupData, "settings"> {
   const { added: accounts, map: mapAccount } = matchExisting(existing.accounts, backup.accounts, (a) => nameKey(a.name));
   const { added: categories, map: mapCategory } = matchExisting(existing.categories, backup.categories, (c) => `${c.kind}:${nameKey(c.name)}`);
+  const moved = <T extends { accountId: string; toAccountId: string | null; categoryId: string | null }>(t: T): T => ({
+    ...t,
+    accountId: mapAccount(t.accountId),
+    toAccountId: t.toAccountId && mapAccount(t.toAccountId),
+    categoryId: t.categoryId && mapCategory(t.categoryId),
+  });
+  const { added, map: mapRepeating } = matchExisting(existing.repeatingPayments, backup.repeatingPayments, (r) => `${r.type}:${noteKey(r.name)}`);
+  const repeatingPayments = added.map(moved);
   const existingTransactionIds = new Set(existing.transactions.map((t) => t.id));
   const transactions = backup.transactions
     .filter((t) => !existingTransactionIds.has(t.id))
     .map((t) => ({
-      ...t,
-      accountId: mapAccount(t.accountId),
-      toAccountId: t.toAccountId && mapAccount(t.toAccountId),
-      categoryId: t.categoryId && mapCategory(t.categoryId),
+      ...moved(t),
+      // Matched by name to one here, whose dates know nothing of this payment: without the link it
+      // counts like one logged by hand and settles its date.
+      repeatingId: t.repeatingId && mapRepeating(t.repeatingId) === t.repeatingId ? t.repeatingId : null,
     }));
 
   // A budget's id is its category id (or "overall"); keep the one already set here.
@@ -183,7 +224,7 @@ export function planMerge(existing: Pick<BackupData, "accounts" | "categories" |
     .map((b) => (b.categoryId ? { ...b, id: mapCategory(b.categoryId), categoryId: mapCategory(b.categoryId) } : b))
     .filter((b) => !existingBudgetIds.has(b.id));
 
-  return { accounts, categories, transactions, budgets };
+  return { accounts, categories, transactions, repeatingPayments, budgets };
 }
 
 /** Days after the last backup before Home reminds. */

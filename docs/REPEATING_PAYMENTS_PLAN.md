@@ -1,6 +1,6 @@
 # Repeating payments: build plan
 
-Screens: `docs/design/repeating-payments.html`. Status: step 1 built; steps 2 to 5 to do.
+Screens: `docs/design/repeating-payments.html`. Status: steps 1 and 2 built; steps 3 to 5 to do.
 
 **Goal:** people say what repeats, Trace suggests what it notices, and one tap records each payment when it is due. Nothing is added to the ledger without a tap.
 
@@ -41,7 +41,7 @@ Refused suggestions go in a setting, `ignoredRepeats`. It is left out of backups
 - **Deleting an account or category** only checks for transactions. It must also check repeating payments, and say so. The same goes for changing a category's kind.
 - **Archived account or category:** Paid must fail with "HDFC Savings is archived", and the payment stays editable. `checkReferences` in `TransactionService` is private, so it moves to a shared function.
 - **Backups reject unknown fields.** The version goes from 2 to 3, and version 2 files must still restore. An older Trace then says "made by a different version" instead of "damaged".
-- **Merging a backup** must point repeating payments at the matched accounts and categories, skip ones already here (same id, or same type and name), and remap `repeating_id`.
+- **Merging a backup** must point repeating payments at the matched accounts and categories, skip ones already here (same id, or same type and name). A payment whose repeating payment was matched by name loses its link, so it counts as logged by hand and settles its date here.
 - **Delete all data and Replace** must clear the new table: transactions first, then repeating payments, then categories and accounts.
 - **Undo of a deleted transaction** must keep its `repeating_id`.
 
@@ -57,7 +57,7 @@ Each step is one commit, leaves the app working, and ends with typecheck, lint a
 
 **Done when** the checks cover: 31 Jan through a leap and a normal February, 29 Feb yearly, every 28 days across a year end, several late dates, a payment entered early, late and with a very different amount, a late Paid not settling the next date, and pause and resume.
 
-### 2. Storage and backup
+### 2. Storage and backup (done)
 - Schema, `npm run db:generate`, repository, `RepeatingService` (create, update, pay, skip, pause, delete, undo), wiring in `src/di/container.ts`.
 - All the traps above: account and category services and repositories, `src/domain/backup.ts`, the backup repository, the counts on the Backup and Delete all data screens.
 - Extend `check-repositories`, `check-services`, `check-backup` and `check-schemas`.

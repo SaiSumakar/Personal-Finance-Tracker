@@ -97,7 +97,7 @@ function CategoryForm({ category, siblings, canDelete, initialKind }: FormProps)
             />
           ) : (
             <Text style={[type.label, { color: colors.inkMuted }]}>
-              This category has transactions. Merge it into another one, or archive it.
+              This category has transactions or repeating payments. Merge it into another one, or archive it.
             </Text>
           )}
         </>

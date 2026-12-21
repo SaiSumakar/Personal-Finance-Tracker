@@ -107,6 +107,7 @@ export function BackupScreen() {
             <Text style={[type.body, { color: colors.ink }]}>
               Backup from {format(preview.file.exportedAt, "d MMM yyyy")}: {plural(preview.counts.accounts, "account")},{" "}
               {plural(preview.counts.categories, "category", "categories")}, {plural(preview.counts.transactions, "transaction")}
+              {preview.counts.repeatingPayments ? `, ${plural(preview.counts.repeatingPayments, "repeating payment")}` : ""}
               {preview.counts.budgets ? `, ${plural(preview.counts.budgets, "budget")}` : ""}.
             </Text>
             <Button

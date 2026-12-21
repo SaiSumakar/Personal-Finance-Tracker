@@ -53,12 +53,19 @@ export class AccountService {
     if (await storage(() => this.accounts.hasTransactions(id), "Couldn't check the account.")) {
       throw new ConflictError("This account has transactions. Archive it instead to keep your history.");
     }
+    if (await storage(() => this.accounts.hasRepeating(id), "Couldn't check the account.")) {
+      throw new ConflictError("This account has a repeating payment. Delete that first, or archive the account.");
+    }
     await this.ensureAnotherActive(id, "delete");
     await storage(() => this.accounts.delete(id), "Couldn't delete the account.");
   }
 
   async canDelete(id: string): Promise<boolean> {
-    return !(await storage(() => this.accounts.hasTransactions(id), "Couldn't check the account."));
+    const [transactions, repeating] = await storage(
+      () => Promise.all([this.accounts.hasTransactions(id), this.accounts.hasRepeating(id)]),
+      "Couldn't check the account.",
+    );
+    return !transactions && !repeating;
   }
 
   /** Quick entry always needs somewhere to put money. */

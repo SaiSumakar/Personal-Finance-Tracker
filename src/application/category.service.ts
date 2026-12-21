@@ -37,7 +37,7 @@ export class CategoryService {
       throw new ConflictError(`${existing.name} holds money you couldn't place, so it has to stay an expense category.`);
     }
     if (input.kind !== existing.kind && (await this.inUse(id))) {
-      throw new ConflictError(`${existing.name} already has ${existing.kind} transactions, so it has to stay an ${existing.kind} category.`);
+      throw new ConflictError(`${existing.name} already has ${existing.kind} entries, so it has to stay an ${existing.kind} category.`);
     }
     const updated = await storage(
       () => this.categories.update(id, input),
@@ -54,7 +54,7 @@ export class CategoryService {
 
   async delete(id: string): Promise<void> {
     if (await this.inUse(id)) {
-      throw new ConflictError("This category has transactions. Merge it into another category, or archive it.");
+      throw new ConflictError("This category has transactions or repeating payments. Merge it into another category, or archive it.");
     }
     await storage(() => this.categories.delete(id), "Couldn't delete the category.");
   }
@@ -63,7 +63,7 @@ export class CategoryService {
     return !(await this.inUse(id));
   }
 
-  /** Moves every transaction of `fromId` into `intoId` and removes `fromId`. */
+  /** Moves every transaction and repeating payment of `fromId` into `intoId` and removes `fromId`. */
   async merge(fromId: string, intoId: string): Promise<void> {
     if (fromId === intoId) throw new ValidationError("Pick a different category to merge into.");
     const [from, into] = await Promise.all([this.get(fromId), this.get(intoId)]);
@@ -71,7 +71,11 @@ export class CategoryService {
     await storage(() => this.categories.merge(fromId, intoId), "Couldn't merge the categories.");
   }
 
-  private inUse(id: string): Promise<boolean> {
-    return storage(() => this.categories.hasTransactions(id), "Couldn't check the category.");
+  private async inUse(id: string): Promise<boolean> {
+    const [transactions, repeating] = await storage(
+      () => Promise.all([this.categories.hasTransactions(id), this.categories.hasRepeating(id)]),
+      "Couldn't check the category.",
+    );
+    return transactions || repeating;
   }
 }

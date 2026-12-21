@@ -1,15 +1,18 @@
 import type { Transaction, TransactionFilter } from "../entities/transaction";
 import type { TransactionInput } from "../schemas";
 
+/** `repeatingId` only comes back in with a transaction that is restored (Undo). */
+export type NewTransaction = TransactionInput & { repeatingId?: string | null };
+
 /** Several changes that land together or not at all; removals run first. */
 export type TransactionChanges = {
   remove?: string[];
-  add: { input: TransactionInput; id?: string; createdAt?: Date }[];
+  add: { input: NewTransaction; id?: string; createdAt?: Date }[];
 };
 
 export interface TransactionRepository {
   /** `id` is passed back in only to restore a deleted transaction (Undo). */
-  create(input: TransactionInput, id?: string): Promise<Transaction>;
+  create(input: NewTransaction, id?: string): Promise<Transaction>;
   update(id: string, input: TransactionInput): Promise<Transaction | null>;
   getById(id: string): Promise<Transaction | null>;
   /** Returns the deleted row so the caller can offer Undo. */

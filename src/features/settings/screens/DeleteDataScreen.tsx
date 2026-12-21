@@ -51,6 +51,7 @@ export function DeleteDataScreen() {
   const list = counts && [
     plural(counts.transactions, "transaction"),
     plural(counts.accounts, "account"),
+    ...(counts.repeatingPayments ? [plural(counts.repeatingPayments, "repeating payment")] : []),
     `${plural(counts.categories, "category", "categories")} and ${plural(counts.budgets, "budget")}`,
     "Your settings and suggestions",
   ];
@@ -108,7 +109,7 @@ export function DeleteDataScreen() {
         </View>
         <Text style={[type.body, { color: colors.ink }]}>
           {counts ? `${plural(counts.transactions, "transaction")}, ` : "All transactions, "}
-          every account, category and budget, and all your settings will be deleted from this phone for good. Trace will start again as new.
+          every account, category, budget and repeating payment, and all your settings will be deleted from this phone for good. Trace will start again as new.
         </Text>
         {!lastBackupAt && <Text style={[type.body, { color: colors.ink }]}>You have no backup to restore from.</Text>}
       </Sheet>

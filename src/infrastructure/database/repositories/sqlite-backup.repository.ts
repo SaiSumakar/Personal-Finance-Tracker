@@ -4,7 +4,7 @@ import type { BackupData } from "@/domain/backup";
 import type { BackupRepository } from "@/domain/repositories/backup.repository";
 
 import type { DataSource, Db } from "../data-source";
-import { accounts, budgets, categories, settings, transactions } from "../schema";
+import { accounts, budgets, categories, repeatingPayments, settings, transactions } from "../schema";
 import { insertDefaults, SEEDED_KEY } from "../seed";
 
 /** Rows per INSERT: stays far below SQLite's bound-parameter limit. */
@@ -18,6 +18,7 @@ async function insertAll(tx: Db, data: Omit<BackupData, "settings">) {
   // Parents before children, so every foreign key already has its row.
   await insertChunked(data.accounts, (rows) => tx.insert(accounts).values(rows));
   await insertChunked(data.categories, (rows) => tx.insert(categories).values(rows));
+  await insertChunked(data.repeatingPayments, (rows) => tx.insert(repeatingPayments).values(rows));
   await insertChunked(data.transactions, (rows) => tx.insert(transactions).values(rows));
   await insertChunked(data.budgets, (rows) => tx.insert(budgets).values(rows));
 }
@@ -25,6 +26,7 @@ async function insertAll(tx: Db, data: Omit<BackupData, "settings">) {
 async function deleteAll(tx: Db) {
   // Children before parents.
   await tx.delete(transactions);
+  await tx.delete(repeatingPayments);
   await tx.delete(budgets);
   await tx.delete(categories);
   await tx.delete(accounts);
@@ -44,14 +46,15 @@ export class SQLiteBackupRepository implements BackupRepository {
 
   async readAll(): Promise<BackupData> {
     const db = this.ds.db;
-    const [a, c, t, b, s] = await Promise.all([
+    const [a, c, t, r, b, s] = await Promise.all([
       db.select().from(accounts),
       db.select().from(categories),
       db.select().from(transactions),
+      db.select().from(repeatingPayments),
       db.select().from(budgets),
       db.select().from(settings),
     ]);
-    return { accounts: a, categories: c, transactions: t, budgets: b, settings: s };
+    return { accounts: a, categories: c, transactions: t, repeatingPayments: r, budgets: b, settings: s };
   }
 
   async replaceAll(data: BackupData): Promise<void> {

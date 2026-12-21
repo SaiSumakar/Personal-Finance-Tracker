@@ -5,7 +5,7 @@ import type { AccountRepository } from "@/domain/repositories/account.repository
 import type { AccountInput } from "@/domain/schemas";
 
 import type { DataSource } from "../data-source";
-import { accounts, transactions } from "../schema";
+import { accounts, repeatingPayments, transactions } from "../schema";
 import { ArchivableRepository } from "./archivable.repository";
 
 export class SQLiteAccountRepository extends ArchivableRepository<Account, AccountInput> implements AccountRepository {
@@ -26,6 +26,15 @@ export class SQLiteAccountRepository extends ArchivableRepository<Account, Accou
       .select({ id: transactions.id })
       .from(transactions)
       .where(or(eq(transactions.accountId, id), eq(transactions.toAccountId, id)))
+      .limit(1);
+    return rows.length > 0;
+  }
+
+  async hasRepeating(id: string): Promise<boolean> {
+    const rows = await this.ds.db
+      .select({ id: repeatingPayments.id })
+      .from(repeatingPayments)
+      .where(or(eq(repeatingPayments.accountId, id), eq(repeatingPayments.toAccountId, id)))
       .limit(1);
     return rows.length > 0;
   }

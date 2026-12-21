@@ -170,6 +170,121 @@ await categories.setArchived(food.id, true);
 assert.ok(!(await categories.list({ kind: "expense" })).some((c) => c.id === food.id));
 await fails(txs.create({ type: "expense", amount: 100, accountId: cash.id, categoryId: food.id, date: day }), ValidationError, "categoryId");
 
+// --- Repeating payments
+{
+  const { RepeatingService } = await import("@/application/repeating.service");
+  const { SQLiteRepeatingRepository } = await import("@/infrastructure/database/repositories/sqlite-repeating.repository");
+  const txRepo = new SQLiteTransactionRepository(ds);
+  const repo = new SQLiteRepeatingRepository(ds);
+  const repeating = new RepeatingService({ repeating: repo, transactions: txRepo, accounts: accountsRepo, categories: categoriesRepo });
+  const home = await categories.create({ name: "Home", kind: "expense" });
+  const rentInput = { type: "expense", name: "Rent", amount: 15_000_00, accountId: bank.id, categoryId: home.id, unit: "month", every: 1, start: "2026-12-31" };
+  const balance = async () => (await accounts.list()).find((a) => a.id === bank.id).balance;
+  const dueOn = async (today) => (await repeating.comingUp(today)).items.map((i) => [i.due, i.more]);
+
+  await fails(repeating.create({ ...rentInput, categoryId: salary.id }), ValidationError, "categoryId");
+  await fails(repeating.create({ ...rentInput, name: "" }), ValidationError, "name");
+  const rent = await repeating.create(rentInput);
+  assert.equal(rent.nextDue, "2026-12-31", "the first date is still to pay");
+  assert.deepEqual(await dueOn("2027-02-28"), [["2026-12-31", 2]]);
+
+  // Paid: the transaction and the next date land together; Undo takes both back
+  const before = await balance();
+  const count = async () => (await txs.list()).length;
+  const had = await count();
+  const paid = await repeating.pay(rent.id, "2026-12-31", { date: "2027-01-02" });
+  assert.deepEqual([paid.transaction.note, paid.transaction.date, paid.transaction.repeatingId, paid.next], ["Rent", "2027-01-02", rent.id, "2027-01-31"]);
+  assert.equal(await balance(), before - 15_000_00);
+  assert.equal((await repeating.get(rent.id)).nextDue, "2027-01-31");
+  // A second tap on the same date writes nothing
+  await fails(repeating.pay(rent.id, "2026-12-31", { date: "2027-01-02" }), ConflictError);
+  assert.equal(await repo.settle({ id: rent.id, from: "2026-12-31", to: "2027-01-31", transaction: { ...paid.transaction } }), null, "the date moved on meanwhile");
+  assert.equal(await count(), had + 1);
+  await repeating.undo(paid);
+  assert.deepEqual([await balance(), await count(), (await repeating.get(rent.id)).nextDue], [before, had, "2026-12-31"]);
+
+  // A different amount: for this once, or from now on; Undo restores the usual one
+  const once = await repeating.pay(rent.id, "2026-12-31", { date: "2026-12-31", amount: 15_500_00, accountId: cash.id });
+  assert.deepEqual([once.transaction.amount, once.transaction.accountId], [15_500_00, cash.id]);
+  assert.deepEqual([(await repeating.get(rent.id)).amount, (await repeating.get(rent.id)).accountId], [15_000_00, bank.id]);
+  await repeating.undo(once);
+  const raised = await repeating.pay(rent.id, "2026-12-31", { date: "2026-12-31", amount: 15_500_00, keepAmount: true });
+  assert.equal((await repeating.get(rent.id)).amount, 15_500_00);
+  await repeating.undo(raised);
+  assert.equal((await repeating.get(rent.id)).amount, 15_000_00);
+
+  // A failed write leaves no half: the transaction is refused, so the date doesn't move
+  await assert.rejects(repo.settle({ id: rent.id, from: "2026-12-31", to: "2027-01-31", transaction: { ...raised.transaction, id: undefined, amount: 0 } }));
+  assert.deepEqual([(await repeating.get(rent.id)).nextDue, await count()], ["2026-12-31", had]);
+
+  // Skip records nothing
+  const skipped = await repeating.skip(rent.id, "2026-12-31");
+  assert.deepEqual([skipped.transaction, await count(), (await repeating.get(rent.id)).nextDue], [null, had, "2027-01-31"]);
+  await repeating.undo(skipped);
+
+  // Logged by hand: settled until that entry is deleted; Paid then moves past both dates
+  const byHand = await txs.create({ type: "expense", amount: 15_000_00, accountId: bank.id, categoryId: home.id, date: "2026-12-30", note: "rent" });
+  assert.deepEqual(await dueOn("2027-01-31"), [["2027-01-31", 0]]);
+  const january = await repeating.pay(rent.id, "2027-01-31", { date: "2027-01-31" });
+  assert.equal(january.next, "2027-02-28");
+  await repeating.undo(january);
+  await txs.delete(byHand.id);
+  assert.deepEqual(await dueOn("2027-01-31"), [["2026-12-31", 1]], "due again");
+
+  // Deleting a recorded payment and undoing that keeps its link
+  const linked = await repeating.pay(rent.id, "2026-12-31", { date: "2026-12-31" });
+  await txs.restore(await txs.delete(linked.transaction.id));
+  assert.equal((await txs.get(linked.transaction.id)).repeatingId, rent.id);
+  // and so does editing it
+  await txs.update(linked.transaction.id, { type: "expense", amount: 1_00, accountId: bank.id, categoryId: home.id, date: day });
+  assert.equal((await txs.get(linked.transaction.id)).repeatingId, rent.id);
+
+  // Pause leaves the list; resuming starts from today
+  await repeating.setPaused(rent.id, true, "2027-01-10");
+  assert.deepEqual(await dueOn("2027-04-10"), []);
+  assert.equal((await repeating.setPaused(rent.id, false, "2027-04-10")).nextDue, "2027-04-30");
+
+  // Edit: the name keeps the dates; a new rhythm starts on its first date
+  assert.equal((await repeating.update(rent.id, { ...rentInput, name: "House rent" })).nextDue, "2027-04-30");
+  assert.equal((await repeating.update(rent.id, { ...rentInput, unit: "week", start: "2027-05-03" })).nextDue, "2027-05-03");
+
+  // In use: its account and category can't be deleted or change kind; a merge moves it
+  const spare = await accounts.create({ name: "Spare", type: "bank" });
+  const move = await repeating.create({ type: "transfer", name: "Card bill", amount: 100, accountId: bank.id, toAccountId: spare.id, unit: "month", every: 1, start: "2027-05-05" });
+  assert.equal(await accounts.canDelete(spare.id), false);
+  await fails(accounts.delete(spare.id), ConflictError);
+  const streaming = await categories.create({ name: "Streaming", kind: "expense" });
+  const netflixInput = { ...rentInput, name: "Netflix", amount: 649_00, categoryId: streaming.id, start: "2026-12-05" };
+  const added = await repeating.createPaid(netflixInput, true);
+  assert.deepEqual([added.payment.nextDue, added.transaction.date, added.transaction.repeatingId], ["2027-01-05", "2026-12-05", added.payment.id]);
+  await repeating.delete(added.payment.id, [added.transaction.id]); // Undo
+  await fails(txs.get(added.transaction.id), NotFoundError);
+  const { payment: netflix, transaction: none } = await repeating.createPaid(netflixInput, false);
+  assert.equal(none, null);
+  assert.equal(await categories.canDelete(streaming.id), false);
+  await fails(categories.delete(streaming.id), ConflictError);
+  await fails(categories.update(streaming.id, { name: "Streaming", kind: "income" }), ConflictError);
+  await categories.merge(streaming.id, home.id);
+  assert.equal((await repeating.get(netflix.id)).categoryId, home.id);
+
+  // An archived account can't take a payment, but another one can
+  await accounts.setArchived(spare.id, true);
+  await fails(repeating.pay(move.id, "2027-05-05", { date: "2027-05-05" }), ValidationError, "toAccountId");
+  await accounts.setArchived(bank.id, true);
+  await fails(repeating.pay(netflix.id, "2027-01-05", { date: day }), ValidationError, "accountId");
+  await repeating.undo(await repeating.pay(netflix.id, "2027-01-05", { date: day, accountId: cash.id }));
+  await accounts.setArchived(bank.id, false);
+
+  // Delete keeps what was paid, without the link
+  await repeating.delete(rent.id);
+  assert.equal((await txs.get(linked.transaction.id)).repeatingId, null);
+  await fails(repeating.get(rent.id), NotFoundError);
+  await repeating.delete(move.id);
+  await repeating.delete(netflix.id);
+  await txs.deleteAll([linked.transaction.id]);
+  assert.deepEqual(await repeating.comingUp(day), { items: [], toPay: 0 });
+}
+
 // --- Budgets
 const budgets = new BudgetService({ budgets: new SQLiteBudgetRepository(ds), categories: categoriesRepo });
 const transport = (await categories.list({ kind: "expense" })).find((c) => c.name === "Transport");

@@ -39,7 +39,7 @@ await a.txs.create({ type: "expense", amount: 420_50, accountId: a.cash.id, cate
 await a.txs.create({ type: "transfer", amount: 1_000_00, accountId: bank.id, toAccountId: a.cash.id, date: "2026-12-16" });
 await new SQLiteBudgetRepository(a.ds).upsert({ categoryId: null, amount: 30_000_00 });
 const { text, counts } = await a.backups.export(new Date("2026-12-17T10:00:00Z"));
-assert.deepEqual(counts, { accounts: 2, categories: 19, transactions: 2, budgets: 1 });
+assert.deepEqual(counts, { accounts: 2, categories: 19, transactions: 2, repeatingPayments: 0, budgets: 1 });
 
 // --- Replace on another phone gives exactly the same ledger
 const b = await phone();
@@ -100,7 +100,7 @@ assert.equal(dSettings.hideBalances, "1", "data preferences come from the backup
 const c = await phone();
 await c.txs.create({ type: "expense", amount: 99_00, accountId: c.cash.id, categoryId: c.food.id, date: "2026-12-10" });
 const added = await c.backups.merge(parseBackup(text));
-assert.deepEqual(added, { accounts: 1, categories: 0, transactions: 2, budgets: 1 }, "only HDFC is new; Cash and categories match by name");
+assert.deepEqual(added, { accounts: 1, categories: 0, transactions: 2, repeatingPayments: 0, budgets: 1 }, "only HDFC is new; Cash and categories match by name");
 const merged = await ledger(c.repo);
 assert.equal(merged.accounts.filter((x) => x.name === "Cash").length, 1);
 assert.equal(merged.transactions.length, 3);
@@ -108,8 +108,73 @@ assert.ok(merged.transactions.every((t) => merged.accounts.some((x) => x.id === 
 const swiggy = merged.transactions.find((t) => t.note === "Swiggy");
 assert.equal(swiggy.accountId, c.cash.id, "moved onto this phone's Cash");
 assert.equal(swiggy.categoryId, c.food.id, "and this phone's Food");
-assert.deepEqual(await c.backups.merge(parseBackup(text)), { accounts: 0, categories: 0, transactions: 0, budgets: 0 });
+assert.deepEqual(await c.backups.merge(parseBackup(text)), { accounts: 0, categories: 0, transactions: 0, repeatingPayments: 0, budgets: 0 });
 assert.deepEqual(await ledger(c.repo), merged, "merging twice changes nothing");
+
+// --- Repeating payments: round trip, merge, older files and damaged ones
+{
+  const { RepeatingService } = await import("@/application/repeating.service");
+  const { SQLiteRepeatingRepository } = await import("@/infrastructure/database/repositories/sqlite-repeating.repository");
+  const repeating = (p) =>
+    new RepeatingService({ repeating: new SQLiteRepeatingRepository(p.ds), transactions: new SQLiteTransactionRepository(p.ds), accounts: p.accounts, categories: p.categories });
+  const rentOn = (p, name = "Rent") => ({ type: "expense", name, amount: 15_000_00, accountId: p.cash.id, categoryId: p.food.id, unit: "month", every: 1, start: "2026-11-21" });
+
+  const from = await phone();
+  const rent = await repeating(from).create(rentOn(from));
+  await repeating(from).pay(rent.id, "2026-11-21", { date: "2026-11-22" });
+  await repeating(from).create({ ...rentOn(from, "Gym"), start: "2026-12-03" });
+  const exported = await from.backups.export();
+  assert.equal(exported.counts.repeatingPayments, 2);
+  const copy = parseBackup(exported.text);
+
+  const restored = await phone();
+  await repeating(restored).create(rentOn(restored, "Gone"));
+  await restored.backups.replace(copy);
+  assert.deepEqual(await ledger(restored.repo), await ledger(from.repo), "replace = identical, links included");
+
+  // Merged into a phone with its own Rent, still due: matched by name, and the payment settles it
+  const other = await phone();
+  const own = await repeating(other).create(rentOn(other, " rent "));
+  assert.deepEqual((await repeating(other).comingUp("2026-11-25")).items.map((i) => i.due), ["2026-11-21"]);
+  assert.equal((await other.backups.merge(copy)).repeatingPayments, 1, "only Gym is new");
+  const joined = await ledger(other.repo);
+  const gym = joined.repeatingPayments.find((r) => r.name === "Gym");
+  assert.deepEqual([gym.accountId, gym.categoryId], [other.cash.id, other.food.id], "moved onto this phone's Cash and Food");
+  assert.equal(joined.transactions[0].repeatingId, null);
+  assert.deepEqual((await repeating(other).comingUp("2026-11-25")).items.map((i) => [i.payment.name, i.due]), [["Gym", "2026-12-03"], ["rent", "2026-12-21"]]);
+  assert.equal((await repeating(other).get(own.id)).nextDue, "2026-11-21", "existing records never change");
+  assert.deepEqual(await other.backups.merge(copy), { accounts: 0, categories: 0, transactions: 0, repeatingPayments: 0, budgets: 0 });
+  assert.deepEqual(await ledger(other.repo), joined, "merging twice changes nothing");
+  // Into an empty phone the link comes along
+  const empty = await phone();
+  await empty.backups.merge(copy);
+  assert.equal((await ledger(empty.repo)).transactions[0].repeatingId, rent.id);
+
+  // A file from before repeating payments still restores
+  const old = JSON.parse(text);
+  old.version = 2;
+  delete old.data.repeatingPayments;
+  for (const t of old.data.transactions) delete t.repeatingId;
+  await restored.backups.replace(parseBackup(JSON.stringify(old)));
+  const afterOld = await ledger(restored.repo);
+  assert.deepEqual([afterOld.repeatingPayments.length, afterOld.transactions.length], [0, 2]);
+
+  const broken = (change) => {
+    const f = JSON.parse(exported.text);
+    change(f.data);
+    return () => parseBackup(JSON.stringify(f));
+  };
+  assert.throws(broken((d) => (d.repeatingPayments[0].accountId = "nowhere")), /repeating payment points at a missing account/);
+  assert.throws(broken((d) => (d.transactions[0].repeatingId = "nowhere")), /missing repeating payment/);
+  assert.throws(broken((d) => (d.repeatingPayments[0].every = 0)), /damaged/);
+  assert.throws(broken((d) => (d.repeatingPayments[0].categoryId = null)), /damaged/);
+  assert.throws(broken((d) => d.repeatingPayments.push(d.repeatingPayments[0])), /share an id/);
+
+  // Delete all data takes them too
+  await from.backups.reset();
+  const wiped = await ledger(from.repo);
+  assert.deepEqual([wiped.repeatingPayments.length, wiped.transactions.length], [0, 0]);
+}
 
 // --- Bad files are refused before anything is written
 const file = JSON.parse(text);
@@ -122,6 +187,7 @@ const refused = (input, pattern) => assert.throws(() => parseBackup(input), patt
 refused("not json", /isn't valid JSON/);
 refused(variant((f) => (f.format = "other")), /isn't a Trace backup/);
 refused(variant((f) => (f.version = 1)), /different version/);
+refused(variant((f) => (f.version = 4)), /different version/);
 refused(variant((f) => (f.data.transactions[0].amount = 12.5)), /damaged/);
 refused(variant((f) => (f.data.transactions[0].amount = -100)), /damaged/);
 refused(variant((f) => (f.data.transactions[0].date = "2026-12-17T10:00:00Z")), /damaged/);
@@ -150,7 +216,7 @@ assert.deepEqual(await ledger(b.repo), before, "failed replace rolled back");
   const shape = async (p) => {
     const d = await p.repo.readAll();
     const plain = (rows) => rows.map(({ id: _id, createdAt: _c, updatedAt: _u, ...rest }) => JSON.stringify(rest)).sort();
-    return { ...Object.fromEntries(["accounts", "categories", "transactions", "budgets"].map((k) => [k, plain(d[k])])), settings: d.settings };
+    return { ...Object.fromEntries(["accounts", "categories", "transactions", "repeatingPayments", "budgets"].map((k) => [k, plain(d[k])])), settings: d.settings };
   };
   const used = await phone();
   const settings = new SettingsService(new SQLiteSettingsRepository(used.ds));

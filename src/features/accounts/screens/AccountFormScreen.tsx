@@ -97,7 +97,7 @@ function AccountForm({ account, canDelete }: { account: AccountWithBalance | nul
         />
       )}
       {account && !canDelete && (
-        <Text style={[type.label, { color: colors.inkMuted }]}>This account has transactions, so it can be archived but not deleted.</Text>
+        <Text style={[type.label, { color: colors.inkMuted }]}>This account has transactions or repeating payments, so it can be archived but not deleted.</Text>
       )}
     </ScrollView>
   );

@@ -17,6 +17,8 @@ export type Transaction = {
   categoryId: string | null;
   date: LocalDay;
   note: string | null;
+  /** The repeating payment it was recorded through. */
+  repeatingId: string | null;
   createdAt: Date;
   updatedAt: Date;
 };

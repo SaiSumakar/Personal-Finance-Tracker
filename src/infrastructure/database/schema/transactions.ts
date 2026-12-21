@@ -6,6 +6,7 @@ import { TRANSACTION_TYPES } from "@/domain/entities/transaction";
 import { accounts } from "./accounts";
 import { timestamps } from "./columns";
 import { categories } from "./categories";
+import { repeatingPayments } from "./repeating-payments";
 
 export const transactions = sqliteTable(
   "transactions",
@@ -23,6 +24,8 @@ export const transactions = sqliteTable(
     // Local calendar day, "YYYY-MM-DD".
     date: text("date").notNull(),
     note: text("note"),
+    // Set when it was recorded through a repeating payment.
+    repeatingId: text("repeating_id").references(() => repeatingPayments.id, { onDelete: "set null" }),
     ...timestamps,
   },
   (t) => [

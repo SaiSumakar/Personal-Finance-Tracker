@@ -9,7 +9,7 @@ import { noteKey, type Transaction } from "./entities/transaction";
 /** A payment logged by hand counts when its amount is this close; further off, the payment stays due. */
 const AMOUNT_TOLERANCE = 0.25;
 /** At most this many days before its date can a payment be logged and still count for it. */
-const MAX_EARLY_DAYS = 7;
+export const MAX_EARLY_DAYS = 7;
 
 const SHORTEST: Record<RepeatUnit, number> = { day: 1, week: 7, month: 28, year: 365 };
 const LONGEST: Record<RepeatUnit, number> = { day: 1, week: 7, month: 31, year: 366 };
