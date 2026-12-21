@@ -396,7 +396,7 @@ Work on a branch `rebuild`. Each phase ends with the app running and `npm run ch
 
 ## 10. Later (only if users ask)
 
-- **Recurring transactions**: rules table; due entries are created on app open (catch-up), with no background jobs.
+- **Recurring transactions**: built, see `REPEATING_PAYMENTS_PLAN.md`. Due payments wait for a tap instead of being created on app open.
 - **Per-category budgets with rollover**, and savings goals.
 - **CSV export** for spreadsheets.
 - **Home-screen widget** with "Safe to spend" + quick add.

@@ -106,7 +106,7 @@ function PayForm({ payment, due, refs, open, close }: { payment: RepeatingPaymen
           </View>
         }
       >
-        <Text style={[type.label, styles.due, { color: due <= today ? colors.warning : colors.inkMuted }]}>
+        <Text style={[type.label, { color: due <= today ? colors.warning : colors.inkMuted }]}>
           {due === today ? `Due today, ${day}` : due < today ? `Was due ${day}` : `Due ${day}`}
         </Text>
         <AmountInput
@@ -164,7 +164,6 @@ function PayForm({ payment, due, refs, open, close }: { payment: RepeatingPaymen
 }
 
 const styles = StyleSheet.create({
-  due: { marginTop: -spacing.md },
   group: { borderRadius: radius.xl, overflow: "hidden" },
   keep: { marginHorizontal: -spacing.lg },
   footer: { gap: spacing.sm },

@@ -3,6 +3,7 @@ import { router, Stack } from "expo-router";
 import { useRef, useState } from "react";
 import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
+import type { FellDue } from "@/application/repeating.service";
 import { Amount, useMoney } from "@/components/Amount";
 import { Button, Chip, Dot, Group, IconButton, ListRow } from "@/components/controls";
 import { EmptyState } from "@/components/EmptyState";
@@ -15,7 +16,6 @@ import { addDays, dayLabel, daysBetween, fromLocalDay, today as todayOf, type Lo
 import type { Account } from "@/domain/entities/account";
 import type { Category } from "@/domain/entities/category";
 import type { CatchUpItem, Settings } from "@/domain/entities/settings";
-import { duePayments, insightWindow } from "@/domain/insights";
 import { mainAccount, quickCards, rankCategories, type HistoryItem } from "@/domain/quick-entry";
 import { bumpLedger, messageOf, notifyError, useLedgerQuery } from "@/features/ledger/ledger.store";
 import { useSettingsStore } from "@/features/settings/stores/settings.store";
@@ -37,7 +37,7 @@ type Data = {
   history: HistoryItem[];
   accounts: Account[];
   categories: Category[];
-  /** Regular payments that fell due on a missed day. */
+  /** Repeating payments that fell due on a missed day. */
   due: Suggestion[];
   /** Everyday purchases, for any day. */
   usual: Omit<Suggestion, "date">[];
@@ -51,18 +51,18 @@ const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
  */
 export function CatchUpScreen() {
   const { data, error } = useLedgerQuery(async () => {
-    const { accountService, categoryService, transactionService } = container();
+    const { accountService, categoryService, transactionService, repeatingService } = container();
     const { settings } = useSettingsStore.getState();
     const today = todayOf();
-    const [history, oldest, accounts, categories, past] = await Promise.all([
+    const [history, oldest, accounts, categories] = await Promise.all([
       transactionService.history(today),
       transactionService.oldestDate(),
       accountService.list(),
       categoryService.list({ kind: "expense" }),
-      transactionService.list({ range: insightWindow(today, settings.cycleStartDay), types: ["expense"] }),
     ]);
     const missed = findMissed(history, oldest, today, settings.caughtUpTo);
-    return { missed, today, history, accounts, categories, past };
+    const fellDue = missed ? await repeatingService.fellDue(missed.first, missed.last, today, settings.ignoredRepeats) : [];
+    return { missed, today, history, accounts, categories, fellDue };
   }, "catch-up");
   // What to catch up on is settled on opening: saving must not change the days under the list.
   const [frozen, setFrozen] = useState<Data | null>(null);
@@ -77,12 +77,12 @@ export function CatchUpScreen() {
   );
 }
 
-function prepare({ past, ...data }: Omit<Data, "due" | "usual"> & { past: Parameters<typeof duePayments>[0] }): Data {
+function prepare({ fellDue, ...data }: Omit<Data, "due" | "usual"> & { fellDue: FellDue[] }): Data {
   const { missed, history } = data;
   const accounts = new Set(data.accounts.map((a) => a.id));
   const categories = data.categories.filter((c) => c.id !== UNRECORDED_ID);
   const known = new Map(categories.map((c) => [c.id, c.name]));
-  const due = duePayments(past, { start: missed.first, end: addDays(missed.last, 1) }).flatMap((d) =>
+  const due = fellDue.flatMap((d) =>
     d.categoryId && known.has(d.categoryId) && d.accountId && accounts.has(d.accountId)
       ? [{ key: `${d.name}:${d.due}`, name: capital(d.name), date: d.due, amount: d.amount, categoryId: d.categoryId, accountId: d.accountId, note: d.name }]
       : [],

@@ -1,8 +1,8 @@
 import { addDays, type LocalDay } from "@/domain/dates";
 import type { RepeatingPayment } from "@/domain/entities/repeating";
 import { noteKey, type Transaction } from "@/domain/entities/transaction";
-import { insightWindow, repeatSuggestions, type RepeatSuggestion } from "@/domain/insights";
-import { belongsTo, comingUp, firstOpen, MAX_EARLY_DAYS, nextAfter, resumeFrom, type Due } from "@/domain/repeating";
+import { duePayments, insightWindow, repeatSuggestions, type RepeatSuggestion } from "@/domain/insights";
+import { belongsTo, comingUp, firstOpen, openDates, MAX_EARLY_DAYS, nextAfter, resumeFrom, type Due } from "@/domain/repeating";
 import type { AccountRepository } from "@/domain/repositories/account.repository";
 import type { CategoryRepository } from "@/domain/repositories/category.repository";
 import type { RepeatingRepository } from "@/domain/repositories/repeating.repository";
@@ -14,6 +14,9 @@ import { checkReferences } from "./references";
 
 /** What `pay` or `skip` did, for Undo. */
 export type Settled = { before: RepeatingPayment; transaction: Transaction | null; next: LocalDay };
+
+export type FellDue = { name: string; amount: number; categoryId: string | null; accountId?: string; due: LocalDay };
+const pick = ({ name, amount, categoryId, accountId }: Omit<FellDue, "due">) => ({ name, amount, categoryId, accountId });
 
 type Repositories = {
   repeating: RepeatingRepository;
@@ -68,6 +71,25 @@ export class RepeatingService {
       suggestions: repeatSuggestions(history, today, skip).filter((s) => usable.has(s.accountId ?? "") && usable.has(s.categoryId ?? "")),
       nothingTracked: payments.length === 0,
     };
+  }
+
+  /**
+   * Expenses that fell due from `first` to `last` and have nothing recorded, by date: tracked ones,
+   * and ones that look monthly but aren't tracked or in `ignored`. Saved with this name and date,
+   * a tracked one counts as paid.
+   */
+  async fellDue(first: LocalDay, last: LocalDay, today: LocalDay, ignored: string[]): Promise<FellDue[]> {
+    const payments = (await this.list()).filter((p) => p.type === "expense");
+    const [logged, history] = await Promise.all([
+      this.logged(payments, today),
+      storage(() => this.repositories.transactions.list({ range: insightWindow(today, 1), types: ["expense"] }), "Couldn't load your transactions."),
+    ]);
+    const tracked = payments
+      .filter((p) => !p.pausedAt)
+      .flatMap((p) => openDates(p, logged, last).filter((due) => due >= first).map((due) => ({ ...pick(p), due })));
+    const skip = new Set([...ignored, ...payments.map((p) => noteKey(p.name))]);
+    const detected = duePayments(history, { start: first, end: addDays(last, 1) }).filter((d) => !skip.has(noteKey(d.name)));
+    return [...tracked, ...detected.map((d) => ({ ...pick(d), due: d.due }))].sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : 0));
   }
 
   /** Tracks suggestions as monthly, continuing from the last payment: all or none. */

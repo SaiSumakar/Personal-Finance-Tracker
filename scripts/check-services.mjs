@@ -305,6 +305,19 @@ await fails(txs.create({ type: "expense", amount: 100, accountId: cash.id, categ
   await accounts.setArchived(bank.id, true);
   assert.deepEqual(await offered(), [], "an archived account can't be tracked");
   await accounts.setArchived(bank.id, false);
+  // Catching up: tracked ones and detected ones that fell due in the gap; saved plainly, they count as paid
+  const gap = async (ignored = []) => (await repeating.fellDue("2027-04-05", "2027-04-20", "2027-04-21", ignored)).map((d) => [d.name, d.due]);
+  const spotifyDue = (await gap()).find(([name]) => name === "Spotify");
+  assert.ok(spotifyDue, "detected, not tracked");
+  assert.deepEqual((await gap()).filter(([name]) => name === "Gym"), [["Gym", "2027-04-10"]], "tracked: once, not detected as well");
+  assert.deepEqual((await gap(["spotify"])).map(([name]) => name), ["Netflix", "Gym"], "refused: left out; the tracked Netflix stays");
+  await repeating.setPaused(gym.id, true, "2027-04-01");
+  assert.equal((await gap()).some(([name]) => name === "Gym"), false, "paused: neither tracked nor detected");
+  await repeating.setPaused(gym.id, false, "2027-04-01");
+  const [caught] = await txs.createAll([{ type: "expense", amount: 900_00, accountId: bank.id, categoryId: home.id, date: "2027-04-10", note: "Gym" }]);
+  assert.equal((await gap()).some(([name]) => name === "Gym"), false);
+  assert.equal((await repeating.listWithDue("2027-04-21")).find((i) => i.payment.id === gym.id).due, "2027-05-10");
+  await txs.deleteAll([caught.id]);
   await repeating.delete(gym.id);
   await txs.deleteAll(monthly.map((t) => t.id));
 

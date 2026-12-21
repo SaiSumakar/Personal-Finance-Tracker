@@ -20,6 +20,7 @@ Used on a phone, often one-handed right after a payment (shop counter, auto ride
 
 ## Capabilities and Constraints
 - Transactions: expense, income, transfer between accounts; category, account, date, optional note.
+- Repeating payments: the person says what repeats (or accepts a suggestion) and records each one with a tap when it is due. Nothing is added automatically.
 - Accounts (cash, bank, card, wallet), categories, monthly budgets, backup export/import.
 - Visual analysis: dashboard, charts and graphs are the primary way of presenting data. Charts must be interactive (tap for detail) and filterable (period, category, account, type).
 - Offline only; SQLite via Drizzle; Expo / React Native on Android and iOS.

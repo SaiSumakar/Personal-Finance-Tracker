@@ -1,6 +1,6 @@
 # Repeating payments: build plan
 
-Screens: `docs/design/repeating-payments.html`. Status: steps 1 to 4 built; step 5 to do.
+Screens: `docs/design/repeating-payments.html`. Status: all steps built.
 
 **Goal:** people say what repeats, Trace suggests what it notices, and one tap records each payment when it is due. Nothing is added to the ledger without a tap.
 
@@ -79,7 +79,7 @@ Each step is one commit, leaves the app working, and ends with typecheck, lint a
 
 **Done when** every tap on the card has a working Undo, amounts hide with balances, and the first open after the update offers what Coming up used to show.
 
-### 5. Catch up, docs, phone check
+### 5. Catch up, docs, phone check (done)
 - Catch up lists repeating expenses that fell due in the gap, plus detected ones not tracked yet. It keeps saving plain transactions with the same name and date, so rule 6 marks them paid.
 - Update `DESIGN.md`, `PRODUCT.md` and the "Recurring transactions" line in `docs/REBUILD_PLAN.md`.
 - On the phone: dark, light, 1.3× text, screen reader labels, and an update over existing data. **Export a backup before installing**: this step changes the real database.
