@@ -78,7 +78,7 @@ export function HomeScreen() {
       )}
       {data && (
         <>
-          <BalanceHeader accounts={data.accounts} spent={data.spending.spent} previous={data.spending.previous} />
+          <BalanceHeader accounts={data.accounts} spent={data.spending.spent} />
           {data.empty ? (
             <EmptyState title="Add your first expense" body="Tap add, type the amount, pick a category. That's it." />
           ) : (

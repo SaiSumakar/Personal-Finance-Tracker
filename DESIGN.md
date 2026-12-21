@@ -25,7 +25,7 @@ All tokens live in `src/theme/colors.ts`, one `Palette` per scheme. Every pair b
 | `inkMuted` | `#56636D` | `#A3ADB5` | Secondary text, inactive icons |
 | `line` | ink at 12% | paper at 14% | Hairlines, borders, chart tracks |
 | `header` / `onHeader` | `#1E2A33` / `#F4F1EA` | `#22313C` / `#EDE9E0` | Balance header, snackbar |
-| `headerRaised` | `#2A3945` | `#2E404D` | Account chips in the header |
+| `headerRaised` | `#2A3945` | `#2E404D` | Divider and pressed row in the header |
 | `headerAccent` | `#C9B6EC` | `#C9B6EC` | "Undo" on snackbars |
 | `accent` / `onAccent` | `#6B4E9B` / white | `#B7A2DE` / `#1E1530` | Primary action (Save, Add), selection only |
 | `accentSoft` | `#ECE6F5` | `#342A47` | The selected pill (tab bar, pill tabs), selected chips, tonal buttons |
@@ -73,7 +73,7 @@ System face (Roboto / SF Pro). Four roles in `src/theme/typography.ts`; sizes sc
 
 ## Signature: the guilloche balance header
 
-`BalanceHeader` (Home): a slate `header` card with a faint (16% opacity) concentric-ellipse security-print pattern in `react-native-svg`, holding the total balance, the hide-balances eye, "Spent ₹X this month", a pace chip with a trend arrow ("₹X less than by now last month"), and horizontally scrolling account chips with their color dots. **It is the only decorative element in the app.** Do not reuse the guilloche anywhere else.
+`BalanceHeader` (Home): a slate `header` card with a faint (16% opacity) concentric-ellipse security-print pattern in `react-native-svg`, holding the total balance, the hide-balances eye, "Spent ₹X this month" as plain text, and a foot that explains the total: "You have ₹X" beside "You owe ₹Y". With nothing owed it shows "3 accounts" over their names instead, since "You have" would repeat the total. When accounts are below zero, an amber line counts them: "1 account needs a check". The whole foot opens `AccountsSheet`, a vertical list split into "You have" and "You owe" (headings only when something is owed; the two add up to the total), so the card is the same height with 2 accounts or 20. An account opens Activity for the month, filtered to it; one marked "Check this" opens its own page. No comparison with last month here: Insights opens with that. **It is the only decorative element in the app.** Do not reuse the guilloche anywhere else.
 
 ## Components (`src/components`)
 
@@ -134,7 +134,7 @@ For someone who stopped logging for a while. Calm and factual: no streaks, no bl
 Cash, wallets and banks can't really be below zero (cards and accounts that started as money owed can). Trace **never refuses** a payment for it: the payment happened, so it is Trace's balance that is off. Rules live in `domain/top-up.ts`.
 
 - **The payment that crosses zero** asks in the add sheet (`TopUpQuestion`): "Paytm has ₹200, so this is ₹100 short". The person enters the full amount they really added, from three amounts (their own most used, filled up with ₹200, ₹1,000, ₹2,000) or typed, and the source shows as a chip. "Save both" stores the transfer and the payment with one Undo. Leaving it empty saves the payment alone.
-- **An account already below zero** isn't asked about again. Home marks it "Check this" (icon + words), and its page and the balance check say what is probably missing.
+- **An account already below zero** isn't asked about again. Home says "1 account needs a check" on the balance header and marks it "Check this" in the list (icon + words), and its page and the balance check say what is probably missing.
 
 ## Deleting everything
 

@@ -16,6 +16,17 @@ assert.equal(t.isBelowZero({ ...wallet, balance: 0 }), false);
 assert.equal(t.isBelowZero({ type: "card", openingBalance: 0, balance: -1 }), false);
 assert.equal(t.isBelowZero({ type: "bank", openingBalance: -5_000_00, balance: -4_000_00 }), false, "a loan");
 
+// Have and owe: a card in debt and a loan are owed; a wallet below zero and a card in credit are not
+const split = t.splitOwed([
+  { ...wallet, balance: 500_00 },
+  { ...wallet, balance: -100_00 },
+  { type: "card", openingBalance: 0, balance: 50_00 },
+  { type: "card", openingBalance: 0, balance: -300_00 },
+  { type: "bank", openingBalance: -5_000_00, balance: -4_000_00 },
+]);
+assert.deepEqual([split.having.length, split.owing.length, split.have, split.owe], [3, 2, 450_00, 4_300_00]);
+assert.equal(Object.is(t.splitOwed([wallet]).owe, 0), true, "nothing owed is 0, not -0");
+
 // Amounts, in rupees; newest first
 const amounts = (...past) => t.topUpAmounts(past.map((r) => ({ toAccountId: "w", amount: r * 100 })), "w").map((p) => p / 100);
 assert.deepEqual(amounts(), [200, 1000, 2000], "first time: common ones");

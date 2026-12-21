@@ -32,6 +32,9 @@ for (const [name, p] of Object.entries({ light, dark })) {
   }
   need(`${name} onHeader`, p.onHeader, p.header, 4.5);
   need(`${name} onHeader on chip`, p.onHeader, p.headerRaised, 4.5);
+  // The header is dark in both themes, so its warning is always the dark palette's
+  need(`${name} warning on header`, dark.warning, p.header, 4.5);
+  need(`${name} warning on pressed header`, dark.warning, p.headerRaised, 4.5);
   need(`${name} headerAccent`, p.headerAccent, p.header, 4.5);
   need(`${name} accent on accentSoft`, p.accent, p.accentSoft, 3);
   need(`${name} inkMuted tab icon`, p.inkMuted, p.surface, 3);

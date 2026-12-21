@@ -7,7 +7,7 @@ export type Palette = {
   inkMuted: string; // secondary text
   line: string; // hairlines and borders
   header: string; // the guilloche balance header
-  headerRaised: string; // account chips inside the header
+  headerRaised: string; // the divider and pressed row inside the header
   onHeader: string; // text on the header
   headerAccent: string; // actions on the header and snackbars (e.g. "Undo")
   accent: string; // primary action only (Add button, selection)

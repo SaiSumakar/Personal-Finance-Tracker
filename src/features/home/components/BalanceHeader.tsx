@@ -1,19 +1,19 @@
-import { router } from "expo-router";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import Svg, { Circle, Ellipse, G } from "react-native-svg";
 
 import type { AccountWithBalance } from "@/application/account.service";
-import { Amount } from "@/components/Amount";
-import { Dot } from "@/components/controls";
+import { Amount, useMoney } from "@/components/Amount";
 import { Icon } from "@/components/Icon";
-import { formatMoney } from "@/domain/money";
-import { isBelowZero } from "@/domain/top-up";
+import { isBelowZero, splitOwed } from "@/domain/top-up";
 import { notifyError } from "@/features/ledger/ledger.store";
 import { useSettingsStore } from "@/features/settings/stores/settings.store";
 import { dark } from "@/theme/colors";
-import { card, paletteColor, radius, spacing, strong, touchTarget, type, useColors } from "@/theme";
+import { card, spacing, strong, touchTarget, type, useColors } from "@/theme";
 
-type Props = { accounts: AccountWithBalance[]; spent: number; previous: number };
+import { AccountsSheet } from "./AccountsSheet";
+
+type Props = { accounts: AccountWithBalance[]; spent: number };
 
 /** The one decorative element in Trace: a faint security-print guilloche behind the balance. */
 function Guilloche({ color }: { color: string }) {
@@ -34,13 +34,20 @@ function Guilloche({ color }: { color: string }) {
   );
 }
 
-export function BalanceHeader({ accounts, spent, previous }: Props) {
+/** How much you have. Its foot splits the total into have and owe and opens every account as a list, so the card never grows. */
+export function BalanceHeader({ accounts, spent }: Props) {
   const colors = useColors();
   const hidden = useSettingsStore((s) => s.settings.hideBalances);
   const toggle = useSettingsStore((s) => s.toggleHideBalances);
   const total = accounts.reduce((sum, a) => sum + a.balance, 0);
-  // Against the same point in the previous cycle.
-  const diff = spent - previous;
+  const count = `${accounts.length} ${accounts.length === 1 ? "account" : "accounts"}`;
+  const names = accounts.map((a) => a.name).join(", ");
+  const { have, owe, owing } = splitOwed(accounts);
+  const owes = owing.length > 0;
+  const toCheck = accounts.filter(isBelowZero).length;
+  const check = toCheck > 0 && (toCheck === 1 ? "1 account needs a check" : `${toCheck} accounts need a check`);
+  const money = useMoney();
+  const [showAccounts, setShowAccounts] = useState(false);
 
   return (
     <View style={[styles.header, { backgroundColor: colors.header }]}>
@@ -60,49 +67,49 @@ export function BalanceHeader({ accounts, spent, previous }: Props) {
         </Pressable>
       </View>
       <Amount value={total} role="balance" color={colors.onHeader} />
-      <View style={styles.paceRow}>
-        <Text style={[type.label, styles.soft, { color: colors.onHeader }]}>
-          Spent <Amount value={spent} role="label" color={colors.onHeader} /> this month
-        </Text>
-        {!hidden && diff !== 0 && previous > 0 && (
-          <View
-            accessible
-            accessibilityLabel={`${formatMoney(Math.abs(diff))} ${diff < 0 ? "less" : "more"} than by this point last month`}
-            style={[styles.pace, { backgroundColor: colors.headerRaised }]}
-          >
-            <Icon name={diff < 0 ? "down" : "up"} color={colors.onHeader} size={14} />
-            <Text style={[type.label, { color: colors.onHeader }]}>
-              {formatMoney(Math.abs(diff))} {diff < 0 ? "less" : "more"} than by now last month
-            </Text>
-          </View>
-        )}
-      </View>
+      <Text style={[type.label, styles.soft, { color: colors.onHeader }]}>
+        Spent <Amount value={spent} role="label" color={colors.onHeader} /> this month
+      </Text>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-        {accounts.map((a) => (
-          <Pressable
-            key={a.id}
-            accessibilityRole="button"
-            accessibilityHint="Opens the account"
-            onPress={() => router.push(`/accounts/${a.id}`)}
-            style={[styles.chip, { backgroundColor: colors.headerRaised }]}
-          >
-            <View style={styles.chipName}>
-              <Dot color={paletteColor(dark, a.colorIndex)} size={8} />
-              <Text numberOfLines={1} style={[type.label, styles.soft, styles.flex, { color: colors.onHeader }]}>
-                {a.name}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={[owes ? `You have ${money(have)}, you owe ${money(owe)}` : `${count}: ${names}`, check].filter(Boolean).join(". ")}
+        accessibilityHint="Shows the balance of each account"
+        onPress={() => setShowAccounts(true)}
+        style={({ pressed }) => [styles.accounts, { borderTopColor: colors.headerRaised }, pressed && { backgroundColor: colors.headerRaised }]}
+      >
+        <View style={styles.split}>
+          {owes ? (
+            <>
+              <View style={styles.part}>
+                <Text style={[type.label, styles.soft, { color: colors.onHeader }]}>You have</Text>
+                <Amount value={have} color={colors.onHeader} style={strong} />
+              </View>
+              <View style={[styles.divider, { backgroundColor: colors.headerRaised }]} />
+              <View style={styles.part}>
+                <Text style={[type.label, styles.soft, { color: colors.onHeader }]}>You owe</Text>
+                <Amount value={owe} color={colors.onHeader} style={strong} />
+              </View>
+            </>
+          ) : (
+            // Nothing owed: what you have is the total above, so name the accounts instead.
+            <View style={styles.part}>
+              <Text style={[type.label, styles.soft, { color: colors.onHeader }]}>{count}</Text>
+              <Text numberOfLines={1} style={[type.body, { color: colors.onHeader }]}>
+                {names}
               </Text>
             </View>
-            <Amount value={a.balance} role="body" color={colors.onHeader} style={strong} />
-            {isBelowZero(a) && (
-              <View style={styles.chipName}>
-                <Icon name="warning" color={colors.onHeader} size={14} />
-                <Text style={[type.label, { color: colors.onHeader }]}>Check this</Text>
-              </View>
-            )}
-          </Pressable>
-        ))}
-      </ScrollView>
+          )}
+          <Icon name="chevron" color={colors.onHeader} size={18} />
+        </View>
+        {check && (
+          <View style={styles.check}>
+            <Icon name="warning" color={dark.warning} size={16} />
+            <Text style={[type.label, styles.checkText, { color: dark.warning }]}>{check}</Text>
+          </View>
+        )}
+      </Pressable>
+      <AccountsSheet accounts={accounts} open={showAccounts} onClose={() => setShowAccounts(false)} />
     </View>
   );
 }
@@ -114,10 +121,20 @@ const styles = StyleSheet.create({
   label: { flexDirection: "row", alignItems: "center", gap: spacing.xs },
   eye: { width: touchTarget, height: touchTarget, alignItems: "flex-end", justifyContent: "center", marginVertical: -spacing.md },
   soft: { opacity: 0.85 },
-  paceRow: { gap: spacing.sm, alignItems: "flex-start" },
-  pace: { flexDirection: "row", alignItems: "center", gap: 6, borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: 6 },
-  chips: { gap: spacing.sm, paddingTop: spacing.md },
-  chip: { borderRadius: radius.lg, paddingHorizontal: spacing.md, paddingVertical: spacing.sm + 2, minWidth: 112, maxWidth: 190, gap: 2 },
-  chipName: { flexDirection: "row", alignItems: "center", gap: 6 },
-  flex: { flexShrink: 1 },
+  // Fills the foot of the card, out to its edges, so all of it takes the tap.
+  accounts: {
+    gap: spacing.md,
+    marginTop: spacing.sm,
+    marginHorizontal: -card.padding,
+    marginBottom: -card.padding,
+    paddingHorizontal: card.padding,
+    paddingVertical: spacing.md,
+    borderTopWidth: 1,
+  },
+  split: { flexDirection: "row", alignItems: "center", gap: spacing.lg },
+  // Sized from its content, so a long amount takes room from a short one.
+  part: { flexGrow: 1, flexShrink: 1, gap: 2 },
+  divider: { width: 1, alignSelf: "stretch" },
+  check: { flexDirection: "row", alignItems: "center", gap: spacing.xs },
+  checkText: { flex: 1 },
 });

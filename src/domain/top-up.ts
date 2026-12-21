@@ -13,6 +13,18 @@ const isDebt = (account: Pick<Account, "type" | "openingBalance">) => account.ty
 export const isBelowZero = (account: WithBalance) => account.balance < 0 && !isDebt(account);
 
 /**
+ * What you have and what you owe; `have - owe` is the total balance. Cash below zero is a missing
+ * entry, not a debt, so it stays with what you have.
+ */
+export function splitOwed<T extends WithBalance>(accounts: T[]): { having: T[]; owing: T[]; have: number; owe: number } {
+  const isOwed = (a: T) => a.balance < 0 && !isBelowZero(a);
+  const having = accounts.filter((a) => !isOwed(a));
+  const owing = accounts.filter(isOwed);
+  const sum = (list: T[]) => list.reduce((total, a) => total + a.balance, 0);
+  return { having, owing, have: sum(having), owe: Math.abs(sum(owing)) };
+}
+
+/**
  * How much is missing when paying `amount` takes the account below zero; 0 when it doesn't. An
  * account already below zero gives 0: one top-up can't explain it, and asking every time would nag.
  */
