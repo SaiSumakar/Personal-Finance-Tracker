@@ -14,6 +14,7 @@ const ICONS = {
   close: { ios: "xmark", android: "close" },
   retry: { ios: "arrow.clockwise", android: "refresh" },
   share: { ios: "square.and.arrow.up", android: "ios_share" },
+  download: { ios: "arrow.down.doc", android: "download" },
   error: { ios: "exclamationmark.triangle", android: "error" },
   chevron: { ios: "chevron.right", android: "chevron_right" },
   expand: { ios: "chevron.down", android: "keyboard_arrow_down" },

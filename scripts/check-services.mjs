@@ -52,10 +52,23 @@ await fails(txs.create({ type: "expense", amount: 100, accountId: cash.id, categ
 await fails(txs.create({ type: "expense", amount: 100, accountId: "gone", categoryId: food.id, date: day }), ValidationError, "accountId");
 await fails(txs.create({ type: "income", amount: 100, accountId: cash.id, categoryId: "gone", date: day }), ValidationError, "categoryId");
 
-const bank = await accounts.create({ name: "HDFC", type: "bank", openingBalance: 1_000_00 });
+// Made through the repository: an account from before balances had a day, so every entry counts.
+const bank = await accountsRepo.create({ name: "HDFC", type: "bank", openingBalance: 1_000_00, colorIndex: 0 });
 await txs.create({ type: "transfer", amount: 500_00, accountId: bank.id, toAccountId: cash.id, date: day });
 const balances = Object.fromEntries((await accounts.list()).map((a) => [a.name, a.balance]));
 assert.deepEqual(balances, { Cash: -250_00 + 500_00, HDFC: 1_000_00 - 500_00 });
+
+// A balance typed in today already holds anything dated earlier; entries from today on still move it.
+const shopping = (await categories.list({ kind: "expense" })).find((c) => c.name === "Shopping");
+const typedIn = await accounts.create({ name: "Purse", type: "wallet", openingBalance: 300_00 });
+assert.equal(typedIn.balanceAsOf, "2027-12-31");
+await txs.create({ type: "expense", amount: 50_00, accountId: typedIn.id, categoryId: shopping.id, date: day });
+await txs.create({ type: "income", amount: 40_00, accountId: typedIn.id, categoryId: salary.id, date: day });
+await txs.create({ type: "expense", amount: 20_00, accountId: typedIn.id, categoryId: shopping.id, date: "2027-12-31" });
+const typedInBalance = async () => (await accounts.list()).find((a) => a.id === typedIn.id).balance;
+assert.equal(await typedInBalance(), 300_00 - 20_00);
+await accounts.update(typedIn.id, { name: "Purse", type: "wallet", openingBalance: 500_00 });
+assert.equal(await typedInBalance(), 500_00 - 20_00, "editing keeps the day");
 
 // Edit keeps the id; switching the type to income needs an income category
 const edited = await txs.update(lunch.id, { type: "expense", amount: 300_00, accountId: cash.id, categoryId: food.id, date: day });
@@ -163,9 +176,11 @@ const wallet = await accounts.create({ name: "Paytm", type: "wallet" });
 assert.equal(await accounts.canDelete(wallet.id), true);
 await accounts.delete(wallet.id);
 // Always keep one active account
+await accounts.setArchived(typedIn.id, true);
 await accounts.setArchived(bank.id, true);
 await fails(accounts.setArchived(cash.id, true), ConflictError);
 await accounts.setArchived(bank.id, false);
+await accounts.setArchived(typedIn.id, false);
 const renamed = await accounts.update(bank.id, { name: "HDFC Savings", type: "bank", openingBalance: 2_000_00 });
 assert.equal(renamed.name, "HDFC Savings");
 // Changing the opening balance moves the derived balance by the same amount

@@ -1,3 +1,4 @@
+import { format } from "date-fns";
 import { router, Stack } from "expo-router";
 import { useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
@@ -7,6 +8,7 @@ import { useMoney } from "@/components/Amount";
 import { ColorPicker } from "@/components/ColorPicker";
 import { Button, Chip, Field, Segmented, TextField } from "@/components/controls";
 import { container } from "@/di/container";
+import { fromLocalDay } from "@/domain/dates";
 import { ACCOUNT_TYPES, type AccountType } from "@/domain/entities/account";
 import { amountError, minorToInput, parseMoney } from "@/domain/money";
 import { belowZeroHint, isBelowZero } from "@/domain/top-up";
@@ -69,13 +71,20 @@ function AccountForm({ account, canDelete }: { account: AccountWithBalance | nul
         <Segmented options={TYPE_OPTIONS} value={kind} onChange={setKind} />
       </Field>
       <TextField
-        label={account ? "Opening balance" : "Current balance"}
+        label={!account ? "Current balance" : account.balanceAsOf ? `Balance on ${format(fromLocalDay(account.balanceAsOf), "d MMM yyyy")}` : "Opening balance"}
         value={opening}
         onChangeText={setOpening}
         error={errors.openingBalance}
         keyboardType="decimal-pad"
         placeholder="0"
       />
+      {(!account || account.balanceAsOf) && (
+        <Text style={[type.label, { color: colors.inkMuted }]}>
+          {account
+            ? "Transactions dated before then are already in it, so they don't change the balance."
+            : "What it holds right now. Older transactions you add later won't change it."}
+        </Text>
+      )}
       <Chip label="This is money I owe (card dues, loan)" selected={owed} onPress={() => setOwed(!owed)} />
       <ColorPicker value={colorIndex} onChange={setColorIndex} />
       {message && <Text style={[type.body, { color: colors.danger }]}>{message}</Text>}

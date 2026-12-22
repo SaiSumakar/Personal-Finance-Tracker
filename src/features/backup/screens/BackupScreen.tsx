@@ -1,14 +1,13 @@
 import { format } from "date-fns";
 import { useState } from "react";
-import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import type { BackupPreview } from "@/application/backup.service";
 import { useMoney } from "@/components/Amount";
 import { Button, Card } from "@/components/controls";
 import { showSnackbar } from "@/components/Snackbar";
 import { container } from "@/di/container";
-import { today } from "@/domain/dates";
-import { pickBackupFile, shareBackupFile } from "@/infrastructure/backup/file-io";
+import { folderLabel, pickBackupFile, saveBackupFile, shareBackupFile } from "@/infrastructure/backup/file-io";
 import { bumpLedger, messageOf } from "@/features/ledger/ledger.store";
 import { useSettingsStore } from "@/features/settings/stores/settings.store";
 import { spacing, type, useColors } from "@/theme";
@@ -38,6 +37,7 @@ export function BackupScreen() {
   const colors = useColors();
   const money = useMoney();
   const lastBackupAt = useSettingsStore((s) => s.settings.lastBackupAt);
+  const backupFolder = useSettingsStore((s) => s.settings.backupFolder);
   const updateSettings = useSettingsStore((s) => s.update);
   const loadSettings = useSettingsStore((s) => s.load);
   const [busy, setBusy] = useState(false);
@@ -56,11 +56,34 @@ export function BackupScreen() {
     }
   };
 
-  const exportBackup = () =>
+  const backupText = async () => ({ text: (await container().backupService.export()).text, stamp: format(new Date(), "yyyy-MM-dd-HHmm") });
+
+  const saveToPhone = (pick = false) =>
     run(async () => {
-      const { text } = await container().backupService.export();
-      if (!(await shareBackupFile(text, today()))) throw new Error("Sharing isn't available on this device.");
-      await updateSettings({ lastBackupAt: new Date() });
+      const { text, stamp } = await backupText();
+      const folder = await saveBackupFile(text, stamp, backupFolder, pick);
+      if (folder === null) return;
+      await updateSettings({ lastBackupAt: new Date(), backupFolder: folder });
+      showSnackbar(`Saved trace-backup-${stamp}.json to ${folderLabel(folder)}`);
+    });
+
+  // The share sheet never says whether the file was sent or the person backed out, so ask.
+  const share = () =>
+    run(async () => {
+      const { text, stamp } = await backupText();
+      if (!(await shareBackupFile(text, stamp))) throw new Error("Sharing isn't available on this device.");
+      const saved = await new Promise<boolean>((resolve) =>
+        Alert.alert(
+          "Did the backup get saved?",
+          "Trace can't tell whether the share went through. Say yes only if the file reached Drive, Files, email or a chat.",
+          [
+            { text: "No", style: "cancel", onPress: () => resolve(false) },
+            { text: "Yes, it's saved", onPress: () => resolve(true) },
+          ],
+          { cancelable: true, onDismiss: () => resolve(false) },
+        ),
+      );
+      if (saved) await updateSettings({ lastBackupAt: new Date() });
     });
 
   const chooseFile = () =>
@@ -127,7 +150,24 @@ export function BackupScreen() {
         <Text style={[type.label, { color: colors.warning }]}>
           The file holds all your financial data, unencrypted. Keep it somewhere private.
         </Text>
-        <Button label="Export backup" icon="share" onPress={() => void exportBackup()} disabled={busy} />
+        {Platform.OS === "android" && (
+          <>
+            <Button label="Save to phone" icon="download" onPress={() => void saveToPhone()} disabled={busy} />
+            <Text style={[type.label, { color: colors.inkMuted }]}>
+              {backupFolder
+                ? `Saves to ${folderLabel(backupFolder)}.`
+                : "Pick a folder once. Android doesn't let apps save into Download itself, so make one inside it, like Trace."}
+            </Text>
+            {backupFolder && <Button label="Change folder" variant="outline" small onPress={() => void saveToPhone(true)} disabled={busy} />}
+          </>
+        )}
+        <Button
+          label={Platform.OS === "android" ? "Share…" : "Export backup"}
+          icon="share"
+          variant={Platform.OS === "android" ? "tonal" : "filled"}
+          onPress={() => void share()}
+          disabled={busy}
+        />
       </Card>
 
       <Card title="Restore">

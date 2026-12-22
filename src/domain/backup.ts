@@ -38,12 +38,16 @@ const stamps = { createdAt: date, updatedAt: date };
 const legacyIcon = { icon: z.string().nullable().optional() };
 const withoutIcon = <T extends { icon?: unknown }>({ icon: _icon, ...rest }: T) => rest;
 
+const localDay = z.string().refine(isLocalDay, "Invalid day");
+
 const account = z
   .strictObject({
     id,
     name: accountName,
     type: z.enum(ACCOUNT_TYPES),
     openingBalance: minor,
+    // Missing in files made before accounts remembered the day their balance was typed.
+    balanceAsOf: localDay.nullable().default(null),
     colorIndex,
     ...legacyIcon,
     sortOrder: z.number().int(),
@@ -65,7 +69,6 @@ const category = z
   })
   .transform(withoutIcon);
 
-const localDay = z.string().refine(isLocalDay, "Invalid day");
 /** Accounts and category as the type needs them; the database CHECKs say the same. */
 const rightShape = (t: { type: string; accountId: string; toAccountId: string | null; categoryId: string | null }) =>
   t.type === "transfer"

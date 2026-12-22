@@ -31,6 +31,8 @@ export type Settings = {
   ignoredRepeats: string[];
   /** When the user last exported a backup, for the reminder banner. */
   lastBackupAt: Date | null;
+  /** Android: the folder (a content URI) "Save to phone" writes backups to, once the person picked it. */
+  backupFolder: string | null;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -43,4 +45,5 @@ export const DEFAULT_SETTINGS: Settings = {
   catchUpDraft: { items: [], quiet: [] },
   ignoredRepeats: [],
   lastBackupAt: null,
+  backupFolder: null,
 };

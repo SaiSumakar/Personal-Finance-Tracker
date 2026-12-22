@@ -1,3 +1,4 @@
+import { today } from "@/domain/dates";
 import type { Account } from "@/domain/entities/account";
 import type { AccountRepository } from "@/domain/repositories/account.repository";
 import { accountInputSchema } from "@/domain/schemas";
@@ -29,7 +30,8 @@ export class AccountService {
 
   async create(raw: unknown): Promise<Account> {
     const input = parseInput(accountInputSchema, raw);
-    return storage(() => this.accounts.create(input), "Couldn't save the account.", `You already have an account named ${input.name}.`);
+    // The form asks for the current balance, so it is true as of today, whatever older entries come later.
+    return storage(() => this.accounts.create({ ...input, balanceAsOf: today() }), "Couldn't save the account.", `You already have an account named ${input.name}.`);
   }
 
   async update(id: string, raw: unknown): Promise<Account> {

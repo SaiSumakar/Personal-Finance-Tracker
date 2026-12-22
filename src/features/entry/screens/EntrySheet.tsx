@@ -192,9 +192,10 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
   const leftover = leftovers.reduce((total, l) => total + l.amount, 0);
 
   // Asked once the category is in, so it doesn't come and go while the amount is typed. Money taken
-  // from Unrecorded has left the balance already.
+  // from Unrecorded has left the balance already, and so has anything dated before the balance was typed.
   const payer = data.accounts.find((a) => a.id === accountId);
-  const asks = !editing && kind !== "income" && (isTransfer || categoryId !== null) && !(leftover > 0 && takeUnrecorded);
+  const beforeBalance = !!payer?.balanceAsOf && date < payer.balanceAsOf;
+  const asks = !editing && kind !== "income" && (isTransfer || categoryId !== null) && !(leftover > 0 && takeUnrecorded) && !beforeBalance;
   const short = asks && payer && amount ? shortBy(payer, amount) : 0;
   const topUpText = topUp.to === accountId ? topUp.text : "";
   const topUpAmount = short > 0 ? parseMoney(topUpText) : null;
@@ -250,6 +251,9 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
     }
     if (topUpAmount && !topUpFrom) return setError("Pick where the added money came from.");
     const what = isTransfer ? `moved to ${accountName(toAccountId)}` : (data.categories.find((c) => c.id === categoryId)?.name ?? "");
+    // Dated before an account's balance was typed in: that balance already has it, so it stays put. Say so.
+    const counted = data.accounts.filter((a) => (a.id === accountId || (isTransfer && a.id === toAccountId)) && a.balanceAsOf && date < a.balanceAsOf);
+    const alreadyIn = counted.length > 0 ? `. Already counted in ${counted.map((a) => a.name).join(" and ")}'s balance` : "";
 
     const { transactionService, repeatingService } = container();
     const { note: _note, date: start, ...movement } = input;
@@ -313,9 +317,9 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
       close();
       if (existing) {
         bumpLedger();
-        showSnackbar("Saved");
+        showSnackbar(`Saved${alreadyIn}`);
       } else {
-        confirmAddedAll([saved], `${formatMoney(amount)} · ${what}`, alsoUndo);
+        confirmAddedAll([saved], `${formatMoney(amount)} · ${what}${alreadyIn}`, alsoUndo);
       }
     } catch (e) {
       await alsoUndo?.().catch(() => {});
