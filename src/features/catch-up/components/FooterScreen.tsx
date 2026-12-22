@@ -10,7 +10,7 @@ export function FooterScreen({ footer, children }: { footer?: ReactNode; childre
   const colors = useColors();
   const { bottom } = useSafeAreaInsets();
   const keyboard = useAnimatedKeyboard();
-  const lift = useAnimatedStyle(() => ({ paddingBottom: Math.max(keyboard.height.value, bottom) }));
+  const lift = useAnimatedStyle(() => ({ paddingBottom: Math.max(keyboard.height.get(), bottom) }));
   return (
     <Animated.View style={[styles.root, { backgroundColor: colors.ground }, lift]}>
       <ScrollView style={styles.root} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">

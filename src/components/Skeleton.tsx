@@ -47,7 +47,7 @@ export function Skeleton({
     if (!visible || reduceMotion) return;
     pulse.set(withRepeat(withTiming(0.45, { duration: motion.pulse, easing: Easing.inOut(Easing.quad) }), -1, true));
   }, [visible, reduceMotion, pulse]);
-  const style = useAnimatedStyle(() => ({ opacity: pulse.value }));
+  const style = useAnimatedStyle(() => ({ opacity: pulse.get() }));
 
   if (!visible) return null;
   return (

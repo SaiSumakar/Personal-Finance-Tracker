@@ -36,7 +36,7 @@ export function TrendChart({ current, previous, length, before, pointLabel, curr
   const [scrub, setScrub] = useState<number | null>(null);
   // The lines draw in from the left once the chart has a width.
   const reveal = useGrow(width > 0 ? 1 : 0);
-  const revealed = useAnimatedStyle(() => ({ width: `${reveal.value * 100}%` }));
+  const revealed = useAnimatedStyle(() => ({ width: `${reveal.get() * 100}%` }));
 
   // A longer month before this one is cut to this one's days, so the axis fits the period on screen.
   const earlier = previous.slice(0, length);

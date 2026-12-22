@@ -101,11 +101,11 @@ export function Sheet({ open, onClose, onClosed, title, headerRight, footer, hei
     return () => sub.remove();
   }, [inline, mounted, onClose]);
 
-  const backdrop = useAnimatedStyle(() => ({ opacity: progress.value }));
+  const backdrop = useAnimatedStyle(() => ({ opacity: progress.get() }));
   const panel = useAnimatedStyle(() => {
-    const lift = Math.max(keyboard.height.value - insets.bottom, 0);
+    const lift = Math.max(keyboard.height.get() - insets.bottom, 0);
     return {
-      transform: [{ translateY: (1 - progress.value) * height.value - lift }],
+      transform: [{ translateY: (1 - progress.get()) * height.get() - lift }],
       maxHeight: window.height - insets.top - spacing.sm - lift,
     };
   });
@@ -128,8 +128,8 @@ export function Sheet({ open, onClose, onClosed, title, headerRight, footer, hei
   // Only fully open with the keyboard still: opening, dragging and the keyboard move the panel themselves.
   const resize: LayoutAnimationFunction = (values) => {
     "worklet";
-    const moving = keyboard.state.value === KeyboardState.OPENING || keyboard.state.value === KeyboardState.CLOSING;
-    const glide = !reduceMotion && !moving && progress.value === 1;
+    const moving = keyboard.state.get() === KeyboardState.OPENING || keyboard.state.get() === KeyboardState.CLOSING;
+    const glide = !reduceMotion && !moving && progress.get() === 1;
     const to = (value: number) => withTiming(value, { duration: glide ? motion.change : 0, easing: ease.out });
     return {
       initialValues: { originY: values.currentOriginY, height: values.currentHeight },

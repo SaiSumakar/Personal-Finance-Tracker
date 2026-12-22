@@ -58,6 +58,9 @@
         "projectId": "cb1f1e97-fc97-436a-9498-50c8bdfa873a"
       }
     },
+    "experiments": {
+      "reactCompiler": true
+    },
     "runtimeVersion": {
       "policy": "appVersion"
     },

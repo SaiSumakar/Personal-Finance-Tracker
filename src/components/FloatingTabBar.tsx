@@ -110,9 +110,9 @@ function Tab({
 }) {
   const scale = useSharedValue(1);
   const active = useAnimatedStyle(() => ({
-    opacity: Math.min(Math.max(Math.min(right.value, index + 1) - Math.max(left.value, index), 0), 1),
+    opacity: Math.min(Math.max(Math.min(right.get(), index + 1) - Math.max(left.get(), index), 0), 1),
   }));
-  const press = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  const press = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
   // A quick dip under the finger, so the tab answers before the screen changes.
   const dip = (to: number) => {
     if (!reduceMotion) scale.set(withSpring(to, motion.press));

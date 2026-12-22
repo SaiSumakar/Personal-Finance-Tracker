@@ -25,7 +25,7 @@ export function HatchedFill({
 }) {
   const colors = useColors();
   const grow = useGrow(ratio);
-  const wide = useAnimatedStyle(() => ({ width: `${grow.value * 100}%` }));
+  const wide = useAnimatedStyle(() => ({ width: `${grow.get() * 100}%` }));
   return (
     <Animated.View style={wide}>
       <Svg width="100%" height={height}>

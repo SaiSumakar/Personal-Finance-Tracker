@@ -26,8 +26,8 @@ export function useLiquidPill(index: number, slotWidth: number, pad: number) {
   }, [index, left, right, reduceMotion]);
 
   const style = useAnimatedStyle(() => ({
-    left: pad + left.value * slotWidth,
-    width: Math.max(right.value - left.value, 0) * slotWidth,
+    left: pad + left.get() * slotWidth,
+    width: Math.max(right.get() - left.get(), 0) * slotWidth,
   }));
 
   return { style, left, right, reduceMotion };

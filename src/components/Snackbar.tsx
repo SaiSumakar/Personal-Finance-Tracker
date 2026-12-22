@@ -99,10 +99,10 @@ export function SnackbarHost() {
     },
   });
   const swiped = useAnimatedStyle(() => ({
-    transform: [{ translateX: x.value }],
-    opacity: 1 - Math.min(Math.abs(x.value) / width, 1),
+    transform: [{ translateX: x.get() }],
+    opacity: 1 - Math.min(Math.abs(x.get()) / width, 1),
   }));
-  const timeLeft = useAnimatedStyle(() => ({ transform: [{ scaleX: left.value }] }));
+  const timeLeft = useAnimatedStyle(() => ({ transform: [{ scaleX: left.get() }] }));
 
   if (!snack) return null;
 

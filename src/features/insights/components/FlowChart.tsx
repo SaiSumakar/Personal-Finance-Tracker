@@ -14,7 +14,7 @@ const BAR_AREA = 96;
 /** One bar, growing up to its height. */
 function Bar({ height, color }: { height: number; color: string }) {
   const grow = useGrow(height);
-  const tall = useAnimatedStyle(() => ({ height: grow.value }));
+  const tall = useAnimatedStyle(() => ({ height: grow.get() }));
   return <Animated.View style={[styles.bar, { backgroundColor: color }, tall]} />;
 }
 
