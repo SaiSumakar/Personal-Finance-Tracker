@@ -135,7 +135,19 @@ assert.ok(buildInsights({ ...input, transactions: mild }).some((x) => x.kind ===
 const usual = txs.filter((t) => !(t.categoryId === "food" && t.date >= "2026-12-08")); // 1,000 = usual
 assert.ok(!buildInsights({ ...input, transactions: usual }).some((x) => x.kind === "unusual"));
 const fresh = txs.filter((t) => t.date >= "2026-12-05");
-assert.deepEqual(buildInsights({ ...input, transactions: fresh }), [], "under two weeks of history: nothing");
+// A new user: this month's rules speak without two weeks of history; comparisons wait.
+const early = [e("2026-12-14", 400_00, "food"), e("2026-12-15", 300_00, "food"), e("2026-12-15", 250_00, "bills"), e("2026-12-16", 900_00, "shopping"), e("2026-12-17", 150_00, "food")];
+assert.deepEqual(buildInsights({ ...input, transactions: early, budget: null }).map((x) => x.kind), ["biggest"], "five expenses this month: the biggest one");
+// Four days of use at ₹500 a day passes ₹8,000 by month end; counting the 13 days before as zero spending wouldn't.
+const earlyRisk = buildInsights({ ...input, transactions: early, budget: 8_000_00 }).find((x) => x.kind === "budget-risk");
+assert.ok(earlyRisk, "rate from the first day used, not the 1st");
+// Too little for any rule: plain totals instead.
+const [first] = buildInsights({ ...input, transactions: early.slice(0, 3), budget: null });
+assert.equal(first.kind, "so-far");
+assert.equal(first.body, "₹950 spent across 3 expenses in 4 days, about ₹238 a day. Most went on Food: ₹700.");
+assert.equal(buildInsights({ ...input, transactions: [e("2026-12-17", 120_00, "food")], budget: null })[0].body, "₹120 spent today across 1 expense.");
+assert.deepEqual(buildInsights({ ...input, transactions: [i("2026-12-17", 500_00)], budget: null }), [], "income only: nothing to sum");
+assert.ok(!buildInsights(input).some((x) => x.kind === "so-far"), "real insights replace it");
 const twoMonths = txs.filter((t) => t.date >= "2026-11-01");
 assert.ok(!buildInsights({ ...input, transactions: twoMonths }).some((x) => x.kind === "unusual"), "needs two months to know 'usual'");
 assert.ok(!buildInsights({ ...input, today: "2026-12-03" }).some((x) => x.kind === "no-spend"), "too early in the month");

@@ -13,7 +13,7 @@ import { sumOf } from "./summary";
 
 type Tx = Pick<Transaction, "type" | "amount" | "categoryId" | "date" | "note"> & { accountId?: string; repeatingId?: string | null; createdAt?: Date };
 
-type InsightKind = "budget-risk" | "unusual" | "recurring" | "biggest" | "no-spend" | "savings";
+type InsightKind = "budget-risk" | "unusual" | "recurring" | "biggest" | "no-spend" | "savings" | "so-far";
 
 export type Insight = {
   kind: InsightKind;
@@ -46,8 +46,6 @@ export function insightWindow(today: LocalDay, startDay: number): DayRange {
   return { start: previousCycles(today, startDay, 3)[2].start, end: addDays(today, 1) };
 }
 
-/** Too little data to say anything useful. */
-const MIN_HISTORY_DAYS = 14;
 /** Comparisons with "your usual" need this many earlier months recorded from their start. */
 const COMPARE_MONTHS = 2;
 const UNUSUAL_RATIO = 1.5;
@@ -165,11 +163,11 @@ export function buildInsights(input: InsightInput): Insight[] {
   const { transactions: txs, today, startDay, budget, caughtUpTo, skip, categoryName } = input;
   if (txs.length === 0) return [];
   const firstDay = txs.reduce((min, t) => (t.date < min ? t.date : min), txs[0].date);
-  const history = daysBetween(firstDay, today) + 1;
-  if (history < MIN_HISTORY_DAYS) return [];
 
   const money = (minor: number) => formatMoney(minor);
   const { cycle: current, length, elapsed, soFar } = cycleSoFar(today, startDay);
+  // Days of this month the app has been in use: someone who started mid-month didn't spend nothing before.
+  const used = daysBetween(firstDay > current.start ? firstDay : current.start, today) + 1;
   const previous = previousCycles(today, startDay, 3);
   const spentSoFar = spend(txs, soFar);
   // Bills late from earlier months don't come out of this month's budget.
@@ -181,11 +179,11 @@ export function buildInsights(input: InsightInput): Insight[] {
 
   // Budget at risk: everyday spending at today's rate would pass the budget before the month ends.
   // Regular payments happen once, so they aren't part of the rate; those still due are added.
-  if (budget !== null && elapsed >= 3 && spentSoFar > 0 && spentSoFar <= budget) {
+  if (budget !== null && used >= 3 && spentSoFar > 0 && spentSoFar <= budget) {
     // Unrecorded money and one-offs bigger than a week of even spending (a phone, a trip) aren't a daily habit either.
     const oneOff = (budget / length) * 7;
     const everyday = txs.filter((t) => !t.repeatingId && !recurringKeys.has(noteKey(t) ?? "") && t.categoryId !== UNRECORDED_ID && t.amount <= oneOff);
-    const perDay = spend(everyday, soFar) / elapsed;
+    const perDay = spend(everyday, soFar) / used;
     const toPay = bills.reduce((sum, b) => sum + b.amount, 0);
     const projected = spentSoFar + toPay + perDay * (length - elapsed);
     if (projected > budget * 1.05) {
@@ -315,5 +313,24 @@ export function buildInsights(input: InsightInput): Insight[] {
     }
   }
 
+  if (insights.length === 0) {
+    const first = soFarSummary(txs, firstDay, today, categoryName);
+    if (first) insights.push(first);
+  }
   return insights.sort((a, b) => b.score - a.score);
+}
+
+/** Until there's something worth saying: plain totals since the first transaction, true from day one. */
+function soFarSummary(txs: Tx[], firstDay: LocalDay, today: LocalDay, categoryName: (id: string) => string): Insight | null {
+  const expenses = txs.filter((t) => t.type === "expense" && t.date <= today);
+  if (expenses.length === 0) return null;
+  const total = expenses.reduce((sum, t) => sum + t.amount, 0);
+  const days = daysBetween(firstDay, today) + 1;
+  const byCategory = new Map<string, number>();
+  for (const t of expenses) if (t.categoryId !== UNRECORDED_ID) byCategory.set(t.categoryId ?? "", (byCategory.get(t.categoryId ?? "") ?? 0) + t.amount);
+  const [topId, topAmount] = [...byCategory].reduce<[string, number] | [null, 0]>((max, c) => (c[1] > max[1] ? c : max), [null, 0]);
+  const count = expenses.length === 1 ? "1 expense" : `${expenses.length} expenses`;
+  const spent = days === 1 ? `${formatMoney(total)} spent today across ${count}.` : `${formatMoney(total)} spent across ${count} in ${days} days, about ${formatMoney(Math.round(total / days / 100) * 100)} a day.`;
+  const top = topId !== null && byCategory.size > 1 ? ` Most went on ${topId ? categoryName(topId) : "Uncategorised"}: ${formatMoney(topAmount)}.` : "";
+  return { kind: "so-far", title: "So far", body: spent + top, tone: "info", score: 0 };
 }

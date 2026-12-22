@@ -35,7 +35,8 @@ export function HomeScreen() {
   const comingUpQuery = useComingUp();
   const soon = comingUpQuery.data;
   // Coming up already lists regular payments, so Home's one insight is something else.
-  const top = insights?.find((i) => i.kind !== "recurring");
+  // "So far" repeats what Home already shows.
+  const top = insights?.find((i) => i.kind !== "recurring" && i.kind !== "so-far");
 
   const { data, error } = useLedgerQuery(async () => {
     const { accountService, categoryService, transactionService, budgetService, repeatingService } = container();
