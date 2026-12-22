@@ -10,6 +10,7 @@ import { Icon } from "@/components/Icon";
 import { RowsSkeleton, Skeleton } from "@/components/Skeleton";
 import { container } from "@/di/container";
 import { today as todayOf, type LocalDay } from "@/domain/dates";
+import type { Category } from "@/domain/entities/category";
 import type { TransactionType } from "@/domain/entities/transaction";
 import { monthlyCost, repeatLabel } from "@/domain/repeating";
 import { useLedgerQuery } from "@/features/ledger/ledger.store";
@@ -28,6 +29,7 @@ export function RepeatingScreen() {
     const today = todayOf();
     return { items: await container().repeatingService.listWithDue(), today };
   }, "repeating");
+  const categories = useRefs().data?.categoryById;
   const [open, setOpen] = useState<RepeatingItem | null>(null);
 
   const active = data?.items.filter((i) => !i.payment.pausedAt) ?? [];
@@ -38,7 +40,7 @@ export function RepeatingScreen() {
     items.length > 0 && (
       <Group title={title}>
         {items.map((item) => (
-          <Row key={item.payment.id} item={item} today={data.today} onPress={() => setOpen(item)} />
+          <Row key={item.payment.id} item={item} categories={categories} today={data.today} onPress={() => setOpen(item)} />
         ))}
       </Group>
     );
@@ -78,10 +80,11 @@ export function RepeatingScreen() {
   );
 }
 
-function Row({ item: { payment, due }, today, onPress }: { item: RepeatingItem; today: LocalDay; onPress: () => void }) {
+type RowProps = { item: RepeatingItem; categories?: Map<string, Category>; today: LocalDay; onPress: () => void };
+
+function Row({ item: { payment, due }, categories, today, onPress }: RowProps) {
   const colors = useColors();
-  const refs = useRefs().data;
-  const category = payment.categoryId ? refs?.categoryById.get(payment.categoryId) : null;
+  const category = payment.categoryId ? categories?.get(payment.categoryId) : null;
   const isDue = !payment.pausedAt && due <= today;
   const text = dueText(due, today);
   const when = isDue ? `${text.charAt(0).toLowerCase()}${text.slice(1)}` : `next ${text}`;

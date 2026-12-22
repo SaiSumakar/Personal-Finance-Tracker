@@ -1,6 +1,6 @@
 import { router, useScrollToTop } from "expo-router";
 import { useMemo, useRef, type ComponentRef, type ReactNode } from "react";
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -13,6 +13,8 @@ type Props = {
   title: string;
   /** Shows the Add entry point: a title-row button on iOS, a FAB on Android. */
   showAdd?: boolean;
+  /** Called while scrolling within three screens of the end, once until the page grows: the time to draw more. */
+  onNearEnd?: () => void;
   children?: ReactNode;
 };
 
@@ -23,7 +25,7 @@ const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 const FAB_PRESSED_SCALE = 0.92;
 
 /** A tab's page. Tapping the tab again while it is open scrolls back to the top. */
-export function Screen({ title, showAdd = false, children }: Props) {
+export function Screen({ title, showAdd = false, onNearEnd, children }: Props) {
   const colors = useColors();
   const { top } = useSafeAreaInsets();
   const ios = Platform.OS === "ios";
@@ -31,7 +33,7 @@ export function Screen({ title, showAdd = false, children }: Props) {
   const reduceMotion = useReducedMotion();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const fabScale = useSharedValue(1);
-  const fabPress = useAnimatedStyle(() => ({ transform: [{ scale: fabScale.value }] }));
+  const fabPress = useAnimatedStyle(() => ({ transform: [{ scale: fabScale.get() }] }));
   const dip = (to: number) => {
     if (!reduceMotion) fabScale.set(withSpring(to, motion.press));
   };
@@ -39,9 +41,22 @@ export function Screen({ title, showAdd = false, children }: Props) {
     useMemo(() => ({ current: { scrollToTop: () => scroll.current?.scrollTo({ y: 0, animated: !reduceMotion }) } }), [reduceMotion]),
   );
 
+  // The height onNearEnd was last called for: scroll events keep coming while what it adds is drawn.
+  const askedAt = useRef(0);
+  const onScroll = ({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const near = contentSize.height - contentOffset.y - layoutMeasurement.height < layoutMeasurement.height * 3;
+    if (near && askedAt.current !== contentSize.height) onNearEnd?.();
+    askedAt.current = near ? contentSize.height : 0;
+  };
+
   return (
     <View style={[styles.root, { backgroundColor: colors.ground }]}>
-      <ScrollView ref={scroll} contentContainerStyle={{ paddingTop: top + spacing.sm, paddingBottom: tabBarSpace + fabSize + spacing.lg }}>
+      <ScrollView
+        ref={scroll}
+        onScroll={onNearEnd && onScroll}
+        scrollEventThrottle={100}
+        contentContainerStyle={{ paddingTop: top + spacing.sm, paddingBottom: tabBarSpace + fabSize + spacing.lg }}
+      >
         <View style={styles.titleRow}>
           <Text accessibilityRole="header" style={[type.balance, { color: colors.ink }]}>
             {title}

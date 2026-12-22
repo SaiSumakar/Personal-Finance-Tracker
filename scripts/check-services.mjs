@@ -255,7 +255,29 @@ await fails(txs.create({ type: "expense", amount: 100, accountId: cash.id, categ
   // and the database itself holds one payment a date, whatever the code does
   await assert.rejects(repo.pay({ repeatingId: rent.id, repeatingDue: "2026-12-31" }, { type: "expense", amount: 1, accountId: bank.id, toAccountId: null, categoryId: home.id, date: day, note: null }));
   assert.equal(await count(), had + 1);
-  assert.deepEqual((await repeating.past(rent)).map((t) => t.id), [paid.transaction.id]);
+  // Its history, newest first: linked ones whatever their note, others by name from before it was tracked
+  {
+    const input = { type: "expense", amount: 1, accountId: bank.id, categoryId: home.id, date: "2026-12-01", note: "rent" };
+    const add = async (over) => (await txRepo.create({ toAccountId: null, ...input, ...over })).id;
+    const renamed = await add({ note: "changed", repeatingId: rent.id, repeatingDue: "2026-11-30" });
+    const old = await add({ date: "2020-12-01", note: "  RENT " });
+    const binned = await add({ date: "2026-12-02" });
+    await txRepo.delete(binned);
+    const others = [
+      await add({ note: "Rent deposit" }),
+      await add({ note: null }),
+      await add({ date: "2026-12-31" }), // its date is open: not paid
+      await add({ type: "income", categoryId: salary.id }),
+    ];
+    const ids = async (limit) => (await repeating.past(rent, limit)).map((t) => t.id);
+    assert.deepEqual(await ids(9), [paid.transaction.id, renamed, old]);
+    assert.deepEqual(await ids(2), [paid.transaction.id, renamed]);
+    assert.deepEqual((await repeating.past({ ...rent, id: "none", name: "nothing" }, 9)), []);
+    // SQLite's own lower() leaves É alone
+    const cafe = await add({ note: "CAFÉ" });
+    assert.deepEqual((await repeating.past({ ...rent, id: "none", name: "café" }, 9)).map((t) => t.id), [cafe]);
+    await txRepo.apply({ remove: [renamed, old, binned, cafe, ...others], add: [] });
+  }
   await repeating.undo(paid);
   assert.deepEqual([await balance(), await count(), (await repeating.get(rent.id)).nextDue], [before, had, "2026-12-31"]);
 

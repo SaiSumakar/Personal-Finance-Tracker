@@ -48,8 +48,8 @@ export async function initializeContainer(): Promise<void> {
     settingsService: new SettingsService(new SQLiteSettingsRepository(ds)),
     transactionService: new TransactionService({ transactions, accounts, categories, repeating }),
   };
-  // What was deleted more than a day ago goes for good. A failure only leaves it to the next launch.
-  await services.transactionService.purgeDeleted().catch(() => 0);
+  // What was deleted more than a day ago goes for good. The app doesn't wait for it, and a failure only leaves it to the next launch.
+  void services.transactionService.purgeDeleted().catch(() => 0);
 }
 
 export function container(): Services {

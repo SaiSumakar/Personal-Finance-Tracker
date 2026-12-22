@@ -1,4 +1,4 @@
-import { useDeferredValue, useState } from "react";
+import { useEffect, useState, type ComponentProps } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { LayoutAnimationConfig } from "react-native-reanimated";
 
@@ -23,8 +23,12 @@ import type { ActivityLink } from "../open-activity";
 import { TransactionActionsSheet } from "../transaction-actions";
 import { usePeriodFilters } from "../use-period-filters";
 
-/** Rows drawn straight away; the rest follow at low priority. */
+/** Rows drawn at first. */
 const FIRST_ROWS = 40;
+/** Rows added each time the person scrolls near the end: few, because drawing many at once stutters. */
+const MORE_ROWS = 15;
+/** How long typing has to pause before the search runs. */
+const SEARCH_WAIT_MS = 250;
 
 const TYPES = [
   { value: "all", label: "All" },
@@ -42,21 +46,33 @@ export function ActivityScreen({ initial }: { initial?: Partial<ActivityLink> })
   const { range, accountIds, categoryIds } = filters;
   const [kind, setKind] = useState<"all" | TransactionType>("all");
   const [search, setSearch] = useState("");
+  // What the list is searched by: `search` once typing pauses. Clearing it needs no wait.
+  const [searched, setSearched] = useState("");
+  useEffect(() => {
+    const text = search.trim();
+    const timer = setTimeout(() => setSearched(text), text ? SEARCH_WAIT_MS : 0);
+    return () => clearTimeout(timer);
+  }, [search]);
   const [acting, setActing] = useState<Transaction | null>(null);
 
   const refs = useRefs().data;
   const query = useLedgerQuery(
-    () => container().transactionService.list({ range, types: kind === "all" ? undefined : [kind], accountIds, categoryIds, search }),
-    JSON.stringify([range, kind, accountIds, categoryIds, search]),
+    () => container().transactionService.list({ range, types: kind === "all" ? undefined : [kind], accountIds, categoryIds, search: searched }),
+    JSON.stringify([range, kind, accountIds, categoryIds, searched]),
   );
-  // Only data for the inputs on screen; undefined (skeletons) while a new period or filter loads.
-  const transactions = useCurrentData(query);
+  const current = useCurrentData(query);
+  // Undefined (skeletons) while a new period, filter or search loads, and from the first letter typed until then.
+  const transactions = search.trim() === searched ? current : undefined;
   const error = query.error;
   const ready = transactions !== undefined && refs !== undefined;
-  // A year is hundreds of rows. Totals and the first rows show at once; the full list is built at
-  // low priority and dropped if the person switches again first.
-  const full = useDeferredValue(transactions);
-  const listed = full === transactions ? transactions : transactions?.slice(0, FIRST_ROWS);
+  // A year is hundreds of rows: only the first are drawn, and more as the person scrolls. Another
+  // period, filter or search starts over; a saved or deleted entry doesn't.
+  const [drawn, setDrawn] = useState({ key: query.dataKey, rows: FIRST_ROWS });
+  const rows = drawn.key === query.dataKey ? drawn.rows : FIRST_ROWS;
+  const listed = transactions?.slice(0, rows);
+  const drawMore = () => {
+    if (transactions && rows < transactions.length) setDrawn({ key: query.dataKey, rows: rows + MORE_ROWS });
+  };
 
   const days: [LocalDay, Transaction[]][] = [];
   for (const t of listed ?? []) {
@@ -64,7 +80,7 @@ export function ActivityScreen({ initial }: { initial?: Partial<ActivityLink> })
     if (last?.[0] === t.date) last[1].push(t);
     else days.push([t.date, [t]]);
   }
-  // Day totals from every row, so a day cut off by FIRST_ROWS still shows its full total.
+  // Day totals from every row, so a day only partly drawn still shows its full total.
   const dayTotals = expenseByDay(transactions ?? []);
   const sums = totals(transactions ?? []);
 
@@ -76,10 +92,10 @@ export function ActivityScreen({ initial }: { initial?: Partial<ActivityLink> })
     ...(kind === "all" ? [] : [{ key: "kind", label: TYPES.find((t) => t.value === kind)!.label, onRemove: () => setKind("all") }]),
     ...filters.chips(refs),
   ];
-  const narrowed = active.length > 0 || search.trim() !== "";
+  const narrowed = active.length > 0 || searched !== "";
 
   return (
-    <Screen title="Activity" showAdd>
+    <Screen title="Activity" showAdd onNearEnd={drawMore}>
       <View style={styles.controls}>
         <View style={styles.searchRow}>
           <View style={[styles.search, { backgroundColor: colors.track }]}>
@@ -156,14 +172,7 @@ export function ActivityScreen({ initial }: { initial?: Partial<ActivityLink> })
               </View>
               <Group>
                 {items.map((t) => (
-                  <Reflow key={t.id}>
-                    <TransactionRow
-                      transaction={t}
-                      accounts={refs.accountById}
-                      categories={refs.categoryById}
-                      onLongPress={() => setActing(t)}
-                    />
-                  </Reflow>
+                  <Row key={t.id} transaction={t} accounts={refs.accountById} categories={refs.categoryById} onLongPress={setActing} />
                 ))}
               </Group>
             </Reflow>
@@ -187,6 +196,18 @@ export function ActivityScreen({ initial }: { initial?: Partial<ActivityLink> })
         </Field>
       </FilterSheet>
     </Screen>
+  );
+}
+
+/**
+ * Its own component so rows already drawn aren't drawn again when more are added. Props are named
+ * one by one: React Compiler compares each, but a whole `props` object is new every time.
+ */
+function Row({ transaction, accounts, categories, onLongPress }: ComponentProps<typeof TransactionRow>) {
+  return (
+    <Reflow>
+      <TransactionRow transaction={transaction} accounts={accounts} categories={categories} onLongPress={onLongPress} />
+    </Reflow>
   );
 }
 

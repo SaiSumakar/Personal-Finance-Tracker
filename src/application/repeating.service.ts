@@ -2,7 +2,7 @@ import { addDays, cycleRange, type LocalDay } from "@/domain/dates";
 import type { RepeatingPayment } from "@/domain/entities/repeating";
 import { noteKey, type Transaction } from "@/domain/entities/transaction";
 import { duePayments, insightWindow, repeatSuggestions, type RepeatSuggestion } from "@/domain/insights";
-import { belongsTo, billsDue, comingUp, firstOpen, linksFor, lookalike, lookFrom, nextAfter, openDates, resumeFrom, type Bill, type Due, type Link } from "@/domain/repeating";
+import { billsDue, comingUp, firstOpen, linksFor, lookalike, lookFrom, nextAfter, openDates, resumeFrom, type Bill, type Due, type Link } from "@/domain/repeating";
 import type { AccountRepository } from "@/domain/repositories/account.repository";
 import type { CategoryRepository } from "@/domain/repositories/category.repository";
 import type { RepeatingRepository } from "@/domain/repositories/repeating.repository";
@@ -118,10 +118,9 @@ export class RepeatingService {
     return added;
   }
 
-  /** What was already paid (or received) for it, newest first. */
-  async past(payment: RepeatingPayment): Promise<Transaction[]> {
-    const all = await storage(() => this.repositories.transactions.list({ types: [payment.type] }), "Couldn't load your transactions.");
-    return all.filter((t) => belongsTo(payment, t));
+  /** The last `limit` transactions that paid (or received) it, newest first. */
+  async past(payment: RepeatingPayment, limit: number): Promise<Transaction[]> {
+    return storage(() => this.repositories.repeating.past(payment, limit), "Couldn't load your transactions.");
   }
 
   /** Starts on `start`, which is the first date to pay. Entries already added by hand that clearly pay its dates are linked. */

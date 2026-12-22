@@ -1,7 +1,7 @@
-import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 
 import type { RepeatingPayment } from "@/domain/entities/repeating";
-import type { Transaction } from "@/domain/entities/transaction";
+import { noteKey, type Transaction } from "@/domain/entities/transaction";
 import type { Link } from "@/domain/repeating";
 import type { RepeatingRepository } from "@/domain/repositories/repeating.repository";
 import type { TransactionInput } from "@/domain/schemas";
@@ -30,6 +30,20 @@ export class SQLiteRepeatingRepository implements RepeatingRepository {
     const { repeatingId, repeatingDue } = transactions;
     const rows = await this.ds.db.select({ repeatingId, repeatingDue }).from(transactions).where(and(isNotNull(repeatingId), isNotNull(repeatingDue), notDeleted()));
     return rows as Link[];
+  }
+
+  async past({ id, type, name, nextDue }: RepeatingPayment, limit: number): Promise<Transaction[]> {
+    const { note, repeatingId, date, createdAt } = transactions;
+    const untracked = and(isNull(repeatingId), eq(transactions.type, type), lt(date, nextDue), notDeleted());
+    // Names match by noteKey, which SQLite can't do (its lower() is ASCII only): pick the notes here, then the rows by them.
+    const notes = (await this.ds.db.selectDistinct({ note }).from(transactions).where(and(untracked, isNotNull(note))))
+      .flatMap((row) => (row.note && noteKey(row.note) === noteKey(name) ? [row.note] : []));
+    return this.ds.db
+      .select(transactionColumns)
+      .from(transactions)
+      .where(or(and(eq(repeatingId, id), notDeleted()), and(untracked, inArray(note, notes))))
+      .orderBy(desc(date), desc(createdAt), desc(transactions.id))
+      .limit(limit);
   }
 
   async create(input: Parameters<RepeatingRepository["create"]>[0], first?: TransactionInput) {

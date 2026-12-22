@@ -46,22 +46,16 @@ export class SQLiteAccountRepository extends ArchivableRepository<Account, NewAc
   }
 
   async balances(): Promise<AccountBalance[]> {
-    // Every transaction becomes signed movements: expense and transfer-out leave accountId,
-    // income arrives at accountId, transfer-in arrives at toAccountId. Movements dated before
-    // balance_as_of are already inside the opening balance the person typed, so they're left out.
+    // Expense and transfer-out leave accountId, income arrives at accountId, transfer-in arrives at
+    // toAccountId. Money dated before balance_as_of is already inside the opening balance the person
+    // typed, so it's left out. One sum per account and side, so each uses its account index:
+    // joining every transaction instead takes about five times as long.
+    const counted = sql`t.deleted_at IS NULL AND (a.balance_as_of IS NULL OR t.date >= a.balance_as_of)`;
     const rows = await this.ds.db.all<{ accountId: string; balance: number }>(sql`
-      SELECT a.id AS accountId, a.opening_balance + COALESCE(SUM(m.delta), 0) AS balance
+      SELECT a.id AS accountId, a.opening_balance
+        + COALESCE((SELECT SUM(CASE t.type WHEN 'income' THEN t.amount ELSE -t.amount END) FROM ${transactions} t WHERE t.account_id = a.id AND ${counted}), 0)
+        + COALESCE((SELECT SUM(t.amount) FROM ${transactions} t WHERE t.to_account_id = a.id AND ${counted}), 0) AS balance
       FROM ${accounts} a
-      LEFT JOIN (
-        SELECT account_id AS id, date, CASE type WHEN 'income' THEN amount ELSE -amount END AS delta
-        FROM ${transactions}
-        WHERE deleted_at IS NULL
-        UNION ALL
-        SELECT to_account_id AS id, date, amount AS delta
-        FROM ${transactions}
-        WHERE type = 'transfer' AND deleted_at IS NULL
-      ) m ON m.id = a.id AND (a.balance_as_of IS NULL OR m.date >= a.balance_as_of)
-      GROUP BY a.id
     `);
     return rows.map((row) => ({ accountId: row.accountId, balance: Number(row.balance) }));
   }

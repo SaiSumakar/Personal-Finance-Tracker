@@ -1,9 +1,7 @@
-import { eq } from "drizzle-orm";
-
 import { CATEGORY_COLOR_COUNT } from "@/domain/entities/category";
 
 import type { DataSource, Db } from "./data-source";
-import { LINKED_KEY } from "./link-past";
+import { hasRun, LINKED_KEY } from "./link-past";
 import { accounts, categories, settings } from "./schema";
 
 export const SEEDED_KEY = "seeded";
@@ -19,9 +17,10 @@ const INCOME = ["Salary", "Freelance", "Interest", "Gift", "Investment", "Other"
  * decides, so a person who archives or merges everything never gets defaults back.
  */
 export async function seedOnce(ds: DataSource): Promise<void> {
+  // Every launch but one ends here, without opening the transaction's own connection.
+  if (await hasRun(ds.db, SEEDED_KEY)) return;
   await ds.exclusive(async (tx) => {
-    const done = await tx.select().from(settings).where(eq(settings.key, SEEDED_KEY)).limit(1);
-    if (done.length > 0) return;
+    if (await hasRun(tx, SEEDED_KEY)) return;
 
     await insertDefaults(tx, ds.newId);
   });

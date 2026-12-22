@@ -10,6 +10,8 @@ export interface RepeatingRepository {
   getById(id: string): Promise<RepeatingPayment | null>;
   /** Every date that is paid. */
   links(): Promise<Link[]>;
+  /** Its last `limit` transactions, newest first: linked to it, or from before it was tracked and under its name. */
+  past(payment: RepeatingPayment, limit: number): Promise<Transaction[]>;
   /** With `first`, a payment for `start` is saved too: both or neither. */
   create(input: RepeatingInput & { nextDue: LocalDay }, first?: TransactionInput): Promise<{ payment: RepeatingPayment; transaction: Transaction | null }>;
   update(id: string, input: Partial<RepeatingInput & Pick<RepeatingPayment, "nextDue" | "pausedAt">>): Promise<RepeatingPayment | null>;

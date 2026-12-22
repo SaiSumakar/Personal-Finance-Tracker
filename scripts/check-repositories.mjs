@@ -30,7 +30,8 @@ const settingsRepo = new SQLiteSettingsRepository(ds);
 
 // --- Seed: once, and never again even after everything is archived
 await seedOnce(ds);
-await seedOnce(ds);
+// Later launches only read the flag: no exclusive transaction, which opens a connection of its own.
+await seedOnce({ ...ds, exclusive: () => assert.fail("seeded already") });
 const seededAccounts = await accountsRepo.list();
 assert.deepEqual(seededAccounts.map((a) => a.name), ["Cash"]);
 const expenseCats = await categoriesRepo.list({ kind: "expense" });
@@ -69,6 +70,25 @@ assert.equal(balances[cash.id], 0 - 420_50 + 5_000_00);
 assert.equal(balances[bank.id], 10_000_00 + 62_000_00 - 15_000_00 - 5_000_00 - 1_000_00);
 assert.equal(balances[card.id], -2_000_00 + 1_000_00 - 799_00);
 const total = Object.values(balances).reduce((a, b) => a + b, 0);
+{
+  // Only what is dated from the opening balance's day on counts, on both sides of a transfer; deleted rows never do.
+  const from = await accountsRepo.create({ name: "From", type: "bank", openingBalance: 100, balanceAsOf: "2026-12-10" });
+  const to = await accountsRepo.create({ name: "To", type: "bank", openingBalance: 7 });
+  const entry = { accountId: from.id };
+  const added = [
+    await add({ ...entry, type: "transfer", toAccountId: to.id, amount: 10, date: "2026-12-10" }),
+    await add({ ...entry, type: "transfer", toAccountId: to.id, amount: 20, date: "2026-12-09" }),
+    await add({ ...entry, type: "expense", categoryId: food.id, amount: 5, date: "2026-12-11" }),
+  ];
+  const of = async (id) => (await accountsRepo.balances()).find((b) => b.accountId === id).balance;
+  assert.deepEqual([await of(from.id), await of(to.id)], [85, 37]);
+  await txRepo.delete(added[2].id);
+  assert.equal(await of(from.id), 90);
+  await txRepo.apply({ remove: added.map((t) => t.id), add: [] });
+  assert.equal(await of(to.id), 7, "an account nothing uses has its opening balance");
+  await accountsRepo.delete(from.id);
+  await accountsRepo.delete(to.id);
+}
 // Transfers move money without creating or destroying it.
 assert.equal(total, 10_000_00 - 2_000_00 + 62_000_00 - 420_50 - 15_000_00 - 799_00);
 

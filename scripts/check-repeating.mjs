@@ -126,13 +126,6 @@ assert.equal(r.firstOpen(rent, []), "2026-12-21");
 assert.equal(r.firstOpen(rent, [paid("2026-12-21"), paid("2027-01-21")]), "2027-02-21");
 assert.equal(r.firstOpen(insurance, []), "2027-03-12");
 
-// Its history: linked ones whatever their note, others by name
-assert.equal(r.belongsTo(rent, entry("2026-12-01", { note: "changed", repeatingId: "rent" })), true);
-assert.equal(r.belongsTo(rent, entry("2026-12-01", { repeatingId: "other" })), false);
-assert.equal(r.belongsTo(rent, entry("2020-12-01", { amount: 1 })), true);
-
-assert.equal(r.belongsTo(rent, entry("2026-12-21")), false, "not linked while its date is open: not paid");
-
 // What a person can save
 const input = { type: "expense", name: " Rent ", amount: 100, accountId: "a", categoryId: "c", unit: "month", every: 1, start: "2026-12-21" };
 assert.deepEqual(repeatingInputSchema.parse(input), { ...input, name: "Rent", toAccountId: null });

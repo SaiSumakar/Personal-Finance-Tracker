@@ -14,7 +14,7 @@ type Props = {
   transaction: Transaction;
   accounts: Map<string, Account>;
   categories: Map<string, Category>;
-  onLongPress?: () => void;
+  onLongPress?: (transaction: Transaction) => void;
 };
 
 /** One transaction; tap to edit, or to sort out unrecorded money. */
@@ -33,7 +33,7 @@ export function TransactionRow({ transaction: t, accounts, categories, onLongPre
       title={title}
       subtitle={subtitle}
       onPress={() => router.push(unrecorded ? `/unrecorded/${t.id}` : { pathname: "/add", params: { id: t.id } })}
-      onLongPress={onLongPress}
+      onLongPress={onLongPress && (() => onLongPress(t))}
       chevron={false}
       left={
         t.type === "transfer" ? (

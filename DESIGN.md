@@ -169,7 +169,7 @@ Settings → Your data → Delete all data opens a page, not a dialog: it counts
 
 No entrance choreography. Reduced motion is honored (pills jump, sheets cut, bars and lists change at once).
 
-Screens: the add sheet is the system keyboard (decimal pad for the amount, text for the note), never a custom keypad. Picking a category only selects it; Save saves. Activity puts search first and filters in a sheet, with removable chips for what is on.
+Screens: the add sheet is the system keyboard (decimal pad for the amount, text for the note), never a custom keypad. Picking a category only selects it; Save saves. Activity puts search first and filters in a sheet, with removable chips for what is on. Search runs when typing pauses (250 ms); skeletons show from the first letter until the results are in. The list draws 40 rows and adds 15 more at a time as you scroll near the end.
 
 ## Voice
 

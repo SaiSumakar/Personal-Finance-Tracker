@@ -40,7 +40,7 @@ export function PaymentSheet({ item, onClose }: { item: RepeatingItem | null; on
 function Details({ payment, due }: RepeatingItem) {
   const colors = useColors();
   const refs = useRefs().data;
-  const { data: past } = useLedgerQuery(() => container().repeatingService.past(payment), `past:${payment.id}`);
+  const { data: past } = useLedgerQuery(() => container().repeatingService.past(payment, RECENT), `past:${payment.id}`);
   const account = (id: string | null) => (id && refs?.accountById.get(id)?.name) || "";
   const { type: kind } = payment;
   const on = repeatOn(payment);
@@ -68,7 +68,7 @@ function Details({ payment, due }: RepeatingItem) {
       {past && past.length > 0 && (
         <View style={styles.past}>
           <Text style={[type.label, { color: colors.inkMuted }]}>{kind === "income" ? "Already received" : "Already paid"}</Text>
-          {past.slice(0, RECENT).map((t) => (
+          {past.map((t) => (
             <View key={t.id} accessible style={styles.pastRow}>
               <Text style={[type.body, { color: colors.ink }]}>{format(fromLocalDay(t.date), "d MMM yyyy")}</Text>
               <Amount value={t.amount} />

@@ -102,10 +102,6 @@ export function lookalike<T extends Entry & { repeatingId: string | null }>(paym
 /** The first day a payment for `due` can be dated. */
 export const lookFrom = (payment: Pick<Repeat, "unit" | "every">, due: LocalDay): LocalDay => addDays(due, -earlyDays(payment));
 
-/** For its history list only: linked to it, or from before it was tracked and under its name. */
-export const belongsTo = (payment: Pick<RepeatingPayment, "id" | "type" | "name" | "nextDue">, t: Pick<Transaction, "type" | "note" | "date" | "repeatingId">): boolean =>
-  t.repeatingId ? t.repeatingId === payment.id : t.type === payment.type && t.date < payment.nextDue && noteKey(t.note) === noteKey(payment.name);
-
 export type Due = {
   payment: RepeatingPayment;
   due: LocalDay;

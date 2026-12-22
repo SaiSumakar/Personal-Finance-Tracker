@@ -35,7 +35,7 @@ export class BackupService {
   async export(now = new Date(), maxBytes = MAX_BACKUP_BYTES): Promise<{ text: string; counts: ReturnType<typeof backupCounts> }> {
     const data = await storage(() => this.backups.readAll(), "Couldn't read your data for the backup.");
     const settings = data.settings.filter((s) => !NOT_BACKED_UP.includes(s.key));
-    const text = JSON.stringify({ format: BACKUP_FORMAT, version: BACKUP_VERSION, exportedAt: now, data: { ...data, settings } }, null, 1);
+    const text = JSON.stringify({ format: BACKUP_FORMAT, version: BACKUP_VERSION, exportedAt: now, data: { ...data, settings } });
     if (new TextEncoder().encode(text).length > maxBytes) throw new ValidationError("Your data is too large to export as one backup file.");
     // A file is only worth saving if it can be restored: check it the way a restore will.
     try {
