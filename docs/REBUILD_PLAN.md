@@ -179,7 +179,7 @@ Decisions:
   GROUP BY a.id
   ```
   With indexes this is instant at personal scale (tens of thousands of rows).
-- **No soft delete.** Deleting is a real `DELETE`; the "Undo" toast re-inserts the same row (same UUID). That removes `deleted_at IS NULL` from every query, which was easy to forget.
+- **Soft delete for transactions, kept a day.** Deleting sets `deleted_at`; "Undo" clears it, so the row keeps its id and `createdAt`. Every read goes through `notDeleted()` / `transactionColumns` (schema/transactions.ts), so the column never leaks into the app or a backup. When the app opens, rows deleted more than a day ago are removed for good. A paid repeating date only counts while its entry isn't deleted (partial unique index).
 - **One app currency** (setting), formatted with `Intl.NumberFormat`. Per-account currencies add conversion questions nobody asked for.
 - **The profile table becomes two settings** (`displayName`, `avatarUri`).
 - **CHECK constraints are set once now.** Changing a CHECK later makes drizzle-kit rebuild the table (AfterWord hit this). That's acceptable here because there are no triggers.

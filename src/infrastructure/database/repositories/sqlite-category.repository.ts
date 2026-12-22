@@ -1,11 +1,11 @@
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 
 import type { Category, CategoryKind } from "@/domain/entities/category";
 import type { CategoryRepository } from "@/domain/repositories/category.repository";
 import type { CategoryInput } from "@/domain/schemas";
 
 import type { DataSource } from "../data-source";
-import { budgets, categories, repeatingPayments, transactions } from "../schema";
+import { budgets, categories, notDeleted, repeatingPayments, transactions } from "../schema";
 import { ArchivableRepository } from "./archivable.repository";
 
 export class SQLiteCategoryRepository extends ArchivableRepository<Category, CategoryInput> implements CategoryRepository {
@@ -30,9 +30,16 @@ export class SQLiteCategoryRepository extends ArchivableRepository<Category, Cat
     const rows = await this.ds.db
       .select({ id: transactions.id })
       .from(transactions)
-      .where(eq(transactions.categoryId, id))
+      .where(and(eq(transactions.categoryId, id), notDeleted()))
       .limit(1);
     return rows.length > 0;
+  }
+
+  /** Only called when nothing live uses it. Deleted transactions that still point at it go first, for good. */
+  override async delete(id: string): Promise<void> {
+    // Not in an exclusive transaction: that connection has foreign keys (and their cascades) off.
+    await this.ds.db.delete(transactions).where(and(eq(transactions.categoryId, id), isNotNull(transactions.deletedAt)));
+    await super.delete(id);
   }
 
   async hasRepeating(id: string): Promise<boolean> {

@@ -54,4 +54,7 @@ assert.equal(categoryInputSchema.safeParse({ name: "Food", kind: "transfer" }).s
 assert.deepEqual(settingsUpdateSchema.parse({ cycleStartDay: 25 }), { cycleStartDay: 25 });
 assert.equal(settingsUpdateSchema.safeParse({ cycleStartDay: 31 }).success, false);
 
+// A transaction can't be dated in the future
+assert.equal(tx.safeParse({ type: "expense", amount: 100, accountId: "a", categoryId: "c", date: "2099-01-01" }).success, false);
+
 console.log("check-schemas: ok");

@@ -1,9 +1,9 @@
-import { eq, isNotNull } from "drizzle-orm";
+import { and, eq, isNotNull } from "drizzle-orm";
 
 import { linksFor, type Link } from "@/domain/repeating";
 
 import type { DataSource } from "./data-source";
-import { repeatingPayments, settings, transactions } from "./schema";
+import { notDeleted, repeatingPayments, settings, transactions } from "./schema";
 
 export const LINKED_KEY = "repeatingLinked";
 
@@ -19,8 +19,8 @@ export async function linkPastOnce(ds: DataSource): Promise<void> {
 
     const payments = await tx.select().from(repeatingPayments);
     if (payments.length > 0) {
-      const links = (await tx.select().from(transactions).where(isNotNull(transactions.repeatingDue))) as Link[];
-      for (const { id, ...link } of linksFor(payments, links, await tx.select().from(transactions))) {
+      const links = (await tx.select().from(transactions).where(and(isNotNull(transactions.repeatingDue), notDeleted()))) as Link[];
+      for (const { id, ...link } of linksFor(payments, links, await tx.select().from(transactions).where(notDeleted()))) {
         await tx.update(transactions).set(link).where(eq(transactions.id, id));
       }
     }

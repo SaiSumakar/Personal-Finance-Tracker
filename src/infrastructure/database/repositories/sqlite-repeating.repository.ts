@@ -7,7 +7,7 @@ import type { RepeatingRepository } from "@/domain/repositories/repeating.reposi
 import type { TransactionInput } from "@/domain/schemas";
 
 import type { DataSource, Db } from "../data-source";
-import { repeatingPayments, transactions } from "../schema";
+import { notDeleted, repeatingPayments, transactionColumns, transactions } from "../schema";
 
 const NO_LINK = { repeatingId: null, repeatingDue: null };
 
@@ -28,7 +28,7 @@ export class SQLiteRepeatingRepository implements RepeatingRepository {
 
   async links(): Promise<Link[]> {
     const { repeatingId, repeatingDue } = transactions;
-    const rows = await this.ds.db.select({ repeatingId, repeatingDue }).from(transactions).where(and(isNotNull(repeatingId), isNotNull(repeatingDue)));
+    const rows = await this.ds.db.select({ repeatingId, repeatingDue }).from(transactions).where(and(isNotNull(repeatingId), isNotNull(repeatingDue), notDeleted()));
     return rows as Link[];
   }
 
@@ -53,7 +53,7 @@ export class SQLiteRepeatingRepository implements RepeatingRepository {
     return this.ds.exclusive(async (tx) => {
       const [paid] =
         typeof by === "string"
-          ? await tx.update(transactions).set(link).where(and(eq(transactions.id, by), isNull(transactions.repeatingDue))).returning()
+          ? await tx.update(transactions).set(link).where(and(eq(transactions.id, by), isNull(transactions.repeatingDue), notDeleted())).returning(transactionColumns)
           : [await this.record(tx, link, by)];
       if (!paid) return null;
       // Foreign keys are off in here, so a payment deleted meanwhile has to be noticed by hand.
@@ -89,7 +89,7 @@ export class SQLiteRepeatingRepository implements RepeatingRepository {
   }
 
   private async record(tx: Db, link: Link, input: TransactionInput): Promise<Transaction> {
-    const [row] = await tx.insert(transactions).values({ id: this.ds.newId(), ...input, ...link }).returning();
+    const [row] = await tx.insert(transactions).values({ id: this.ds.newId(), ...input, ...link }).returning(transactionColumns);
     return row;
   }
 }

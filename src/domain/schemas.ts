@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { isLocalDay } from "./dates";
+import { isLocalDay, today } from "./dates";
 import { ACCOUNT_TYPES } from "./entities/account";
 import { CATEGORY_COLOR_COUNT, CATEGORY_KINDS } from "./entities/category";
 import { REPEAT_UNITS } from "./entities/repeating";
@@ -17,6 +17,8 @@ const amount = z
   .positive("Amount must be more than zero.")
   .max(MAX_AMOUNT, "That amount is too large.");
 const day = z.string().refine(isLocalDay, "Pick a valid date.");
+// A transaction has happened: the add sheet already stops future dates, and so must every other way in.
+const pastDay = day.refine((d) => d <= today(), "Pick today or an earlier date.");
 const note = z
   .string()
   .trim()
@@ -42,8 +44,8 @@ const transferFields = {
 const twoAccounts = (t: { accountId: string; toAccountId: string }) => t.accountId !== t.toAccountId;
 const SAME_ACCOUNT = { path: ["toAccountId"], message: "Pick two different accounts." };
 
-const moneyMovement = z.strictObject({ ...movementFields, date: day, note });
-const transfer = z.strictObject({ ...transferFields, date: day, note }).refine(twoAccounts, SAME_ACCOUNT);
+const moneyMovement = z.strictObject({ ...movementFields, date: pastDay, note });
+const transfer = z.strictObject({ ...transferFields, date: pastDay, note }).refine(twoAccounts, SAME_ACCOUNT);
 
 /** Create or edit a transaction. Unknown keys are rejected (a transfer can't carry a category). */
 export const transactionInputSchema = z

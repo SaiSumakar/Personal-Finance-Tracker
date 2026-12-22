@@ -1,4 +1,4 @@
-import { BACKUP_FORMAT, BACKUP_VERSION, backupCounts, parseBackup, planMerge, type BackupFile } from "@/domain/backup";
+import { BACKUP_FORMAT, BACKUP_VERSION, MAX_BACKUP_BYTES, backupCounts, parseBackup, planMerge, type BackupFile } from "@/domain/backup";
 import type { BackupRepository } from "@/domain/repositories/backup.repository";
 
 import { RepositoryError, storage, ValidationError } from "./errors";
@@ -14,6 +14,10 @@ export type BackupPreview = {
   counts: ReturnType<typeof backupCounts>;
   /** This phone already has transactions, so "replace" would lose them. */
   hereHasTransactions: boolean;
+  /** What is on this phone now: all of it goes in a replace. */
+  here: ReturnType<typeof backupCounts>;
+  /** Accounts here whose balance a merge would change, and by how much. */
+  balanceChanges: { name: string; by: number }[];
 };
 
 export class BackupService {
@@ -23,10 +27,11 @@ export class BackupService {
   }
 
   /** The whole ledger as backup-file text. */
-  async export(now = new Date()): Promise<{ text: string; counts: ReturnType<typeof backupCounts> }> {
+  async export(now = new Date(), maxBytes = MAX_BACKUP_BYTES): Promise<{ text: string; counts: ReturnType<typeof backupCounts> }> {
     const data = await storage(() => this.backups.readAll(), "Couldn't read your data for the backup.");
     const settings = data.settings.filter((s) => !NOT_BACKED_UP.includes(s.key));
     const text = JSON.stringify({ format: BACKUP_FORMAT, version: BACKUP_VERSION, exportedAt: now, data: { ...data, settings } }, null, 1);
+    if (new TextEncoder().encode(text).length > maxBytes) throw new ValidationError("Your data is too large to export as one backup file.");
     return { text, counts: backupCounts(data) };
   }
 
@@ -49,7 +54,12 @@ export class BackupService {
       throw new ValidationError(error instanceof Error ? error.message : "This file can't be restored.");
     }
     const here = await storage(() => this.backups.readAll(), "Couldn't read your current data.");
-    return { file, counts: backupCounts(file.data), hereHasTransactions: here.transactions.length > 0 };
+    const accountsHere = new Map(here.accounts.map((a) => [a.id, a]));
+    const balanceChanges = planMerge(here, file.data).openingBalances.map(({ id, openingBalance }) => ({
+      name: accountsHere.get(id)!.name,
+      by: openingBalance - accountsHere.get(id)!.openingBalance,
+    }));
+    return { file, counts: backupCounts(file.data), hereHasTransactions: here.transactions.length > 0, here: backupCounts(here), balanceChanges };
   }
 
   /** Everything on this phone becomes the backup. All or nothing. */

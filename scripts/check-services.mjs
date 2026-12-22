@@ -2,6 +2,10 @@
 import assert from "node:assert/strict";
 
 import { createTestDataSource } from "./sqlite-harness.mjs";
+import { setClock } from "./fixed-clock.mjs";
+
+// The fixtures run into 2027; future dates are refused.
+setClock("2027-12-31T12:00:00");
 
 const { SQLiteAccountRepository } = await import("@/infrastructure/database/repositories/sqlite-account.repository");
 const { SQLiteCategoryRepository } = await import("@/infrastructure/database/repositories/sqlite-category.repository");
@@ -20,7 +24,7 @@ await seedOnce(ds);
 const accountsRepo = new SQLiteAccountRepository(ds);
 const categoriesRepo = new SQLiteCategoryRepository(ds);
 const accounts = new AccountService(accountsRepo);
-const categories = new CategoryService(categoriesRepo);
+const categories = new CategoryService(categoriesRepo, new SQLiteBudgetRepository(ds));
 const txs = new TransactionService({
   transactions: new SQLiteTransactionRepository(ds),
   accounts: accountsRepo,
@@ -305,9 +309,9 @@ await fails(txs.create({ type: "expense", amount: 100, accountId: cash.id, categ
   const orphan = await txs.delete((await repeating.pay(gym0.id, "2026-12-31", { date: day })).transaction.id);
   const again = await repeating.pay(gym0.id, "2026-12-31", { date: day });
   assert.equal((await txs.restore(orphan)).repeatingId, null, "paid again meanwhile");
-  await txs.deleteAll([orphan.id]);
+  await txs.delete(orphan.id);
   await repeating.delete(gym0.id);
-  assert.equal((await txs.restore({ ...orphan })).repeatingId, null, "payment deleted meanwhile");
+  assert.equal((await txs.restore(orphan)).repeatingId, null, "payment deleted meanwhile");
   await txs.deleteAll([orphan.id, again.transaction.id]);
   // Adding a payment picks up what was already added by hand, at the usual price
   const past = await txs.createAll(["2026-10-05", "2026-11-06"].map((date) => ({ ...plain, date, note: "Milk", amount: 500_00 })));
@@ -441,5 +445,15 @@ await fails(budgets.set(null, 99.5), ValidationError, "amount");
 await budgets.set(transport.id, null);
 await budgets.set(null, null);
 assert.equal((await budgets.byCategory()).size, 0);
+
+// --- Audit fixes: no future-dated transactions; a category with a budget keeps its kind
+await fails(txs.create({ type: "expense", amount: 100, accountId: cash.id, categoryId: food.id, date: "2099-01-01" }), ValidationError, "date");
+{
+  const gym = await categories.create({ name: "Gym fees", kind: "expense", colorIndex: 0 });
+  await budgets.set(gym.id, 1_000_00);
+  await fails(categories.update(gym.id, { name: "Gym fees", kind: "income", colorIndex: 0 }), ConflictError);
+  await budgets.set(gym.id, null);
+  assert.equal((await categories.update(gym.id, { name: "Gym fees", kind: "income", colorIndex: 0 })).kind, "income");
+}
 
 console.log("check-services: ok");

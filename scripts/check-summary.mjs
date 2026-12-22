@@ -86,6 +86,11 @@ assert.deepEqual(s.withBefore(december3, s.spendingByCategory(november)).map((x)
 ]);
 assert.deepEqual(s.withBefore([{ categoryId: "food", amount: 1 }], []), [{ categoryId: "food", amount: 1, before: 0 }]);
 
+// A category over its budget keeps its own slice instead of hiding in "Other"
+const rows = s.spendingByCategory(december); // rent, shopping, transport, food, bills
+assert.deepEqual(s.topSlices(rows, 3, new Map([["bills", 500_00], ["food", 5_000_00]])).map((x) => x.categoryId), ["rent", "shopping", "bills", null]);
+assert.deepEqual(s.topSlices(rows, 3, new Map([["food", 1_000_00], ["bills", 100_00], ["transport", 100_00]])).map((x) => x.categoryId), ["rent", "shopping", "transport", "food", "bills"], "all of them over: no empty Other");
+
 // Chart maximum: a round number at or above the data
 assert.deepEqual([0, 100, 101, 18_768_00, 20_000_00, 50_001_00].map(s.axisTop), [100, 100, 200, 20_000_00, 20_000_00, 100_000_00]);
 

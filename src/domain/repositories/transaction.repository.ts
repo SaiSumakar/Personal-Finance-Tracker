@@ -11,12 +11,15 @@ export type TransactionChanges = {
 };
 
 export interface TransactionRepository {
-  /** `id` is passed back in only to restore a deleted transaction (Undo). */
-  create(input: NewTransaction, id?: string): Promise<Transaction>;
+  create(input: NewTransaction): Promise<Transaction>;
   update(id: string, input: NewTransaction): Promise<Transaction | null>;
   getById(id: string): Promise<Transaction | null>;
-  /** Returns the deleted row so the caller can offer Undo. */
+  /** Moves it to the trash (kept a day for Undo) and returns it; null when there is no such live row. */
   delete(id: string): Promise<Transaction | null>;
+  /** Undo for delete: takes it out of the trash, same id and createdAt. `unlink`: its repeating date was paid meanwhile. */
+  restore(id: string, unlink: boolean): Promise<Transaction | null>;
+  /** Removes for good what was deleted before `before`; returns how many. */
+  purgeDeleted(before: Date): Promise<number>;
   /** Returns the added rows, in order. */
   apply(changes: TransactionChanges): Promise<Transaction[]>;
   /** Newest first. */

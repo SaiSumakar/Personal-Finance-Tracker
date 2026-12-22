@@ -43,11 +43,13 @@ export async function initializeContainer(): Promise<void> {
     accountService: new AccountService(accounts),
     backupService: new BackupService(new SQLiteBackupRepository(ds)),
     budgetService: new BudgetService({ budgets: new SQLiteBudgetRepository(ds), categories }),
-    categoryService: new CategoryService(categories),
+    categoryService: new CategoryService(categories, new SQLiteBudgetRepository(ds)),
     repeatingService: new RepeatingService({ repeating, transactions, accounts, categories }),
     settingsService: new SettingsService(new SQLiteSettingsRepository(ds)),
     transactionService: new TransactionService({ transactions, accounts, categories, repeating }),
   };
+  // What was deleted more than a day ago goes for good. A failure only leaves it to the next launch.
+  await services.transactionService.purgeDeleted().catch(() => 0);
 }
 
 export function container(): Services {

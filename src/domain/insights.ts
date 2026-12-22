@@ -8,7 +8,7 @@ import { addDays, cycleSoFar, daysBetween, fromLocalDay, inRange, previousCycles
 import type { Repeat } from "./entities/repeating";
 import { noteKey as normalNote, type Transaction } from "./entities/transaction";
 import { formatMoney } from "./money";
-import type { Bill } from "./repeating";
+import { monthlyCost, type Bill } from "./repeating";
 import { sumOf } from "./summary";
 
 type Tx = Pick<Transaction, "type" | "amount" | "categoryId" | "date" | "note"> & { accountId?: string; repeatingId?: string | null; createdAt?: Date };
@@ -36,6 +36,8 @@ type InsightInput = {
   bills: Bill[];
   /** Days up to here were caught up on, or marked as no spending. */
   caughtUpTo: LocalDay | null;
+  /** Names (as `noteKey`) already tracked as repeating payments or refused: not worth suggesting. */
+  skip: ReadonlySet<string>;
   categoryName: (id: string) => string;
 };
 
@@ -151,7 +153,7 @@ export function duePayments(txs: Tx[], range: DayRange): (Upcoming & { accountId
 
 /** Every insight that applies, best first. Callers show the top few. */
 export function buildInsights(input: InsightInput): Insight[] {
-  const { transactions: txs, today, startDay, budget, bills, caughtUpTo, categoryName } = input;
+  const { transactions: txs, today, startDay, budget, bills, caughtUpTo, skip, categoryName } = input;
   if (txs.length === 0) return [];
   const firstDay = txs.reduce((min, t) => (t.date < min ? t.date : min), txs[0].date);
   const history = daysBetween(firstDay, today) + 1;
@@ -214,10 +216,11 @@ export function buildInsights(input: InsightInput): Insight[] {
   }
 
   // Recurring payments: same note, similar amount, about a month apart, three or more times.
-  const recurring = found.filter((r) => isCurrent(r, today));
+  const recurring = found.filter((r) => !skip.has(r.key) && isCurrent(r, today));
   if (recurring.length > 0) {
     recurring.sort((a, b) => b.amount - a.amount);
-    const total = recurring.reduce((sum, r) => sum + r.amount, 0);
+    // A 28-day payment costs more than its amount in an average month.
+    const total = monthlyCost(recurring.map((r) => ({ type: "expense", amount: r.amount, pausedAt: null, ...(r.every28 ? { unit: "day", every: 28 } : { unit: "month", every: 1 }) })));
     const list = recurring.slice(0, 3).map((r) => `${r.name} ${money(r.amount)}`).join(", ");
     insights.push({
       kind: "recurring",
@@ -267,19 +270,26 @@ export function buildInsights(input: InsightInput): Insight[] {
   }
 
   // Share of income kept last month, against the month before.
-  if (history >= daysBetween(previous[0].start, today)) {
+  // Ranges are half-open: data from the cycle's first day on covers it.
+  if (firstDay <= previous[0].start) {
     const rate = (range: DayRange) => {
       const earned = sumOf(txs, "income", range);
-      return earned > 0 ? { rate: (earned - spend(txs, range)) / earned, earned } : null;
+      const spent = spend(txs, range);
+      return earned > 0 ? { rate: (earned - spent) / earned, earned, spent } : null;
     };
+    const outcome = (r: { rate: number; earned: number; spent: number }) =>
+      r.rate >= 0 ? `kept ${percent(r.rate)} of your income` : `spent ${money(r.spent - r.earned)} more than you earned`;
     const last = rate(previous[0]);
-    const before = history >= daysBetween(previous[1].start, today) ? rate(previous[1]) : null;
+    const before = firstDay <= previous[1].start ? rate(previous[1]) : null;
     if (last && before && Math.abs(last.rate - before.rate) >= SAVINGS_MIN_CHANGE) {
       const better = last.rate > before.rate;
       insights.push({
         kind: "savings",
         title: better ? "You saved more" : "You saved less",
-        body: `You kept ${percent(last.rate)} of your income last month, ${better ? "up" : "down"} from ${percent(before.rate)}.`,
+        body:
+          last.rate >= 0 && before.rate >= 0
+            ? `You kept ${percent(last.rate)} of your income last month, ${better ? "up" : "down"} from ${percent(before.rate)}.`
+            : `You ${outcome(last)} last month; the month before you ${outcome(before)}.`,
         tone: better ? "good" : "warn",
         score: Math.abs(last.rate - before.rate) * last.earned,
       });
@@ -287,7 +297,7 @@ export function buildInsights(input: InsightInput): Insight[] {
       insights.push({
         kind: "savings",
         title: "Savings rate",
-        body: `You kept ${percent(last.rate)} of your income last month.`,
+        body: `You ${outcome(last)} last month.`,
         tone: last.rate >= 0 ? "good" : "warn",
         score: Math.abs(last.rate) * last.earned * 0.1,
       });

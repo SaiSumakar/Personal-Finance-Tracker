@@ -143,7 +143,7 @@ export function billsDue(payments: RepeatingPayment[], links: Link[], range: Day
 const DAYS_A_MONTH = 365.25 / 12;
 
 /** What the active repeating expenses come to in an average month, yearly ones spread out. */
-export function monthlyCost(payments: RepeatingPayment[]): number {
+export function monthlyCost(payments: Pick<RepeatingPayment, "type" | "amount" | "unit" | "every" | "pausedAt">[]): number {
   const timesAMonth = { day: DAYS_A_MONTH, week: DAYS_A_MONTH / 7, month: 1, year: 1 / 12 };
   return Math.round(
     payments

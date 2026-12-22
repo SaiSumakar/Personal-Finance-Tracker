@@ -28,7 +28,7 @@ const txs = [
   e("2026-12-12", 1_000_00, "food"),
 ];
 const names = { rent: "Rent", food: "Food", bills: "Bills", shopping: "Shopping" };
-const input = { transactions: txs, today: "2026-12-17", startDay: 1, budget: 25_000_00, bills: [], caughtUpTo: null, categoryName: (id) => names[id] };
+const input = { transactions: txs, today: "2026-12-17", startDay: 1, budget: 25_000_00, bills: [], caughtUpTo: null, skip: new Set(), categoryName: (id) => names[id] };
 
 assert.deepEqual(insightWindow("2026-12-17", 1), { start: "2026-09-01", end: "2026-12-18" });
 
@@ -153,5 +153,23 @@ assert.equal(year.length, 12);
 assert.equal(year[7], 0, "nothing before September");
 assert.equal(year[8], 16_649_00);
 assert.equal(year[11], 16_649_00 + 36_649_00 + 16_768_00 + 18_768_00);
+
+// Payments already tracked (or refused) aren't pointed out again, and a 28-day payment counts more than once a month
+const only = (list, extra = {}) => Object.fromEntries(buildInsights({ ...input, transactions: list, budget: null, ...extra }).map((x) => [x.kind, x]));
+assert.equal(only(withNotes, { skip: new Set(["netflix", "rent"]) }).recurring, undefined, "everything tracked: no suggestion");
+assert.match(only(withNotes, { skip: new Set(["netflix"]) }).recurring.body, /^Looks like Rent is a regular payment/);
+const gymFees = ["09-10", "10-10", "11-10", "12-10"].map((d) => e(`2026-${d}`, 2_000_00, "bills", "Gym"));
+const recharge = ["09-20", "10-18", "11-15", "12-13"].map((d) => e(`2026-${d}`, 1_000_00, "bills", "Jio"));
+// 2,000 + 1,000 × 30.4375 / 28 = 3,087.05
+assert.match(only([...gymFees, ...recharge]).recurring.body, /About ₹3,087.05 a month in total/);
+
+// Savings rate: a month that cost more than it brought in is said plainly; one cut off by the data's start isn't compared
+const octTx = [i("2026-10-01", 10_000_00), e("2026-10-05", 25_000_00, "food")];
+const novTx = [i("2026-11-01", 10_000_00), e("2026-11-05", 8_000_00, "food")];
+const decTx = [e("2026-12-02", 100_00, "food")];
+assert.equal(only([...octTx, ...novTx, ...decTx]).savings.body, "You kept 20% of your income last month; the month before you spent ₹15,000 more than you earned.");
+assert.equal(only([...novTx, ...decTx]).savings.body, "You kept 20% of your income last month.");
+assert.equal(only([i("2026-11-01", 10_000_00), e("2026-11-05", 25_000_00, "food"), ...decTx]).savings.body, "You spent ₹15,000 more than you earned last month.");
+assert.equal(only([i("2026-11-02", 10_000_00), e("2026-11-05", 8_000_00, "food"), ...decTx]).savings, undefined, "data from the cycle's second day: not a full month");
 
 console.log("check-insights: ok");

@@ -315,6 +315,34 @@ assert.deepEqual(await ledger(b.repo), before, "failed replace rolled back");
   await used.txs.create({ type: "expense", amount: 100, accountId: cashNow.id, categoryId: foodNow.id, date: "2026-12-17" });
 }
 
+// --- Audit fixes: files the app would never produce are refused
+{
+  const incomeId = file.data.categories.find((c) => c.kind === "income").id;
+  const spend = (f) => f.data.transactions.find((t) => t.type === "expense");
+  refused(variant((f) => (spend(f).date = "2099-01-01")), /damaged/);
+  refused(variant((f) => (spend(f).categoryId = incomeId)), /other kind/);
+  refused(variant((f) => f.data.budgets.push({ id: incomeId, categoryId: incomeId, amount: 100 })), /income category/);
+  refused(variant((f) => f.data.budgets.push({ id: "wrong", categoryId: a.food.id, amount: 100 })), /wrong id/);
+  refused(variant((f) => f.data.settings.push({ key: "theme", value: "dark" }, { key: "theme", value: "light" })), /share an id/);
+  refused(variant((f) => f.data.settings.push({ key: "cycleStartDay", value: "99" })), /damaged/);
+  refused(variant((f) => (f.data.accounts[0].createdAt = null)), /damaged/);
+  refused(variant((f) => (f.data.accounts = [])), /no accounts/);
+  assert.doesNotThrow(() => parseBackup(variant((f) => f.data.settings.push({ key: "cycleStartDay", value: "28" }))));
+
+  // What the app can export it can restore: an export over the limit is refused, not written
+  await assert.rejects(a.backups.export(new Date(), 100), ValidationError);
+
+  // The merge preview says which balances change; the replace one counts what is here
+  const fresh = await phone();
+  const { balanceChanges, here } = await fresh.backups.preview(text);
+  assert.deepEqual(balanceChanges, []); // the backup's Cash starts at zero too
+  const rich = await phone();
+  await rich.accounts.update(rich.cash.id, { name: "Cash", type: "cash", openingBalance: 5_000_00 });
+  const richText = (await rich.backups.export()).text;
+  assert.deepEqual((await fresh.backups.preview(richText)).balanceChanges, [{ name: "Cash", by: 5_000_00 }]);
+  assert.deepEqual(here, { accounts: 1, categories: 19, transactions: 0, repeatingPayments: 0, budgets: 0 });
+}
+
 // --- Backup reminder
 assert.equal(shouldRemindBackup(null, null, "2026-12-17"), false, "nothing to lose yet");
 assert.equal(shouldRemindBackup(null, "2026-12-12", "2026-12-17"), false, "under a week of history");

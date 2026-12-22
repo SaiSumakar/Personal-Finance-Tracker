@@ -1,5 +1,6 @@
 import { UNRECORDED_ID } from "@/domain/catch-up";
 import type { Category, CategoryKind } from "@/domain/entities/category";
+import type { BudgetRepository } from "@/domain/repositories/budget.repository";
 import type { CategoryRepository } from "@/domain/repositories/category.repository";
 import { categoryInputSchema } from "@/domain/schemas";
 
@@ -7,8 +8,10 @@ import { ConflictError, NotFoundError, parseInput, storage, ValidationError } fr
 
 export class CategoryService {
   private readonly categories: CategoryRepository;
-  constructor(categories: CategoryRepository) {
+  private readonly budgets: BudgetRepository;
+  constructor(categories: CategoryRepository, budgets: BudgetRepository) {
     this.categories = categories;
+    this.budgets = budgets;
   }
 
   async list(options: { kind?: CategoryKind; includeArchived?: boolean } = {}): Promise<Category[]> {
@@ -38,6 +41,10 @@ export class CategoryService {
     }
     if (input.kind !== existing.kind && (await this.inUse(id))) {
       throw new ConflictError(`${existing.name} already has ${existing.kind} entries, so it has to stay an ${existing.kind} category.`);
+    }
+    // Budgets are for expense categories; silently dropping one would lose the person's setting.
+    if (input.kind !== existing.kind && (await storage(() => this.budgets.list(), "Couldn't check the category.")).some((b) => b.categoryId === id)) {
+      throw new ConflictError(`${existing.name} has a budget, and budgets are for expense categories. Remove the budget first.`);
     }
     const updated = await storage(
       () => this.categories.update(id, input),

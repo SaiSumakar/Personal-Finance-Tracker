@@ -1,11 +1,11 @@
-import { asc, eq, isNull, or, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, isNotNull, or, sql } from "drizzle-orm";
 
 import type { Account, AccountBalance } from "@/domain/entities/account";
 import type { AccountRepository } from "@/domain/repositories/account.repository";
 import type { AccountInput } from "@/domain/schemas";
 
 import type { DataSource } from "../data-source";
-import { accounts, repeatingPayments, transactions } from "../schema";
+import { accounts, notDeleted, repeatingPayments, transactions } from "../schema";
 import { ArchivableRepository } from "./archivable.repository";
 
 export class SQLiteAccountRepository extends ArchivableRepository<Account, AccountInput> implements AccountRepository {
@@ -25,9 +25,16 @@ export class SQLiteAccountRepository extends ArchivableRepository<Account, Accou
     const rows = await this.ds.db
       .select({ id: transactions.id })
       .from(transactions)
-      .where(or(eq(transactions.accountId, id), eq(transactions.toAccountId, id)))
+      .where(and(or(eq(transactions.accountId, id), eq(transactions.toAccountId, id)), notDeleted()))
       .limit(1);
     return rows.length > 0;
+  }
+
+  /** Only called when nothing live uses it. Deleted transactions that still point at it go first, for good. */
+  override async delete(id: string): Promise<void> {
+    // Not in an exclusive transaction: that connection has foreign keys (and their cascades) off.
+    await this.ds.db.delete(transactions).where(and(or(eq(transactions.accountId, id), eq(transactions.toAccountId, id)), isNotNull(transactions.deletedAt)));
+    await super.delete(id);
   }
 
   async hasRepeating(id: string): Promise<boolean> {
@@ -48,10 +55,11 @@ export class SQLiteAccountRepository extends ArchivableRepository<Account, Accou
       LEFT JOIN (
         SELECT account_id AS id, CASE type WHEN 'income' THEN amount ELSE -amount END AS delta
         FROM ${transactions}
+        WHERE deleted_at IS NULL
         UNION ALL
         SELECT to_account_id AS id, amount AS delta
         FROM ${transactions}
-        WHERE type = 'transfer'
+        WHERE type = 'transfer' AND deleted_at IS NULL
       ) m ON m.id = a.id
       GROUP BY a.id
     `);

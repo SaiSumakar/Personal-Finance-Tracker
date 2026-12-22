@@ -2,6 +2,10 @@
 import assert from "node:assert/strict";
 
 import { createTestDataSource } from "./sqlite-harness.mjs";
+import { setClock } from "./fixed-clock.mjs";
+
+// The fixtures run into 2027; future dates are refused.
+setClock("2027-12-31T12:00:00");
 
 const { SQLiteAccountRepository } = await import("@/infrastructure/database/repositories/sqlite-account.repository");
 const { SQLiteCategoryRepository } = await import("@/infrastructure/database/repositories/sqlite-category.repository");
@@ -93,9 +97,8 @@ const swiggy = (await txRepo.list({ search: "swiggy" }))[0];
 const deleted = await txRepo.delete(swiggy.id);
 assert.equal(deleted.id, swiggy.id);
 assert.equal(await txRepo.getById(swiggy.id), null);
-const { id, createdAt, updatedAt, ...input } = deleted;
-const restored = await txRepo.create(input, id);
-assert.equal(restored.id, swiggy.id);
+const restored = await txRepo.restore(swiggy.id, false);
+assert.deepEqual([restored.id, restored.createdAt.getTime()], [swiggy.id, swiggy.createdAt.getTime()]);
 assert.equal(await txRepo.delete("missing"), null);
 
 // --- Accounts in use can't be deleted; unused ones can

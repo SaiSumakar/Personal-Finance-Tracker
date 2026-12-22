@@ -10,14 +10,14 @@ const BAR_AREA = 96;
 
 /**
  * Received (left bar) and spent (right bar) for the last few periods; the last one is the period
- * on screen, and its totals double as the legend. Tapping an earlier pair goes to that period.
+ * on screen, and its totals double as the legend. `showKept` is off for one account: transfers move its money too. Tapping an earlier pair goes to that period.
  */
-export function FlowChart({ flows }: { flows: Flow[] }) {
+export function FlowChart({ flows, showKept = true }: { flows: Flow[]; showKept?: boolean }) {
   const colors = useColors();
   const money = useMoney();
   const shown = flows[flows.length - 1];
   const max = Math.max(...flows.flatMap((f) => [f.income, f.expense]), 1);
-  const kept = shown.income > 0 ? (shown.income - shown.expense) / shown.income : null;
+  const kept = showKept && shown.income > 0 ? (shown.income - shown.expense) / shown.income : null;
   const bar = (value: number, color: string) => (
     <View style={[styles.bar, { height: value > 0 ? Math.max((value / max) * BAR_AREA, 4) : 0, backgroundColor: color }]} />
   );

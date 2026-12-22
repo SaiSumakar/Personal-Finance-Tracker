@@ -42,13 +42,13 @@ Nothing I found is Critical or High. I found 4 Medium and 9 Low issues. The core
 - **Impact:** A false warning after a balance check or catch-up. The same inflation applies to any large one-off purchase in the early days of a cycle, and the code comment only exempts regular payments.
 - **Fix:** Exclude `UNRECORDED_ID` and, ideally, outliers from `perDay`. Alternatively, project from a median day or from the rate before the lump.
 
-### 5. Low: The Insights tab shows "Looks like Netflix is a regular payment" for payments that are already tracked
+### ✅ DONE · 5. Low: The Insights tab shows "Looks like Netflix is a regular payment" for payments that are already tracked
 - **Where:** `src/domain/insights.ts:215-229`. `buildInsights` does not exclude tracked or refused names (only `repeatSuggestions` does). `HomeScreen.tsx:255` hides the `recurring` kind, but `InsightsScreen.tsx:118` does not.
 - **Reproduction (confirmed):** 4 monthly "Netflix" entries, all with `repeatingId:"p1"`, still produce the recurring insight. `repeatSuggestions` with `skip={"netflix"}` correctly returns 0.
 - **Related:** The "About ₹X a month in total" line adds 28-day payments as if they were monthly (`insights.ts:218`). `monthlyCost` handles 28-day payments correctly (×30.4375/28).
 - **Fix:** Filter tracked names out of `recurring`, or drop that kind on the Insights tab. Use `monthlyCost`-style normalisation for the total.
 
-### 6. Low: Negative savings rate reads "You kept -151% of your income"
+### ✅ DONE · 6. Low: Negative savings rate reads "You kept -151% of your income"
 - **Where:** `src/domain/insights.ts:280, 286-290`.
 - **Reproduction (confirmed):** The body text was "You kept -151% of your income last month, down from 89%."
 - **Fix:** Use the FlowChart wording ("You spent X% more than came in"). That wording is correct at `FlowChart.tsx:395`.
@@ -73,21 +73,21 @@ Nothing I found is Critical or High. I found 4 Medium and 9 Low issues. The core
 - **Status:** Latent. The current callers pass `Math.abs` or positive values.
 - **Fix:** Handle the sign in `minorToInput`.
 
-### 10. Low: A category over budget can be hidden, and percentages may not add up
+### ✅ DONE · 10. Low: A category over budget can be hidden, and percentages may not add up
 - **Where:** `src/domain/summary.ts:233-237` (`topSlices`) and `category-rows.ts:34,40`.
 - **By reading:** A category that falls into "Other" (Home shows the top 6, Insights the top 8) loses its budget flag and tick. Per-row `Math.round` percentages can sum to 99% or 101%.
 
-### 11. Low: Future-dated transactions are counted on some screens and not others
+### ✅ DONE · 11. Low: Future-dated transactions are counted on some screens and not others
 - **Status:** By reading, suspected.
 - **Where:** Home "Spent this month" and the TrendChart total stop at today (`soFar`, `until`). "Where it went" (`WhereItWentCard.tsx:210`), the Insights bars and FlowChart use the whole period. Account balances include all dates.
 - **Impact:** The add sheet caps dates at today (`EntrySheet.tsx:537`). So this only arises from a restored or merged backup that holds future dates. The figures then disagree.
 - **Fix:** Reject future dates in `transactionInputSchema` and the backup parse, or filter consistently.
 
-### 12. Low: FlowChart "You kept X%" with an account filter ignores transfers
+### ✅ DONE · 12. Low: FlowChart "You kept X%" with an account filter ignores transfers
 - **Where:** `src/features/insights/components/FlowChart.tsx:342`, with data from `InsightsScreen.tsx:165-166`.
 - **By reading:** For one account, money moved in or out by transfer is excluded. The percentage describes only income against expenses for that account.
 
-### 13. Low: The savings-rate rule treats a month as complete one day late
+### ✅ DONE · 13. Low: The savings-rate rule treats a month as complete one day late
 - **Where:** `src/domain/insights.ts:268`. `history >= daysBetween(prev.start, today)` lets data starting on day 2 of the previous cycle count as a full month. The `known` rule at :192 is stricter (`p.start >= firstDay`).
 - **Impact:** Negligible.
 
@@ -177,7 +177,7 @@ Each finding says CONFIRMED (I ran code), READ (by reading only) or SUSPECTED.
 - **Impact:** The user's budget limits disappear without a message. A category with a budget now has a spending history but no limit.
 - **Fix:** Move or sum the budget when the target has none, and mention the budget in the confirm text.
 
-### M3. "Last backup" date and the reminder are set even if nothing was saved (SUSPECTED / READ)
+### ✅ DONE (wording: "Last exported") · M3. "Last backup" date and the reminder are set even if nothing was saved (SUSPECTED / READ)
 - **Where:** `src/features/backup/screens/BackupScreen.tsx:41-44` and `src/infrastructure/backup/file-io.ts:17-21`.
 - **Behaviour:** `lastBackupAt` is written as soon as `Sharing.shareAsync` returns.
   - On Android that promise does not tell whether the user picked a destination or dismissed the sheet.
@@ -192,18 +192,18 @@ Each finding says CONFIRMED (I ran code), READ (by reading only) or SUSPECTED.
 
 ## Low
 
-### L1. A large ledger can be exported but not restored
+### ✅ DONE · L1. A large ledger can be exported but not restored
 - **Where:** the 20 MB limit `MAX_BACKUP_BYTES` (`src/domain/backup.ts:21`) is enforced only in `file-io.ts:34`. `BackupService.export` has no check (`src/application/backup.service.ts:306-311`).
 - **Repro (CONFIRMED, `t9.mjs`):** About 444 bytes per transaction, so about 47,000 transactions reach 20 MB. A 42,000-transaction export was 17.3 MB.
 - **Impact:** A heavy multi-year user gets an export that the picker later refuses with "too large to be a Trace backup".
 - **Fix:** Raise the limit, or drop the `null, 1` indentation, which shrinks the file a lot. Warn or fail at export time.
 
-### L2. The Replace confirmation understates what is lost (READ)
+### ✅ DONE · L2. The Replace confirmation understates what is lost (READ)
 - **Where:** `BackupScreen.tsx:66-69`.
 - **Behaviour:** The strong warning appears only when `hereHasTransactions` is true. With zero transactions but custom accounts, budgets or repeating payments, the text says "This phone's starter data will be replaced", and the button is not styled as danger.
 - **Fix:** Base the warning on any non-default data. `counts()` already has the numbers.
 
-### L3. The backup validator accepts files the app would never produce (CONFIRMED, `t4.mjs`)
+### ✅ DONE · L3. The backup validator accepts files the app would never produce (CONFIRMED, `t4.mjs`)
 - **Where:** `src/domain/backup.ts:93-124`. Replace accepted each of these:
   - an expense transaction using an income category, and the reverse;
   - a budget on an income category;
@@ -225,7 +225,7 @@ The UI passes valid values today, so this matters only if a screen changes.
 - `takeFromUnrecorded` (`transaction.service.ts:88-113`) does not de-duplicate `ids`. Passing the same unrecorded id twice with a doubled amount changed the balance by an extra −₹12.33, because the original was removed once but counted twice.
 - **Fix:** Validate that `due` is the oldest open date or in the series, that the link type matches, that ids are unique, and that the payment is actually paused before resuming.
 
-### L5. Future-dated transactions change the balance immediately
+### ✅ DONE · L5. Future-dated transactions change the balance immediately
 - **Where:** the balance SQL at `sqlite-account.repository.ts:42-58` has no date cut-off. `day` in `schemas.ts:19` has no upper bound.
 - **Repro (CONFIRMED, `t1.mjs`):** A transaction dated 2027-06-01 and one dated 9999-12-31 were accepted, and the balance dropped now.
 - **Impact:** The UI blocks future dates (`max={today}`), so only backups or direct service calls can create them. If one gets in, the balance shows it as already spent. This is the documented "balance = all rows" design, but it can mislead.
@@ -236,15 +236,15 @@ The UI passes valid values today, so this matters only if a screen changes.
 - **Behaviour:** A rent bill that is overdue from last month is not reserved. If the person pays it "Today" (the alternative is "On its due day"), the money leaves this month's spending, but the bill was never subtracted from Safe to spend.
 - **Related doc:** `REPEATING_PAYMENTS_PLAN.md` says "the day decides which month it counts in", so it is partly deliberate. It can still overstate safe spend.
 
-### L7. A category's kind can be changed while it has a budget (CONFIRMED, `t5.mjs`)
+### ✅ DONE · L7. A category's kind can be changed while it has a budget (CONFIRMED, `t5.mjs`)
 - **Where:** `src/application/category.service.ts:316-318`. `inUse` checks only transactions and repeating payments.
 - **Behaviour:** The budget stays attached to what is now an income category, hidden from the Budgets screen. It reappears if the kind is switched back.
 - **Fix:** Block the kind change, or remove the budget.
 
-### L8. Restore of a deleted transaction (Undo) resets its `createdAt` (READ, `transaction.service.ts:154`)
+### ✅ DONE · L8. Restore of a deleted transaction (Undo) resets its `createdAt` (READ, `transaction.service.ts:154`)
 The row jumps to the top of its day, because the list sorts by `date, createdAt, id`. `createdAt` has one-second resolution, so entries made in the same second sort by random UUID. Cosmetic.
 
-### L9. Merging a backup can change an existing account's balance without warning (READ)
+### ✅ DONE · L9. Merging a backup can change an existing account's balance without warning (READ)
 - **Where:** `src/domain/backup.ts:241-247`. When the account here has `openingBalance === 0`, it takes the backup's opening balance. The warning `toCheck` is raised only when both are non-zero.
 - **Impact:** If the phone's Cash is zero but already holds history, its balance silently shifts by the backup's opening amount. The merge message does not flag it.
 
@@ -383,20 +383,20 @@ I read every line of src/features/{entry,activity,catch-up,repeating,ledger,home
 - **Impact:** real, categorised spending becomes "money nobody can place". It is offered to Add-sheet and Paid flows as money to take from, which could reduce a later genuine expense's counted amount.
 - **Fix:** hide or refuse `UNRECORDED_ID` as a merge target, and mention the dropped budget in the merge dialog.
 
-### 7. "Last backup" is recorded when the share sheet closes, not when a file was saved. Medium
+### ✅ DONE · 7. "Last backup" is recorded when the share sheet closes, not when a file was saved. Medium
 - **Where:** BackupScreen.tsx:297-298. file-io.ts:17-22 returns true after `shareAsync` resolves.
 - **Impact:** `shareAsync` resolves whether the user saved or dismissed, so Settings shows "Last backup 21 Dec", the reminder clears, and Delete all data says "your last backup was…". This is false assurance for a financial app.
 - **Fix:** word it "Backup shared" or "Export started", or have the user confirm. A reliable save signal needs the system file picker or `StorageAccessFramework`.
 - **Verified by:** CONFIRMED (read), expo-sharing behaviour assumed, not run.
 
-### 8. Replace warning is mild when the phone has data but no transactions. Low to Medium
+### ✅ DONE · 8. Replace warning is mild when the phone has data but no transactions. Low to Medium
 - **Where:** BackupScreen.tsx:322-324, 381. `hereHasTransactions` is computed at backup.service.ts:88.
 - **Repro:** the phone has accounts with opening balances, budgets and repeating payments but zero transactions. Replace shows "This phone's starter data will be replaced", a non-danger button, and no counts.
 - **Impact:** the user's accounts, opening balances, budgets and repeating payments are lost, and the screen calls them "starter data".
 - **Fix:** base the warning on any non-default data (accounts other than the seed, budgets, repeating payments).
 - **Verified by:** CONFIRMED (read).
 
-### 9. Query failures show stale data or nothing, and Home swallows errors. Low to Medium
+### ✅ DONE · 9. Query failures show stale data or nothing, and Home swallows errors. Low to Medium
 - **Where:** ledger.store.ts:28-30 sets `{...r, stamp, key, error}`, keeping old `data` while adopting the new `key`. HomeScreen.tsx:34-35 and 39 read only `.data` and ignore `error` for Home, `useInsights` and `useComingUp`.
 - **Impact:**
   - If a reload fails after the period or filter changed, `useCurrentData` and `useFreshData` treat the old period's rows as current. Activity then shows last period's rows and totals under the new period label, next to the error empty-state.
@@ -464,3 +464,91 @@ I read every line of src/features/{entry,activity,catch-up,repeating,ledger,home
 - `npm run check` was not run, to stay read-only.
 
 Risk: findings 1 to 5 change figures the user relies on daily. Findings 9 and 16 depend on rare error or timing conditions.
+
+---
+
+# Review 2 (22 Dec 2026): new findings
+
+Found in a second review after the two fix rounds: re-checking every finding above against the code, plus a fresh pass for issues the report didn't have. "Ran" means the real code was executed; "read" means traced in the code only. Nothing in the app was changed in this review.
+
+### N1. Medium: Safe to spend drops to ₹0 on the day a set-aside bill is paid
+- **Where:** `src/domain/summary.ts` `budgetStatus` (`safeToday`).
+- **Repro (ran):** budget ₹30,000, ₹5,000 spent, ₹10,000 rent due today, 10 Dec. Before paying: ₹681.81 a day. After paying the rent today, with nothing else spent: ₹0. Next day: ₹714.28.
+- **Why:** `floor((left + spentToday − billsDue) / daysLeft) − spentToday` adds the rent back to the pool, then takes all of it off again as "spent today".
+- **Impact:** the main Home figure reads ₹0 on every bill day.
+- **Fix:** subtract only today's non-bill spending (`pace` already separates `spentOnBills`; add today's bill part).
+
+### N2. Medium: Paid fails for a repeating payment whose account or category was archived, and the bill still counts as due
+- **Where:** `src/application/repeating.service.ts` `pay` calls `checkReferences(..., null)`; `src/application/references.ts`.
+- **Repro (ran):** a monthly ₹649 payment from "Old bank"; archive "Old bank" (allowed, no warning). Coming up and Safe to spend still count it; Paid throws "Old bank is archived." The same happens with an archived category, which the Pay sheet can't change.
+- **Impact:** the one-tap Paid button fails every time, and the bill keeps lowering Safe to spend until it is skipped or the payment is edited.
+- **Fix:** warn or refuse when archiving an account or category that an active repeating payment uses (`hasRepeating` exists), or let `pay` accept the payment's own references like an edit does.
+
+### N3. Medium: A backup is refused whole if any transaction is dated after the restoring phone's today
+- **Where:** `src/domain/backup.ts` (`pastDay` in the transaction schema).
+- **Repro (ran):** a file with one transaction dated a day ahead gives "The backup is damaged: Dated in the future". Happens with a clock or timezone ahead at export, travel, or rows saved while the clock was wrong.
+- **Impact:** the person's own backup can't be restored, and the message says "damaged".
+- **Fix:** accept any valid date on restore (or allow a day or two of slack, or clamp and warn); keep the future-date rule for new entries.
+
+### N4. Medium: An export isn't checked, so the app can write a backup it will later refuse
+- **Where:** `src/application/backup.service.ts` `export`.
+- **Repro (ran):** rows from before the latest fixes (a budget on an income category, a future-dated transaction) are exported without complaint; restoring that file fails with "a budget is on an income category" or "Dated in the future".
+- **Impact:** false assurance; found only at restore time.
+- **Fix:** run `parseBackup` on the export text before writing it, and repair such rows at startup.
+
+### N5. Low: A backdated entry brings back the "catch up on 59 days" prompt for a new user
+- **Where:** `src/domain/catch-up.ts` `missedDays` (`hasOlder`); `src/features/catch-up/missed.ts`.
+- **Repro (ran):** day 2 of use, one entry yesterday plus one backdated more than 60 days: `{ first: 23 Oct, last: 20 Dec, count: 59, long: true }`.
+- **Impact:** the A2 fix doesn't cover a backdated first entry.
+- **Fix:** start the gap no earlier than the first day the app was used (oldest `createdAt`), not the oldest dated entry.
+
+### N6. Low: "Budget at risk" misses routine large purchases
+- **Where:** `src/domain/insights.ts` budget-risk (one-off threshold = a week of even budget).
+- **Repro (ran):** a ₹7,000 weekly shop plus ₹50 a day on a ₹30,000 budget gives no warning, though the real pace is about ₹1,043 a day.
+- **Fix:** leave out a big entry only when it happens once, not every week.
+
+### N7. Low: Undo of a delete can restore an expense into a category that became income
+- **Where:** `src/application/transaction.service.ts` `restore`; `category.service.ts` `inUse` ignores deleted rows.
+- **Repro (ran):** delete an expense, change its category to income (allowed), tap Undo: an expense in an income category; the backup check then refuses the export.
+- **Impact:** only inside the Undo window.
+- **Fix:** have `restore` run `checkReferences`, or count deleted rows in `inUse`.
+
+### N8. Low: A category can be merged away from Unrecorded
+- **Where:** `src/application/category.service.ts` `merge` (no guard on the source).
+- **Repro (ran):** `merge("unrecorded", food)` turns unplaced money into ordinary Food spending, and the "sort out" list empties.
+- **Fix:** refuse Unrecorded as a merge source (related to C6, which is the other direction).
+
+### N9. Low: A budget on an archived category can't be seen or removed
+- **Where:** `src/features/budgets/screens/BudgetsScreen.tsx` (lists active expense categories only).
+- **Repro (ran):** set a ₹2,000 budget, archive the category: the Budgets screen no longer shows it, but it still applies and can still show "Over budget".
+- **Fix:** list budgets on archived categories too, or drop the budget when archiving (with a note).
+
+### N10. Low: Deleting a bill's payment makes the date Late again, with no word at delete time
+- **Where:** `src/features/activity/transaction-actions.tsx`; repeating `links()` counts live rows only.
+- **Impact:** deleting what looks like a duplicate Rent entry makes that date Late, adds to Coming up and Safe to spend's bills, and after the Undo window there's no way back but re-entering it. The rule is documented; the delete message isn't.
+- **Fix:** for a linked entry say "This was Rent's payment for 1 Nov; that date will be due again." (verified by reading)
+
+### N11. Low: The balance check can't take an overdrawn bank account
+- **Where:** `src/features/catch-up/components/BalanceCheck.tsx` (no negative amounts; the In credit / owed handling covers cards and loans only).
+- **Impact:** a real −₹300 can't be entered; typing 0 says "₹300 more than Trace has". (verified by reading)
+
+### N12. Low: Rounded "kept" percentages contradict the sentence
+- **Where:** `src/features/insights/components/FlowChart.tsx`; `percent` in `src/domain/insights.ts`.
+- **Repro (ran):** income ₹1,00,000, spent ₹99,800 → "You kept 0%"; spent ₹100 → "kept 100%"; spent ₹1,00,200 → "spent 0% more".
+- **Fix:** show "under 1%" and don't round up to 100%.
+
+### N13. Low: "Add what's missing" brings back things deleted since the backup
+- **Where:** `planMerge` in `src/domain/backup.ts` (skips by id only).
+- **Impact:** transactions deleted after the backup (past the one-day window), stopped repeating payments and removed accounts come back; a stopped payment returns with its old next date and shows as Late. The summary only says "Added N". (verified by reading)
+
+### N14. Low: The "Where it went" card on Home shows a loading placeholder forever if its data fails to load
+- **Where:** `src/features/home/components/WhereItWentCard.tsx` (draws the skeleton whenever there are no rows; never reads `error`).
+- **Impact:** the C9 fix covered the rest of Home but not this card. (verified by reading)
+
+### N15. Low: Leftovers of the comma fix (A3/A8)
+- **Repro (ran):** `parseMoney("1,2,3")` is ₹123 and `"1,234,56"` is ₹1,23,456 (bad grouping accepted, not refused); `cleanAmountInput("1.234.567,50")` becomes "1.23" (visible in the field).
+- **Fix:** accept commas only in real thousand / lakh groups; otherwise refuse.
+
+### N16. Low: Leftover of the Replace warning (L2/C8)
+- **Where:** `src/features/backup/screens/BackupScreen.tsx`.
+- **Impact:** the Replace button is styled as dangerous, and "Export a backup first" is shown, only when the phone has transactions; a phone with accounts, budgets or repeating payments but no transactions gets the mild style. The confirm dialog's button is still marked destructive. (verified by reading)

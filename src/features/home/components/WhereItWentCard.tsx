@@ -26,11 +26,11 @@ export function WhereItWentCard() {
 
   const query = useLedgerQuery(async () => {
     const txs = await container().transactionService.list({ range: periodRange(period, today(), startDay), types: ["expense"] });
-    return topSlices(spendingByCategory(txs), ROWS);
+    return spendingByCategory(txs);
   }, `where:${period}:${startDay}`);
   // Undefined while another period loads: the skeleton shows instead of the old numbers.
   const slices = useFreshData(query);
-  const rows = slices && refs ? toCategoryRows(slices, { period }, refs, colors) : undefined;
+  const rows = slices && refs ? toCategoryRows(topSlices(slices, ROWS, period === "month" ? refs.budgets : undefined), { period }, refs, colors) : undefined;
   const total = rows?.reduce((t, r) => t + r.amount, 0) ?? 0;
 
   return (

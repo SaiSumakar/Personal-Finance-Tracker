@@ -32,11 +32,16 @@ export function spendingByCategory(txs: Tx[]): CategoryAmount[] {
   return [...byId].map(([categoryId, amount]) => ({ categoryId, amount })).sort((a, b) => b.amount - a.amount);
 }
 
-/** At most `max` slices; the rest grouped as one "Other" slice (categoryId null) at the end. */
-export function topSlices(rows: CategoryAmount[], max = 6): CategoryAmount[] {
+/**
+ * At most `max` slices; the rest grouped as one "Other" slice (categoryId null) at the end.
+ * A category over its budget in `budgets` always keeps its own slice, so it can't hide in "Other".
+ */
+export function topSlices(rows: CategoryAmount[], max = 6, budgets?: ReadonlyMap<string | null, number>): CategoryAmount[] {
   if (rows.length <= max) return rows;
-  const rest = rows.slice(max - 1).reduce((total, r) => total + r.amount, 0);
-  return [...rows.slice(0, max - 1), { categoryId: null, amount: rest }];
+  const tail = rows.slice(max - 1);
+  const over = (r: CategoryAmount) => r.categoryId !== null && r.amount > (budgets?.get(r.categoryId) ?? Infinity);
+  const rest = tail.filter((r) => !over(r)).reduce((total, r) => total + r.amount, 0);
+  return [...rows.slice(0, max - 1), ...tail.filter(over), ...(tail.every(over) ? [] : [{ categoryId: null, amount: rest }])];
 }
 
 /**

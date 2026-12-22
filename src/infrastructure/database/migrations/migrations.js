@@ -5,6 +5,7 @@ import m0001 from './20261217162859_ledger/migration.sql';
 import m0002 from './20261218195040_drop_icon/migration.sql';
 import m0003 from './20261221095659_repeating/migration.sql';
 import m0004 from './20261221113254_repeating_due/migration.sql';
+import m0005 from './20261222044248_soft_delete/migration.sql';
 
   export default {
     migrations: {
@@ -12,7 +13,8 @@ import m0004 from './20261221113254_repeating_due/migration.sql';
 "20261217162859_ledger": m0001,
 "20261218195040_drop_icon": m0002,
 "20261221095659_repeating": m0003,
-"20261221113254_repeating_due": m0004
+"20261221113254_repeating_due": m0004,
+"20261222044248_soft_delete": m0005
 }
   }
   

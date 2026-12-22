@@ -72,7 +72,7 @@ export function InsightsScreen() {
   const series = cumulativeSpend(current, range, bucket);
   const bars = refs
     ? toCategoryRows(
-        withBefore(topSlices(spendingByCategory(current), 8), spendingByCategory(earlier)),
+        withBefore(topSlices(spendingByCategory(current), 8, accountIds.length === 0 && period === "month" ? refs.budgets : undefined), spendingByCategory(earlier)),
         { period, day: range.start, accountIds },
         refs,
         colors,
@@ -148,7 +148,7 @@ export function InsightsScreen() {
           {/* The category filter is spending only, so income would wrongly read as zero. */}
           {categoryIds.length === 0 && (
             <Card title="Are you keeping what you earn?">
-              <FlowChart flows={flows.slice(firstFlow)} />
+              <FlowChart flows={flows.slice(firstFlow)} showKept={accountIds.length === 0} />
             </Card>
           )}
         </>

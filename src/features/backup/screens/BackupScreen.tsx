@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import type { BackupPreview } from "@/application/backup.service";
+import { useMoney } from "@/components/Amount";
 import { Button, Card } from "@/components/controls";
 import { showSnackbar } from "@/components/Snackbar";
 import { container } from "@/di/container";
@@ -14,9 +15,22 @@ import { spacing, type, useColors } from "@/theme";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
+/** "2 accounts, 18 categories and 4 transactions": only what there is. */
+const listOf = (c: BackupPreview["here"]) => {
+  const parts = [
+    c.transactions && plural(c.transactions, "transaction"),
+    c.accounts && plural(c.accounts, "account"),
+    c.categories && plural(c.categories, "category", "categories"),
+    c.budgets && plural(c.budgets, "budget"),
+    c.repeatingPayments && plural(c.repeatingPayments, "repeating payment"),
+  ].filter(Boolean);
+  return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : (parts[0] ?? "data");
+};
+
 /** Export a backup file, or restore one (replace everything, or add what's missing). */
 export function BackupScreen() {
   const colors = useColors();
+  const money = useMoney();
   const lastBackupAt = useSettingsStore((s) => s.settings.lastBackupAt);
   const updateSettings = useSettingsStore((s) => s.update);
   const loadSettings = useSettingsStore((s) => s.load);
@@ -64,9 +78,7 @@ export function BackupScreen() {
   const replace = () =>
     Alert.alert(
       "Replace everything on this phone?",
-      preview?.hereHasTransactions
-        ? "Your current accounts, categories, transactions, budgets and repeating payments will be deleted and replaced by the backup. This can't be undone. Export a backup first if you might need them."
-        : "This phone's starter data will be replaced by the backup.",
+      `This phone's ${listOf(preview!.here)} and settings will be deleted and replaced by the backup. This can't be undone.${preview!.hereHasTransactions ? " Export a backup first if you might need them." : ""}`,
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -104,7 +116,7 @@ export function BackupScreen() {
           Trace keeps your data only on this phone. Save a backup somewhere safe so you can restore it on a new phone.
         </Text>
         <Text style={[type.label, { color: colors.inkMuted }]}>
-          {lastBackupAt ? `Last backup: ${format(lastBackupAt, "d MMM yyyy, h:mm a")}` : "You haven't made a backup yet."}
+          {lastBackupAt ? `Last exported: ${format(lastBackupAt, "d MMM yyyy, h:mm a")}` : "You haven't exported a backup yet."}
         </Text>
         <Text style={[type.label, { color: colors.warning }]}>
           The file holds all your financial data, unencrypted. Keep it somewhere private.
@@ -128,6 +140,11 @@ export function BackupScreen() {
               disabled={busy}
             />
             <Text style={[type.label, { color: colors.inkMuted }]}>{"Or keep what's here and add only what's missing:"}</Text>
+            {preview.balanceChanges.map((c, i) => (
+              <Text key={i} style={[type.label, { color: colors.warning }]}>
+                {`Adding what's missing changes the balance of ${c.name} by ${c.by > 0 ? "+" : ""}${money(c.by)}.`}
+              </Text>
+            ))}
             <Button label="Add what's missing" variant={preview.hereHasTransactions ? "filled" : "outline"} onPress={() => void merge()} disabled={busy} />
             <Button label="Cancel" variant="outline" onPress={() => setPreview(null)} disabled={busy} />
           </View>

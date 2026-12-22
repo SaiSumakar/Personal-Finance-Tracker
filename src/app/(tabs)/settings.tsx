@@ -29,7 +29,7 @@ export default function SettingsRoute() {
   const setTheme = (next: Theme) => update({ theme: next }).catch(notifyError);
 
   const rowIcon = (name: IconName, color = colors.inkMuted) => <Icon name={name} color={color} size={22} />;
-  const backedUp = lastBackupAt ? `Last backup ${format(lastBackupAt, "d MMM yyyy")}` : "Never backed up";
+  const backedUp = lastBackupAt ? `Last exported ${format(lastBackupAt, "d MMM yyyy")}` : "Never exported";
   const backupAdvice = lastBackupAt ? "Export a new one to keep recent entries safe." : "Export a backup so you don't lose your data.";
 
   // Most used first, hardest to undo last.

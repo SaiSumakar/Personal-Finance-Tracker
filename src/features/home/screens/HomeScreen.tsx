@@ -32,11 +32,12 @@ export function HomeScreen() {
   const caughtUpTo = useSettingsStore((s) => s.settings.caughtUpTo);
   const snoozedTo = useSettingsStore((s) => s.settings.catchUpSnoozedTo);
   const insights = useInsights().data;
-  const soon = useComingUp().data;
+  const comingUpQuery = useComingUp();
+  const soon = comingUpQuery.data;
   // Coming up already lists regular payments, so Home's one insight is something else.
   const top = insights?.find((i) => i.kind !== "recurring");
 
-  const { data } = useLedgerQuery(async () => {
+  const { data, error } = useLedgerQuery(async () => {
     const { accountService, categoryService, transactionService, budgetService, repeatingService } = container();
     const today = todayOf();
     const [accounts, categories, window, oldest, budgets, history, bills] = await Promise.all([
@@ -71,15 +72,18 @@ export function HomeScreen() {
 
   const missed = data && !(snoozedTo && data.today < snoozedTo) ? findMissed(data.history, data.oldest, data.today, caughtUpTo) : null;
 
-  const comingUp = soon && (
+  const comingUp = soon ? (
     <ComingUpCard items={soon.items} toPay={soon.toPay} today={soon.today}>
       {soon.suggestions.length > 0 && <Suggestions suggestions={soon.suggestions} nothingTracked={soon.nothingTracked} />}
     </ComingUpCard>
+  ) : (
+    comingUpQuery.error && <EmptyState title="Couldn't load what's coming up" body={comingUpQuery.error} />
   );
 
   return (
     <Screen title="Trace" showAdd>
-      {!data && (
+      {error && !data && <EmptyState title="Couldn't load your money" body={error} />}
+      {!data && !error && (
         <Skeleton label="Loading your money">
           <CardSkeleton lines={2} tall={44} />
           <CardSkeleton lines={2} tall={40} />

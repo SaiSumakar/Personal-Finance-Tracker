@@ -75,8 +75,8 @@ export function DeleteDataScreen() {
       <Card title="Keep a copy first">
         <Text style={[type.body, { color: colors.ink }]}>
           {lastBackupAt
-            ? `Your last backup was on ${format(lastBackupAt, "d MMM yyyy")}. Anything added since then isn't in it.`
-            : "You have never made a backup. Without one, there is no way to get your data back."}
+            ? `You last exported a backup on ${format(lastBackupAt, "d MMM yyyy")}. Anything added since then isn't in it.`
+            : "You have never exported a backup. Without one, there is no way to get your data back."}
         </Text>
         <Text style={[type.label, { color: colors.inkMuted }]}>Backup files you have already saved somewhere are not deleted.</Text>
         <Button label="Back up first" variant="tonal" icon="share" onPress={() => router.push("/backup")} />
@@ -111,7 +111,7 @@ export function DeleteDataScreen() {
           {counts ? `${plural(counts.transactions, "transaction")}, ` : "All transactions, "}
           every account, category, budget and repeating payment, and all your settings will be deleted from this phone for good. Trace will start again as new.
         </Text>
-        {!lastBackupAt && <Text style={[type.body, { color: colors.ink }]}>You have no backup to restore from.</Text>}
+        {!lastBackupAt && <Text style={[type.body, { color: colors.ink }]}>You have no exported backup to restore from.</Text>}
       </Sheet>
     </ScrollView>
   );

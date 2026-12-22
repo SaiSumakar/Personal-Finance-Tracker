@@ -3,9 +3,9 @@
 
 import { z } from "zod";
 
-import { daysBetween, isLocalDay, toLocalDay, type LocalDay } from "./dates";
+import { daysBetween, isLocalDay, today, toLocalDay, type LocalDay } from "./dates";
 import { ACCOUNT_TYPES, type Account } from "./entities/account";
-import type { Budget } from "./entities/budget";
+import { OVERALL_BUDGET_ID, type Budget } from "./entities/budget";
 import { CATEGORY_KINDS, type Category } from "./entities/category";
 import { REPEAT_UNITS, type RepeatingPayment } from "./entities/repeating";
 import { noteKey, TRANSACTION_TYPES, type Transaction } from "./entities/transaction";
@@ -17,8 +17,8 @@ export const BACKUP_FORMAT = "trace-backup";
 export const BACKUP_VERSION = 4;
 /** 2: before repeating payments. 3: before transactions said which date they pay. Both read the same without them. */
 const OLDER_VERSIONS = [2, 3];
-/** Refuse bigger files before reading them: no real ledger gets near this. */
-export const MAX_BACKUP_BYTES = 20 * 1024 * 1024;
+/** Bigger files are refused before reading, and an export this big is refused too, so what can be exported can be restored. */
+export const MAX_BACKUP_BYTES = 64 * 1024 * 1024;
 
 export type BackupData = {
   accounts: Account[];
@@ -30,7 +30,7 @@ export type BackupData = {
 };
 
 const id = z.string().min(1).max(100);
-const date = z.coerce.date().refine((d) => !Number.isNaN(d.getTime()), "Invalid date");
+const date = z.string().pipe(z.coerce.date()).refine((d) => !Number.isNaN(d.getTime()), "Invalid date");
 const minor = z.number().int().min(-MAX_AMOUNT).max(MAX_AMOUNT);
 const positive = z.number().int().positive().max(MAX_AMOUNT);
 const stamps = { createdAt: date, updatedAt: date };
@@ -66,6 +66,7 @@ const category = z
   .transform(withoutIcon);
 
 const localDay = z.string().refine(isLocalDay, "Invalid day");
+const pastDay = localDay.refine((d) => d <= today(), "Dated in the future");
 /** Accounts and category as the type needs them; the database CHECKs say the same. */
 const rightShape = (t: { type: string; accountId: string; toAccountId: string | null; categoryId: string | null }) =>
   t.type === "transfer"
@@ -98,7 +99,7 @@ const transaction = z
     accountId: id,
     toAccountId: id.nullable(),
     categoryId: id.nullable(),
-    date: localDay,
+    date: pastDay,
     note: z.string().max(200).nullable(),
     repeatingId: id.nullable().default(null),
     repeatingDue: localDay.nullable().default(null),
@@ -107,7 +108,9 @@ const transaction = z
   .refine(rightShape, "A transaction has the wrong accounts or category for its type.");
 
 const budget = z.strictObject({ id, categoryId: id.nullable(), amount: positive });
-const setting = z.strictObject({ key: z.string().min(1).max(100), value: z.string().max(1000).nullable() });
+const setting = z
+  .strictObject({ key: z.string().min(1).max(100), value: z.string().max(1000).nullable() })
+  .refine((s) => s.key !== "cycleStartDay" || (/^\d+$/.test(s.value ?? "") && Number(s.value) >= 1 && Number(s.value) <= 28), "The budget cycle must start on day 1 to 28");
 
 const backupFileSchema = z.strictObject({
   format: z.literal(BACKUP_FORMAT, { error: "This isn't a Trace backup file." }),
@@ -146,13 +149,18 @@ export function parseBackup(text: string): BackupFile {
   const unique = (ids: string[], what: string) => {
     if (new Set(ids).size !== ids.length) throw new Error(`The backup is damaged: two ${what} share an id.`);
   };
+  if (data.accounts.length === 0) throw new Error("The backup is damaged: it has no accounts.");
   unique(data.accounts.map((a) => a.id), "accounts");
   unique(data.categories.map((c) => c.id), "categories");
   unique(data.transactions.map((t) => t.id), "transactions");
   unique(data.repeatingPayments.map((r) => r.id), "repeating payments");
+  unique(data.settings.map((s) => s.key), "settings");
+  unique(data.budgets.map((b) => b.id), "budgets");
   const pointsNowhere = (t: { accountId: string; toAccountId: string | null; categoryId: string | null }) =>
     !accounts.has(t.accountId) || (t.toAccountId && !accounts.has(t.toAccountId)) || (t.categoryId && !categories.has(t.categoryId));
   const repeating = new Set(data.repeatingPayments.map((r) => r.id));
+  const kindOf = new Map(data.categories.map((c) => [c.id, c.kind]));
+  const wrongKind = (t: { type: string; categoryId: string | null }) => t.categoryId !== null && t.type !== "transfer" && kindOf.get(t.categoryId) !== t.type;
   for (const t of data.transactions) {
     if (pointsNowhere(t)) throw new Error("The backup is damaged: a transaction points at a missing account or category.");
     if (t.repeatingId && !repeating.has(t.repeatingId)) throw new Error("The backup is damaged: a transaction points at a missing repeating payment.");
@@ -162,8 +170,13 @@ export function parseBackup(text: string): BackupFile {
   if (data.repeatingPayments.some(pointsNowhere)) {
     throw new Error("The backup is damaged: a repeating payment points at a missing account or category.");
   }
+  if (data.transactions.some(wrongKind) || data.repeatingPayments.some(wrongKind)) {
+    throw new Error("The backup is damaged: an entry uses a category of the other kind.");
+  }
   for (const b of data.budgets) {
     if (b.categoryId && !categories.has(b.categoryId)) throw new Error("The backup is damaged: a budget points at a missing category.");
+    if (b.categoryId && kindOf.get(b.categoryId) !== "expense") throw new Error("The backup is damaged: a budget is on an income category.");
+    if (b.id !== (b.categoryId ?? OVERALL_BUDGET_ID)) throw new Error("The backup is damaged: a budget has the wrong id.");
   }
   // Older files don't say which date an entry added by hand pays, so it is worked out here, once.
   if (result.data.version < BACKUP_VERSION) {

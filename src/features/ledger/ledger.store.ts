@@ -26,7 +26,8 @@ export function useLedgerQuery<T>(load: () => Promise<T>, key: string) {
     run()
       .then((data) => current && setResult({ stamp, key, data, error: null }))
       .catch((error: unknown) =>
-        current && setResult((r) => ({ ...r, stamp, key, error: messageOf(error) })),
+        // Old data stays only for the same inputs (a failed refresh); another period's rows must not pass as these.
+        current && setResult((r) => ({ stamp, key, data: r.key === key ? r.data : undefined, error: messageOf(error) })),
       );
     return () => {
       current = false;

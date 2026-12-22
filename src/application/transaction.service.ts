@@ -25,6 +25,8 @@ export type Taken = { added: Transaction[]; originals: Transaction[]; left: numb
 type LinkChoice = Link | null | undefined;
 
 const NO_LINK = { repeatingId: null, repeatingDue: null };
+/** How long a deleted transaction can still be restored. */
+const DELETED_KEPT_MS = 24 * 60 * 60 * 1000;
 const ALREADY_PAID = "That repeating payment is already paid for this date.";
 
 const inputOf = ({ id: _id, createdAt: _createdAt, updatedAt: _updatedAt, ...input }: Transaction): NewTransaction => input;
@@ -136,22 +138,29 @@ export class TransactionService {
     return updated;
   }
 
-  /** Deletes and returns the transaction, so the caller can offer Undo. */
+  /** Deletes and returns the transaction, so the caller can offer Undo. It stays restorable for a day (see purgeDeleted). */
   async delete(id: string): Promise<Transaction> {
     const deleted = await storage(() => this.transactions.delete(id), "Couldn't delete the transaction.");
     if (!deleted) throw new NotFoundError("That transaction no longer exists.");
     return deleted;
   }
 
-  /** Undo for delete: puts the same transaction (same id) back, linked if its repeating payment is still there and the date still open. */
+  /** Undo for delete: takes the same row out of the trash, linked if its repeating payment is still there and the date still open. */
   async restore(transaction: Transaction): Promise<Transaction> {
     const { repeatingId, repeatingDue } = transaction;
+    let unlink = false;
     if (repeatingId) {
       const [payment, links] = await storage(() => Promise.all([this.repeating.getById(repeatingId), this.repeating.links()]), "Couldn't restore the transaction.");
-      const taken = links.some((l) => l.repeatingId === repeatingId && l.repeatingDue === repeatingDue);
-      if (!payment || taken) transaction = { ...transaction, ...NO_LINK };
+      unlink = !payment || links.some((l) => l.repeatingId === repeatingId && l.repeatingDue === repeatingDue);
     }
-    return storage(() => this.transactions.create(inputOf(transaction), transaction.id), "Couldn't restore the transaction.");
+    const restored = await storage(() => this.transactions.restore(transaction.id, unlink), "Couldn't restore the transaction.");
+    if (!restored) throw new NotFoundError("That transaction can no longer be restored.");
+    return restored;
+  }
+
+  /** Removes for good what was deleted more than a day ago. Runs when the app opens. */
+  async purgeDeleted(now = new Date()): Promise<number> {
+    return storage(() => this.transactions.purgeDeleted(new Date(now.getTime() - DELETED_KEPT_MS)), "Couldn't clear deleted transactions.");
   }
 
   async get(id: string): Promise<Transaction> {

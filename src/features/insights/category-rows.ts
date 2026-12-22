@@ -15,6 +15,16 @@ export type CategoryRow = {
   onPress: () => void;
 };
 
+/** Whole percents of the amounts that add up to exactly 100 (largest remainder), or all 0 for no money. */
+function percents(amounts: number[]): number[] {
+  const total = amounts.reduce((t, a) => t + a, 0);
+  const out = amounts.map((a) => (total ? Math.floor((a * 100) / total) : 0));
+  if (!total) return out;
+  const byRemainder = amounts.map((a, i) => ({ i, rest: a * 100 - out[i] * total })).sort((a, b) => b.rest - a.rest);
+  for (const { i } of byRemainder.slice(0, 100 - out.reduce((t, p) => t + p, 0))) out[i]++;
+  return out;
+}
+
 /**
  * Spending slices as rows to draw (Home's "Where it went", Insights' bars): the category's name
  * and color ("Other" for the rest), over budget or not, and a tap that opens those transactions
@@ -27,9 +37,9 @@ export function toCategoryRows<S extends { categoryId: string | null; amount: nu
   refs: { categoryById: Map<string, Category>; budgets: Map<string | null, number> },
   colors: Palette,
 ): (S & CategoryRow)[] {
-  const total = slices.reduce((t, s) => t + s.amount, 0);
   const budgeted = link.period === "month" && !link.accountIds?.length;
-  return slices.map((s) => {
+  const pcts = percents(slices.map((s) => s.amount));
+  return slices.map((s, i) => {
     const category = s.categoryId ? refs.categoryById.get(s.categoryId) : undefined;
     const budget = budgeted && s.categoryId ? refs.budgets.get(s.categoryId) : undefined;
     return {
@@ -37,7 +47,7 @@ export function toCategoryRows<S extends { categoryId: string | null; amount: nu
       key: s.categoryId ?? "other",
       name: category?.name ?? "Other",
       color: category ? paletteColor(colors, category.colorIndex) : colors.inkMuted,
-      pct: total ? Math.round((s.amount / total) * 100) : 0,
+      pct: pcts[i],
       budget,
       over: budget !== undefined && s.amount > budget,
       onPress: () => openActivity({ ...link, categoryId: s.categoryId }),

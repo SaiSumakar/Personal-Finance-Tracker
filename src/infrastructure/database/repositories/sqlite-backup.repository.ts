@@ -1,10 +1,10 @@
-import { eq, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 
 import type { BackupData, MergePlan } from "@/domain/backup";
 import type { BackupRepository } from "@/domain/repositories/backup.repository";
 
 import type { DataSource, Db } from "../data-source";
-import { accounts, budgets, categories, repeatingPayments, settings, transactions } from "../schema";
+import { accounts, budgets, categories, notDeleted, repeatingPayments, settings, transactionColumns, transactions } from "../schema";
 import { insertDefaults, SEEDED_KEY } from "../seed";
 
 /** Rows per INSERT: stays far below SQLite's bound-parameter limit. */
@@ -49,7 +49,8 @@ export class SQLiteBackupRepository implements BackupRepository {
     const [a, c, t, r, b, s] = await Promise.all([
       db.select().from(accounts),
       db.select().from(categories),
-      db.select().from(transactions),
+      // Deleted ones (waiting a day for Undo) aren't part of the data.
+      db.select(transactionColumns).from(transactions).where(notDeleted()),
       db.select().from(repeatingPayments),
       db.select().from(budgets),
       db.select().from(settings),
@@ -77,6 +78,10 @@ export class SQLiteBackupRepository implements BackupRepository {
 
   async merge(plan: MergePlan): Promise<void> {
     await this.ds.exclusive(async (tx) => {
+      // The backup brings back a transaction deleted here: the deleted copy makes way for it.
+      await insertChunked(plan.transactions, (rows) =>
+        tx.delete(transactions).where(and(inArray(transactions.id, rows.map((t) => t.id)), isNotNull(transactions.deletedAt))),
+      );
       await insertAll(tx, plan);
       for (const { id, openingBalance } of plan.openingBalances) {
         await tx.update(accounts).set({ openingBalance, updatedAt: new Date() }).where(eq(accounts.id, id));
