@@ -3,7 +3,7 @@
 
 import { z } from "zod";
 
-import { daysBetween, isLocalDay, today, toLocalDay, type LocalDay } from "./dates";
+import { daysBetween, isLocalDay, toLocalDay, type LocalDay } from "./dates";
 import { ACCOUNT_TYPES, type Account } from "./entities/account";
 import { OVERALL_BUDGET_ID, type Budget } from "./entities/budget";
 import { CATEGORY_KINDS, type Category } from "./entities/category";
@@ -66,7 +66,6 @@ const category = z
   .transform(withoutIcon);
 
 const localDay = z.string().refine(isLocalDay, "Invalid day");
-const pastDay = localDay.refine((d) => d <= today(), "Dated in the future");
 /** Accounts and category as the type needs them; the database CHECKs say the same. */
 const rightShape = (t: { type: string; accountId: string; toAccountId: string | null; categoryId: string | null }) =>
   t.type === "transfer"
@@ -99,7 +98,9 @@ const transaction = z
     accountId: id,
     toAccountId: id.nullable(),
     categoryId: id.nullable(),
-    date: pastDay,
+    // Any real date: a file from a phone whose clock or time zone was ahead is still the person's data.
+    // New entries can't be future-dated (schemas.ts); the preview says how many of these there are.
+    date: localDay,
     note: z.string().max(200).nullable(),
     repeatingId: id.nullable().default(null),
     repeatingDue: localDay.nullable().default(null),
@@ -194,6 +195,11 @@ export function backupCounts(data: BackupData) {
     repeatingPayments: data.repeatingPayments.length,
     budgets: data.budgets.length,
   };
+}
+
+/** More than a fresh phone has: its one Cash account and default categories don't count. */
+export function hasOwnData(c: ReturnType<typeof backupCounts>): boolean {
+  return c.transactions + c.repeatingPayments + c.budgets > 0 || c.accounts > 1;
 }
 
 const nameKey = (name: string) => name.trim().toLowerCase();

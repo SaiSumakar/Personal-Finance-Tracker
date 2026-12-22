@@ -44,7 +44,8 @@ export function BalanceHeader({ accounts, spent }: Props) {
   const names = accounts.map((a) => a.name).join(", ");
   const { have, owe, owing } = splitOwed(accounts);
   const owes = owing.length > 0;
-  const toCheck = accounts.filter(isBelowZero).length;
+  // A balance check only covers accounts still in use.
+  const toCheck = accounts.filter((a) => !a.archivedAt && isBelowZero(a)).length;
   const check = toCheck > 0 && (toCheck === 1 ? "1 account needs a check" : `${toCheck} accounts need a check`);
   const money = useMoney();
   const [showAccounts, setShowAccounts] = useState(false);

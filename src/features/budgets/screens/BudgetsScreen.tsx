@@ -11,7 +11,7 @@ import { showSnackbar } from "@/components/Snackbar";
 import { container } from "@/di/container";
 import { addDays, cycleRange, fromLocalDay, today } from "@/domain/dates";
 import type { Category } from "@/domain/entities/category";
-import { minorToInput, parseMoney } from "@/domain/money";
+import { amountError, minorToInput, parseMoney } from "@/domain/money";
 import { bumpLedger, messageOf, notifyError, useLedgerQuery } from "@/features/ledger/ledger.store";
 import { useSettingsStore } from "@/features/settings/stores/settings.store";
 import { paletteColor, spacing, strong, type, useColors } from "@/theme";
@@ -20,8 +20,9 @@ export function BudgetsScreen() {
   const colors = useColors();
   const { data, error } = useLedgerQuery(async () => {
     const { budgetService, categoryService } = container();
-    const [byCategory, categories] = await Promise.all([budgetService.byCategory(), categoryService.list({ kind: "expense" })]);
-    return { byCategory, categories };
+    const [byCategory, categories] = await Promise.all([budgetService.byCategory(), categoryService.list({ kind: "expense", includeArchived: true })]);
+    // An archived category stays listed only while it has a budget, so the budget can be seen and removed.
+    return { byCategory, categories: categories.filter((c) => !c.archivedAt || byCategory.has(c.id)) };
   }, "budgets");
   const [editing, setEditing] = useState<string | null>(null);
 
@@ -68,6 +69,7 @@ function CategoryRow({ category, amount, onPress }: { category: Category; amount
   return (
     <ListRow
       title={category.name}
+      subtitle={category.archivedAt ? "Archived" : undefined}
       left={<Dot color={paletteColor(colors, category.colorIndex)} />}
       right={amount ? <Amount value={amount} /> : <Text style={[type.label, { color: colors.inkMuted }]}>No budget</Text>}
       onPress={onPress}
@@ -92,7 +94,7 @@ function BudgetEditor({ categoryId, current, onDone }: { categoryId: string | nu
 
   const save = () => {
     const amount = parseMoney(text);
-    if (!amount) return setError("Enter an amount like 30000.");
+    if (!amount) return setError(amountError(text, "Enter an amount like 30000."));
     void apply(amount);
   };
 

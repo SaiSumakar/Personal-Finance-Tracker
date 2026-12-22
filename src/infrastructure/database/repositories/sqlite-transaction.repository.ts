@@ -94,4 +94,9 @@ export class SQLiteTransactionRepository implements TransactionRepository {
     const rows = await this.ds.db.select({ date: transactions.date }).from(transactions).where(notDeleted()).orderBy(asc(transactions.date)).limit(1);
     return rows[0]?.date ?? null;
   }
+
+  async firstEntered(): Promise<Date | null> {
+    const rows = await this.ds.db.select({ at: transactions.createdAt }).from(transactions).where(notDeleted()).orderBy(asc(transactions.createdAt)).limit(1);
+    return rows[0]?.at ?? null;
+  }
 }

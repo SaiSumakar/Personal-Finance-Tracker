@@ -9,6 +9,8 @@ import { showSnackbar } from "@/components/Snackbar";
 import { bumpLedger, messageOf } from "@/features/ledger/ledger.store";
 import { spacing } from "@/theme";
 
+import { withUnarchive } from "./unarchive";
+
 // What the account and category forms share.
 
 /**
@@ -20,7 +22,8 @@ export function useFormAction() {
   const [message, setMessage] = useState<string | null>(null);
   const run = async (action: () => Promise<unknown>, done: string) => {
     try {
-      await action();
+      // An archived account or category: the person is asked to unarchive it; "no" keeps the form open.
+      if (!(await withUnarchive(action))) return;
       bumpLedger();
       router.back();
       showSnackbar(done);

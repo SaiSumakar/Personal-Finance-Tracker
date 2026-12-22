@@ -86,7 +86,7 @@ export function pace(
   txs: (Tx & { repeatingId?: string | null })[],
   today: LocalDay,
   startDay: number,
-): { spent: number; spentToday: number; spentOnBills: number; previous: number } {
+): { spent: number; spentToday: number; spentOnBills: number; spentTodayOnBills: number; previous: number } {
   const { elapsed, soFar } = cycleSoFar(today, startDay);
   const prev = previousCycleRange(today, startDay);
   const cut = addDays(prev.start, elapsed);
@@ -94,6 +94,7 @@ export function pace(
     spent: sumOf(txs, "expense", soFar),
     spentOnBills: sumOf(txs.filter((t) => t.repeatingId), "expense", soFar),
     spentToday: sumOf(txs, "expense", { start: today, end: soFar.end }),
+    spentTodayOnBills: sumOf(txs.filter((t) => t.repeatingId), "expense", { start: today, end: soFar.end }),
     previous: sumOf(txs, "expense", { start: prev.start, end: cut < prev.end ? cut : prev.end }),
   };
 }
@@ -106,6 +107,7 @@ export type BudgetStatus = {
   daysLeft: number;
   /** What can still be spent today: an even share of what was left this morning, less what today took. Unpaid bills due by the end of this month (late ones too) are set aside first. Never below 0. */
   safeToday: number;
+  /** Everyday spending today: a bill paid today was set aside, so it isn't counted here. */
   spentToday: number;
   /** Share of the budget an even pace would have used by the end of today (0..1). */
   paceShare: number;
@@ -117,7 +119,7 @@ export type BudgetStatus = {
 
 export function budgetStatus(
   budget: number,
-  { spent, spentToday, spentOnBills = 0 }: { spent: number; spentToday: number; spentOnBills?: number },
+  { spent, spentToday: allToday, spentOnBills = 0, spentTodayOnBills = 0 }: { spent: number; spentToday: number; spentOnBills?: number; spentTodayOnBills?: number },
   today: LocalDay,
   startDay: number,
   billsDue: number,
@@ -130,6 +132,8 @@ export function budgetStatus(
   // Bills are paid once, not day by day: the pace compares everyday spending with what the bills leave of the budget,
   // so paying a bill that was set aside doesn't change the verdict.
   const expected = (budget - spentOnBills - billsDue) * paceShare;
+  // A bill paid today was set aside already: only everyday spending comes off today's share.
+  const spentToday = allToday - spentTodayOnBills;
   return {
     budget,
     spent,

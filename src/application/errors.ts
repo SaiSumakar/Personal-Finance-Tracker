@@ -12,6 +12,16 @@ export class ValidationError extends Error {
   }
 }
 
+/** A new entry would use an archived account or category. Screens offer to unarchive it and try again. */
+export class ArchivedError extends ValidationError {
+  readonly item: { kind: "account" | "category"; id: string; name: string };
+  constructor(field: string, item: ArchivedError["item"]) {
+    super(`${item.name} is archived.`, { [field]: `${item.name} is archived.` });
+    this.name = "ArchivedError";
+    this.item = item;
+  }
+}
+
 export class NotFoundError extends Error {
   constructor(message: string) {
     super(message);

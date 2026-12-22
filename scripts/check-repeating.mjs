@@ -90,10 +90,11 @@ const now = r.comingUp(all, [], "2026-12-21");
 assert.deepEqual(now.items.map((i) => [i.payment.id, i.due, i.more]), [["rent", "2026-12-21", 0], ["salary", "2027-01-01", 0], ["netflix", "2027-01-05", 0]]);
 assert.equal(now.toPay, 15_649_00);
 const late = r.comingUp([rent], [], "2027-02-25");
-assert.deepEqual([late.items[0].due, late.items[0].more, late.toPay], ["2026-12-21", 2, 60_000_00], "three late and one ahead");
+assert.deepEqual([late.items[0].due, late.items[0].more, late.late, late.toPay], ["2026-12-21", 2, 45_000_00, 15_000_00], "three late and one ahead, counted apart");
 assert.deepEqual(r.comingUp([rent], [paid("2026-12-21")], "2026-12-21").items.map((i) => i.due), [], "paid; the next is 31 days off");
 assert.equal(r.comingUp([{ ...rent, start: "2026-11-01", nextDue: "2026-11-01" }], [], "2026-11-01").toPay, 15_000_00, "30 days, today included: one rent");
-assert.deepEqual(r.comingUp([], [], "2026-12-21"), { items: [], toPay: 0 });
+assert.deepEqual(r.comingUp([], [], "2026-12-21"), { items: [], toPay: 0, late: 0 });
+assert.equal(now.late, 0, "due today is not late");
 
 // Still due by the end of this budget month: late ones from earlier months count too
 const december = { start: "2026-12-01", end: "2027-01-01" };

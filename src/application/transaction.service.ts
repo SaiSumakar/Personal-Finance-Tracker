@@ -1,5 +1,5 @@
 import { splitByMonth, UNRECORDED_ID } from "@/domain/catch-up";
-import { addDays, type LocalDay } from "@/domain/dates";
+import { addDays, toLocalDay, type LocalDay } from "@/domain/dates";
 import type { Transaction, TransactionFilter } from "@/domain/entities/transaction";
 import type { HistoryItem } from "@/domain/quick-entry";
 import { linkFor, type Link } from "@/domain/repeating";
@@ -116,6 +116,13 @@ export class TransactionService {
 
   /** Undo for takeFromUnrecorded. */
   async undoTake({ added, originals }: Taken): Promise<void> {
+    // `apply` runs with foreign keys off, so what the rows point at must still exist.
+    if (originals.some((o) => o.categoryId === UNRECORDED_ID)) await this.ensureUnrecorded();
+    for (const { accountId, categoryId } of originals) {
+      const account = await storage(() => this.references.accounts.getById(accountId), "Couldn't check the account.");
+      const category = categoryId && (await storage(() => this.references.categories.getById(categoryId), "Couldn't check the category."));
+      if (!account || (categoryId && !category)) throw new ConflictError(`That can't be undone: ${account ? "the category" : "the account"} no longer exists.`);
+    }
     await storage(
       () =>
         this.transactions.apply({
@@ -180,6 +187,12 @@ export class TransactionService {
 
   async oldestDate(): Promise<LocalDay | null> {
     return storage(() => this.transactions.oldestDate(), "Couldn't load your transactions.");
+  }
+
+  /** The day the earliest live transaction was entered: when Trace was first used (a backdated entry doesn't move it). */
+  async firstUsedDay(): Promise<LocalDay | null> {
+    const at = await storage(() => this.transactions.firstEntered(), "Couldn't load your transactions.");
+    return at ? toLocalDay(at) : null;
   }
 
   /** Adds each entry's link: the one chosen, or the one it clearly is. */

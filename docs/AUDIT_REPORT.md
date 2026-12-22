@@ -53,7 +53,7 @@ Nothing I found is Critical or High. I found 4 Medium and 9 Low issues. The core
 - **Reproduction (confirmed):** The body text was "You kept -151% of your income last month, down from 89%."
 - **Fix:** Use the FlowChart wording ("You spent X% more than came in"). That wording is correct at `FlowChart.tsx:395`.
 
-### 7. Low: Detected payments in Catch up drift off by one to two days
+### ✅ DONE · 7. Low: Detected payments in Catch up drift off by one to two days
 - **Where:** `src/domain/insights.ts:146` (`duePayments`). It steps `last + k×gap` with a rounded average gap.
 - **Reproduction (confirmed):** Rent on 31 Aug, 30 Sep, 31 Oct, 30 Nov. The predicted dates are 30 Dec, 29 Jan, 28 Feb, 30 Mar. The true month-end dates are 31 Dec, 31 Jan, 28 Feb, 31 Mar. The path is `repeating.service.fellDue`, for untracked suggestions only. Tracked payments use the exact series.
 - **Fix:** For monthly chains, step by calendar month (clamped) instead of by a fixed number of days.
@@ -67,7 +67,7 @@ Nothing I found is Critical or High. I found 4 Medium and 9 Low issues. The core
 - **By reading:** The field cleans on every keystroke. Typing "1,500" one key at a time becomes "1." then "1.5", and ends as "1.50" (₹1.50 instead of ₹1,500).
 - **Impact:** The wrong value is visible in the field, so it is Low. It is a risk for people who use a comma as a separator.
 
-### 9. Low: `minorToInput` returns garbage for negative input
+### ✅ DONE · 9. Low: `minorToInput` returns garbage for negative input
 - **Where:** `src/domain/money.ts:52-55`.
 - **Reproduction (confirmed):** `minorToInput(-5)` returns `"0.-5"`, and `minorToInput(-125050)` returns `"-1250.-50"`.
 - **Status:** Latent. The current callers pass `Math.abs` or positive values.
@@ -155,7 +155,7 @@ Each finding says CONFIRMED (I ran code), READ (by reading only) or SUSPECTED.
 
 ## Medium
 
-### M1. Undo of "sorted out unrecorded money" can leave rows pointing at a deleted category, and the phone's own backup then fails to restore
+### ✅ DONE · M1. Undo of "sorted out unrecorded money" can leave rows pointing at a deleted category, and the phone's own backup then fails to restore
 - **Where:** `src/application/transaction.service.ts:116-125` (`undoTake`) writing through `src/infrastructure/database/repositories/sqlite-transaction.repository.ts:42-52` (`apply`, which runs in an exclusive transaction with foreign keys off).
 - **Repro (CONFIRMED, `t7.mjs`):**
   1. `recordUnrecorded` ₹50 in account Cash.
@@ -169,7 +169,7 @@ Each finding says CONFIRMED (I ran code), READ (by reading only) or SUSPECTED.
 - **Impact:** The user's own export becomes unrestorable. The window is the snackbar lifetime, so it is rare, but the result is silent corruption of backups.
 - **Fix:** In `undoTake`, call `ensureUnrecorded()` and `checkReferences` before `apply`. More generally, have `apply` verify the foreign keys of rows it re-adds, because foreign keys are off inside exclusive transactions.
 
-### M2. Merging a category silently deletes its budget
+### ✅ DONE (warning shown before the merge) · M2. Merging a category silently deletes its budget
 - **Where:** `src/infrastructure/database/repositories/sqlite-category.repository.ts:60-62`. It is only explained in a code comment. The dialog at `CategoryFormScreen.tsx:162-168` says "Everything … moves", with no mention of budgets.
 - **Repro (CONFIRMED, `t5.mjs`):** Fuel has a budget of ₹7.77. Merge Fuel into Transport, which has no budget. The budget list afterwards contains neither.
 - **Actual:** Fuel's budget is gone. Transport gets none, even though it now holds Fuel's spending.
@@ -251,7 +251,7 @@ The row jumps to the top of its day, because the list sorts by `date, createdAt,
 ### L10. Replace drops `ignoredRepeats` and `catchUpDraft` (CONFIRMED, `t3.mjs`)
 These are deliberately left out of backups (documented for `ignoredRepeats`). After a restore, repeating suggestions you refused or deleted may come back, and a catch-up draft is lost.
 
-### L11. Unrecorded money is split using the cycle start day in force at save time (READ, `src/domain/catch-up.ts:175-188`)
+### ⏸ LEFT AS IS (owner's decision: the split is right when saved; it only drifts if the month start day changes later) · L11. Unrecorded money is split using the cycle start day in force at save time (READ, `src/domain/catch-up.ts:175-188`)
 If the month start day is changed later, the stored dates (the last day of the old budget month) fall into a different month, so the per-month fairness no longer holds.
 
 ### ✅ DONE · L12. Balance check on a card in credit cannot be entered correctly (READ, `src/features/catch-up/components/BalanceCheck.tsx:238-241`)
@@ -351,7 +351,7 @@ I read every line of src/features/{entry,activity,catch-up,repeating,ledger,home
 - **Impact:** a false amber warning for roughly the first half of every cycle once rent or an EMI is paid early.
 - **Fix:** compare `spent − paid repeating bills` with the pace share of `budget − fixed bills`, or drop the `fast` state when safeToday is healthy.
 
-### 3. "Total balance" silently excludes archived accounts. Medium (deliberate, documented only in a confirm dialog)
+### ✅ DONE · 3. "Total balance" silently excludes archived accounts. Medium (deliberate, documented only in a confirm dialog)
 - **Where:** HomeScreen.tsx:43 (`accountService.list()` is active-only), BalanceHeader.tsx:42, AccountsSheet. The dialog text is at AccountFormScreen.tsx:190.
 - **Repro (t3):** Cash ₹1,000 plus Bank ₹49,000, then archive Bank. Home total drops from ₹50,000 to ₹1,000. The same user sees ₹49,000 under Archived on the Accounts screen.
 - **Impact:** the headline figure is not "all my money", with no label on Home saying archived accounts are left out. The user is only told once, at archive time.
@@ -374,7 +374,7 @@ I read every line of src/features/{entry,activity,catch-up,repeating,ledger,home
 - **Fix:** disable the tap on "Other", or pass the grouped category ids (the Activity link accepts one id today, so extend it).
 - **Verified by:** CONFIRMED (read).
 
-### 6. Categories can be merged INTO "Unrecorded", and merging silently drops the merged category's budget. Medium (merge into Unrecorded) / Low (budget)
+### ✅ DONE · 6. Categories can be merged INTO "Unrecorded", and merging silently drops the merged category's budget. Medium (merge into Unrecorded) / Low (budget)
 - **Where:** CategoryFormScreen.tsx:73-90 (siblings include Unrecorded). category.service.ts:67-72 has no guard. sqlite-category.repository.ts:62 deletes the budget.
 - **Repro (t3):** merge Food (budget ₹10,000, a "Lunch" expense) into Unrecorded.
   - "Lunch ₹300" now appears in `transactionService.unrecorded()` and in Activity as "What was this?".
@@ -414,22 +414,22 @@ I read every line of src/features/{entry,activity,catch-up,repeating,ledger,home
 - **Impact:** with balances hidden "for public use", "Deleted ₹…", "₹X still unrecorded" and "₹X · Food" are shown in clear.
 - **Fix:** use `useMoney` or the `shown()` helper from repeating/actions.ts:70.
 
-### 12. A too-large amount gets the wrong message. Low
+### ✅ DONE · 12. A too-large amount gets the wrong message. Low
 - **Where:** EntrySheet.tsx:232-234 maps any null `parseMoney` to "Enter an amount more than zero." `cleanAmountInput` allows 13 digits (quick-entry.ts:123) but `MAX_AMOUNT` is ₹1,000,000,000,000 (money.ts:48).
 - **Repro (t4):** 5000000000000 gives `parseMoney` null, so the user is told to enter an amount above zero. 1000000000001 is also null.
 - **Fix:** say "That amount is too large" when the text is non-empty, parses as a number, and exceeds `MAX_AMOUNT`.
 
-### 13. Stale after midnight and month rollover. Low
+### ✅ DONE · 13. Stale after midnight and month rollover. Low
 - **Where:** `today()` is computed inside each query. _layout.tsx:32-36 refreshes only on `AppState` "active". use-period-filters.ts:234 fixes the Activity and Insights range at mount.
 - **Impact:** a screen left open in the foreground past midnight keeps yesterday's "today" (safe to spend, Coming up, Due today) until the next write or resume. Activity and Insights opened in a past month keep showing that period, labelled correctly, but not the new current one.
 - **Fix:** a timer at local midnight that bumps the ledger.
 
-### 14. Snackbar after Paid says "Next on <date>" even when that date is already late. Low
+### ✅ DONE · 14. Snackbar after Paid says "Next on <date>" even when that date is already late. Low
 - **Where:** repeating/actions.ts:109. `next = firstOpen(...)` is the oldest still-open date.
 - **Impact:** with several late weekly payments it can read "Next on 5 Nov" in the past.
 - **Fix:** say "Still 2 late" or "Next due" when the date is before today.
 
-### 15. "to pay in the next 30 days" includes overdue amounts. Low
+### ✅ DONE · 15. "to pay in the next 30 days" includes overdue amounts. Low
 - **Where:** ComingUpCard.tsx:64, with `toPay` summed at repeating.ts:128.
 - **Fix:** label "₹X due or coming up".
 
@@ -471,32 +471,32 @@ Risk: findings 1 to 5 change figures the user relies on daily. Findings 9 and 16
 
 Found in a second review after the two fix rounds: re-checking every finding above against the code, plus a fresh pass for issues the report didn't have. "Ran" means the real code was executed; "read" means traced in the code only. Nothing in the app was changed in this review.
 
-### N1. Medium: Safe to spend drops to ₹0 on the day a set-aside bill is paid
+### ✅ DONE · N1. Medium: Safe to spend drops to ₹0 on the day a set-aside bill is paid
 - **Where:** `src/domain/summary.ts` `budgetStatus` (`safeToday`).
 - **Repro (ran):** budget ₹30,000, ₹5,000 spent, ₹10,000 rent due today, 10 Dec. Before paying: ₹681.81 a day. After paying the rent today, with nothing else spent: ₹0. Next day: ₹714.28.
 - **Why:** `floor((left + spentToday − billsDue) / daysLeft) − spentToday` adds the rent back to the pool, then takes all of it off again as "spent today".
 - **Impact:** the main Home figure reads ₹0 on every bill day.
 - **Fix:** subtract only today's non-bill spending (`pace` already separates `spentOnBills`; add today's bill part).
 
-### N2. Medium: Paid fails for a repeating payment whose account or category was archived, and the bill still counts as due
+### ✅ DONE (archived items stay allowed; using one asks to unarchive it) · N2. Medium: Paid fails for a repeating payment whose account or category was archived, and the bill still counts as due
 - **Where:** `src/application/repeating.service.ts` `pay` calls `checkReferences(..., null)`; `src/application/references.ts`.
 - **Repro (ran):** a monthly ₹649 payment from "Old bank"; archive "Old bank" (allowed, no warning). Coming up and Safe to spend still count it; Paid throws "Old bank is archived." The same happens with an archived category, which the Pay sheet can't change.
 - **Impact:** the one-tap Paid button fails every time, and the bill keeps lowering Safe to spend until it is skipped or the payment is edited.
 - **Fix:** warn or refuse when archiving an account or category that an active repeating payment uses (`hasRepeating` exists), or let `pay` accept the payment's own references like an edit does.
 
-### N3. Medium: A backup is refused whole if any transaction is dated after the restoring phone's today
+### ✅ DONE · N3. Medium: A backup is refused whole if any transaction is dated after the restoring phone's today
 - **Where:** `src/domain/backup.ts` (`pastDay` in the transaction schema).
 - **Repro (ran):** a file with one transaction dated a day ahead gives "The backup is damaged: Dated in the future". Happens with a clock or timezone ahead at export, travel, or rows saved while the clock was wrong.
 - **Impact:** the person's own backup can't be restored, and the message says "damaged".
 - **Fix:** accept any valid date on restore (or allow a day or two of slack, or clamp and warn); keep the future-date rule for new entries.
 
-### N4. Medium: An export isn't checked, so the app can write a backup it will later refuse
+### ✅ DONE · N4. Medium: An export isn't checked, so the app can write a backup it will later refuse
 - **Where:** `src/application/backup.service.ts` `export`.
 - **Repro (ran):** rows from before the latest fixes (a budget on an income category, a future-dated transaction) are exported without complaint; restoring that file fails with "a budget is on an income category" or "Dated in the future".
 - **Impact:** false assurance; found only at restore time.
 - **Fix:** run `parseBackup` on the export text before writing it, and repair such rows at startup.
 
-### N5. Low: A backdated entry brings back the "catch up on 59 days" prompt for a new user
+### ✅ DONE · N5. Low: A backdated entry brings back the "catch up on 59 days" prompt for a new user
 - **Where:** `src/domain/catch-up.ts` `missedDays` (`hasOlder`); `src/features/catch-up/missed.ts`.
 - **Repro (ran):** day 2 of use, one entry yesterday plus one backdated more than 60 days: `{ first: 23 Oct, last: 20 Dec, count: 59, long: true }`.
 - **Impact:** the A2 fix doesn't cover a backdated first entry.
@@ -518,7 +518,7 @@ Found in a second review after the two fix rounds: re-checking every finding abo
 - **Repro (ran):** `merge("unrecorded", food)` turns unplaced money into ordinary Food spending, and the "sort out" list empties.
 - **Fix:** refuse Unrecorded as a merge source (related to C6, which is the other direction).
 
-### N9. Low: A budget on an archived category can't be seen or removed
+### ✅ DONE · N9. Low: A budget on an archived category can't be seen or removed
 - **Where:** `src/features/budgets/screens/BudgetsScreen.tsx` (lists active expense categories only).
 - **Repro (ran):** set a ₹2,000 budget, archive the category: the Budgets screen no longer shows it, but it still applies and can still show "Over budget".
 - **Fix:** list budgets on archived categories too, or drop the budget when archiving (with a note).
@@ -532,16 +532,16 @@ Found in a second review after the two fix rounds: re-checking every finding abo
 - **Where:** `src/features/catch-up/components/BalanceCheck.tsx` (no negative amounts; the In credit / owed handling covers cards and loans only).
 - **Impact:** a real −₹300 can't be entered; typing 0 says "₹300 more than Trace has". (verified by reading)
 
-### N12. Low: Rounded "kept" percentages contradict the sentence
+### ✅ DONE · N12. Low: Rounded "kept" percentages contradict the sentence
 - **Where:** `src/features/insights/components/FlowChart.tsx`; `percent` in `src/domain/insights.ts`.
 - **Repro (ran):** income ₹1,00,000, spent ₹99,800 → "You kept 0%"; spent ₹100 → "kept 100%"; spent ₹1,00,200 → "spent 0% more".
 - **Fix:** show "under 1%" and don't round up to 100%.
 
-### N13. Low: "Add what's missing" brings back things deleted since the backup
+### ✅ DONE · N13. Low: "Add what's missing" brings back things deleted since the backup
 - **Where:** `planMerge` in `src/domain/backup.ts` (skips by id only).
 - **Impact:** transactions deleted after the backup (past the one-day window), stopped repeating payments and removed accounts come back; a stopped payment returns with its old next date and shows as Late. The summary only says "Added N". (verified by reading)
 
-### N14. Low: The "Where it went" card on Home shows a loading placeholder forever if its data fails to load
+### ✅ DONE · N14. Low: The "Where it went" card on Home shows a loading placeholder forever if its data fails to load
 - **Where:** `src/features/home/components/WhereItWentCard.tsx` (draws the skeleton whenever there are no rows; never reads `error`).
 - **Impact:** the C9 fix covered the rest of Home but not this card. (verified by reading)
 
@@ -549,6 +549,6 @@ Found in a second review after the two fix rounds: re-checking every finding abo
 - **Repro (ran):** `parseMoney("1,2,3")` is ₹123 and `"1,234,56"` is ₹1,23,456 (bad grouping accepted, not refused); `cleanAmountInput("1.234.567,50")` becomes "1.23" (visible in the field).
 - **Fix:** accept commas only in real thousand / lakh groups; otherwise refuse.
 
-### N16. Low: Leftover of the Replace warning (L2/C8)
+### ✅ DONE · N16. Low: Leftover of the Replace warning (L2/C8)
 - **Where:** `src/features/backup/screens/BackupScreen.tsx`.
 - **Impact:** the Replace button is styled as dangerous, and "Export a backup first" is shown, only when the phone has transactions; a phone with accounts, budgets or repeating payments but no transactions gets the mild style. The confirm dialog's button is still marked destructive. (verified by reading)

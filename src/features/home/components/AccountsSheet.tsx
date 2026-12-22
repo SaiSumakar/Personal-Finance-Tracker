@@ -34,8 +34,8 @@ export function AccountsSheet({ accounts, open, onClose }: { accounts: AccountWi
           <ListRow
             key={a.id}
             title={a.name}
-            subtitle={isBelowZero(a) ? "Check this" : undefined}
-            warning={isBelowZero(a)}
+            subtitle={a.archivedAt ? "Archived" : isBelowZero(a) ? "Check this" : undefined}
+            warning={!a.archivedAt && isBelowZero(a)}
             left={<Dot color={paletteColor(colors, a.colorIndex)} size={12} />}
             right={<Amount value={sign * a.balance} style={strong} />}
             chevron={false}

@@ -96,4 +96,17 @@ await accounts.delete(wallet.id);
 assert.equal(ds.client.prepare("SELECT COUNT(*) AS n FROM transactions WHERE id = ?").get(gone.id).n, 0);
 assert.deepEqual(ds.client.prepare("PRAGMA foreign_key_check").all(), []);
 
+// First use is when the earliest live entry was entered, not its date: a backdated entry doesn't move it (N5)
+{
+  const { toLocalDay } = await import("@/domain/dates");
+  const fresh = createTestDataSource();
+  await seedOnce(fresh);
+  const t = new TransactionService({ transactions: new SQLiteTransactionRepository(fresh), accounts: new SQLiteAccountRepository(fresh), categories: new SQLiteCategoryRepository(fresh), repeating: new SQLiteRepeatingRepository(fresh) });
+  assert.equal(await t.firstUsedDay(), null);
+  const [acc] = await new SQLiteAccountRepository(fresh).list();
+  const [cat] = await new SQLiteCategoryRepository(fresh).list({ kind: "expense" });
+  await t.create(entry(100, { date: "2026-03-01", accountId: acc.id, categoryId: cat.id }));
+  assert.deepEqual([await t.oldestDate(), await t.firstUsedDay()], ["2026-03-01", toLocalDay(new Date())]);
+}
+
 console.log("check-soft-delete: ok");

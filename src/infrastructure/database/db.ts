@@ -4,6 +4,7 @@ import { drizzle } from "drizzle-orm/expo-sqlite";
 import { migrate } from "drizzle-orm/expo-sqlite/migrator";
 
 import type { DataSource, Db } from "./data-source";
+import { REPAIRS } from "./repair";
 import migrations from "./migrations/migrations";
 
 export const DATABASE_NAME = "trace.db";
@@ -26,11 +27,7 @@ export function initializeDatabase(): Promise<SQLite.SQLiteDatabase> {
     `);
 
     await migrate(drizzle(opened), migrations);
-    // Earlier category merges could leave a budget behind for a deleted category, which made
-    // backups unrestorable. Cheap to repeat; a no-op once clean.
-    await opened.execAsync(
-      "DELETE FROM budgets WHERE category_id IS NOT NULL AND category_id NOT IN (SELECT id FROM categories);",
-    );
+    await opened.execAsync(REPAIRS);
 
     connection = opened;
     return opened;

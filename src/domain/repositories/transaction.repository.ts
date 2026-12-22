@@ -26,4 +26,6 @@ export interface TransactionRepository {
   list(filter?: TransactionFilter): Promise<Transaction[]>;
   /** Date of the earliest transaction, or null when there are none. */
   oldestDate(): Promise<string | null>;
+  /** When the earliest live transaction was entered (not dated): roughly when the app was first used. Null when there are none. */
+  firstEntered(): Promise<Date | null>;
 }

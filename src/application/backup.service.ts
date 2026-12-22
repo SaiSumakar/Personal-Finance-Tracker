@@ -1,4 +1,5 @@
-import { BACKUP_FORMAT, BACKUP_VERSION, MAX_BACKUP_BYTES, backupCounts, parseBackup, planMerge, type BackupFile } from "@/domain/backup";
+import { BACKUP_FORMAT, BACKUP_VERSION, MAX_BACKUP_BYTES, backupCounts, hasOwnData, parseBackup, planMerge, type BackupFile } from "@/domain/backup";
+import { today } from "@/domain/dates";
 import type { BackupRepository } from "@/domain/repositories/backup.repository";
 
 import { RepositoryError, storage, ValidationError } from "./errors";
@@ -12,12 +13,16 @@ const NOT_BACKED_UP = ["catchUpDraft", "ignoredRepeats"];
 export type BackupPreview = {
   file: BackupFile;
   counts: ReturnType<typeof backupCounts>;
-  /** This phone already has transactions, so "replace" would lose them. */
-  hereHasTransactions: boolean;
+  /** This phone has something the person made (not just the starter data), so "replace" would lose it. */
+  hereHasData: boolean;
+  /** What "add what's missing" would add, including anything deleted here since the backup. */
+  willAdd: ReturnType<typeof backupCounts>;
   /** What is on this phone now: all of it goes in a replace. */
   here: ReturnType<typeof backupCounts>;
   /** Accounts here whose balance a merge would change, and by how much. */
   balanceChanges: { name: string; by: number }[];
+  /** Transactions in the file dated after today on this phone (a clock or time zone that was ahead). */
+  futureDated: number;
 };
 
 export class BackupService {
@@ -32,6 +37,12 @@ export class BackupService {
     const settings = data.settings.filter((s) => !NOT_BACKED_UP.includes(s.key));
     const text = JSON.stringify({ format: BACKUP_FORMAT, version: BACKUP_VERSION, exportedAt: now, data: { ...data, settings } }, null, 1);
     if (new TextEncoder().encode(text).length > maxBytes) throw new ValidationError("Your data is too large to export as one backup file.");
+    // A file is only worth saving if it can be restored: check it the way a restore will.
+    try {
+      parseBackup(text);
+    } catch (error) {
+      throw new RepositoryError(`Couldn't make a backup that can be restored. ${error instanceof Error ? error.message : ""}`.trim(), error);
+    }
     return { text, counts: backupCounts(data) };
   }
 
@@ -55,11 +66,12 @@ export class BackupService {
     }
     const here = await storage(() => this.backups.readAll(), "Couldn't read your current data.");
     const accountsHere = new Map(here.accounts.map((a) => [a.id, a]));
-    const balanceChanges = planMerge(here, file.data).openingBalances.map(({ id, openingBalance }) => ({
+    const plan = planMerge(here, file.data);
+    const balanceChanges = plan.openingBalances.map(({ id, openingBalance }) => ({
       name: accountsHere.get(id)!.name,
       by: openingBalance - accountsHere.get(id)!.openingBalance,
     }));
-    return { file, counts: backupCounts(file.data), hereHasTransactions: here.transactions.length > 0, here: backupCounts(here), balanceChanges };
+    return { file, counts: backupCounts(file.data), hereHasData: hasOwnData(backupCounts(here)), willAdd: backupCounts({ ...plan, settings: [] }), here: backupCounts(here), balanceChanges, futureDated: file.data.transactions.filter((t) => t.date > today()).length };
   }
 
   /** Everything on this phone becomes the backup. All or nothing. */

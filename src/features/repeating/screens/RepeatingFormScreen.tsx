@@ -11,7 +11,7 @@ import { container } from "@/di/container";
 import { UNRECORDED_ID } from "@/domain/catch-up";
 import { dayLabel, today as todayOf, type LocalDay } from "@/domain/dates";
 import type { TransactionType } from "@/domain/entities/transaction";
-import { minorToInput, parseMoney } from "@/domain/money";
+import { amountError, minorToInput, parseMoney } from "@/domain/money";
 import { repeatLabel } from "@/domain/repeating";
 import { useLedgerQuery } from "@/features/ledger/ledger.store";
 import { useRefs, withoutArchived } from "@/features/ledger/use-refs";
@@ -72,7 +72,7 @@ function RepeatingForm({ editing, refs }: { editing: RepeatingItem | null; refs:
 
   const save = () => {
     const minor = parseMoney(amount);
-    if (!minor) return setErrors({ amount: "Enter an amount like 649 or 649.50." });
+    if (!minor) return setErrors({ amount: amountError(amount, "Enter an amount like 649 or 649.50.") });
     // Dates left alone keep counting from the first one, so the 31st stays the 31st.
     const sameDates = editing && next === editing.due && rhythm.unit === editing.payment.unit && rhythm.every === editing.payment.every;
     const input = {

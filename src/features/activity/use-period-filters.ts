@@ -22,6 +22,12 @@ export function usePeriodFilters(initial: Partial<ActivityLink> = {}) {
     setRangeStartDay(startDay);
     setRange(periodRange(period, inRange(today(), range) ? today() : range.start, startDay));
   }
+  // A new day: a period that was the current one moves to the new current one; a past one stays.
+  const [seenToday, setSeenToday] = useState(today);
+  if (today() !== seenToday) {
+    setSeenToday(today());
+    if (inRange(seenToday, range)) setRange(periodRange(period, today(), startDay));
+  }
   const [accountIds, setAccountIds] = useState<string[]>(initial.accountIds ?? []);
   const [categoryIds, setCategoryIds] = useState<string[]>(initial.categoryId ? [initial.categoryId] : []);
   const [showFilters, setShowFilters] = useState(false);

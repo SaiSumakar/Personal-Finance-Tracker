@@ -68,4 +68,10 @@ assert.deepEqual(unrecordedFor(left, "bank", "2026-11-20").map((u) => u.id), ["n
 assert.deepEqual(unrecordedFor(left, "bank", "2026-12-20"), [], "bought after the check");
 assert.deepEqual(unrecordedFor(left, "card", "2026-12-05"), []);
 
+// A backdated entry doesn't mean Trace was used before the window (N5): the first-use day decides
+const { findMissed } = await import("@/features/catch-up/missed");
+const yesterday = [entry("2026-12-19", "2026-12-19")];
+assert.equal(findMissed(yesterday, "2026-12-19", today, null), null, "started yesterday: nothing to catch up");
+assert.deepEqual(findMissed(yesterday, "2026-08-01", today, null)?.last, "2026-12-18", "used since August: the gap shows");
+
 console.log("check-catch-up: ok");

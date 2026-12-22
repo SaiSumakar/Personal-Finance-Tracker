@@ -29,10 +29,30 @@ export default function RootLayout() {
 
   useEffect(start, [start]);
 
-  // Screens work out "today" when they load, so reload when the app comes back (e.g. the next morning).
+  // Screens work out "today" when they load, so reload when the app comes back and at each local midnight.
   useEffect(() => {
-    const subscription = AppState.addEventListener("change", (state) => state === "active" && bumpLedger());
-    return () => subscription.remove();
+    let timer: ReturnType<typeof setTimeout>;
+    const armMidnight = () => {
+      clearTimeout(timer);
+      const now = new Date();
+      // A second past midnight, so the timer can't fire on the old day.
+      const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime() + 1000;
+      timer = setTimeout(() => {
+        bumpLedger();
+        armMidnight();
+      }, midnight - now.getTime());
+    };
+    armMidnight();
+    // A phone asleep past midnight misses the timer: resuming reloads and sets it again.
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state !== "active") return;
+      bumpLedger();
+      armMidnight();
+    });
+    return () => {
+      clearTimeout(timer);
+      subscription.remove();
+    };
   }, []);
 
   const retry = () => {

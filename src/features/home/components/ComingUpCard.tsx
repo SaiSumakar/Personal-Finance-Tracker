@@ -27,10 +27,10 @@ function when({ due, more }: Due, today: LocalDay): string {
   return `In ${days} days`;
 }
 
-type Props = { items: Due[]; toPay: number; today: LocalDay; /** Suggestions, at the foot of the card. */ children?: ReactNode };
+type Props = { items: Due[]; toPay: number; late: number; today: LocalDay; /** Suggestions, at the foot of the card. */ children?: ReactNode };
 
 /** Repeating payments due in the next 30 days. Paid or Skip settles one that is due; a tap on a row changes the details first. */
-export function ComingUpCard({ items, toPay, today, children }: Props) {
+export function ComingUpCard({ items, toPay, late, today, children }: Props) {
   const colors = useColors();
   const money = useMoney();
   // One settle at a time, until the list has caught up: a double tap can't settle the next date too.
@@ -57,11 +57,12 @@ export function ComingUpCard({ items, toPay, today, children }: Props) {
   const dueCount = items.filter((i) => i.due <= today).length;
   const now = items.slice(0, dueCount);
   const later = items.slice(dueCount, Math.max(MAX_ROWS, dueCount));
+  const total = [late > 0 && `${money(late)} late`, toPay > 0 && `${money(toPay)} in the next 30 days`].filter(Boolean).join(" · ");
   const divider = <View style={[styles.divider, { backgroundColor: colors.line }]} />;
 
   return (
     <Card title="Coming up" action={<AllLink />}>
-      {toPay > 0 && <Text style={[type.label, styles.total, { color: colors.inkMuted }]}>{money(toPay)} to pay in the next 30 days</Text>}
+      {total && <Text style={[type.label, styles.total, { color: colors.inkMuted }]}>{total}</Text>}
       {now.length > 0 && (
         <View style={styles.list}>
           {now.map((item) => {

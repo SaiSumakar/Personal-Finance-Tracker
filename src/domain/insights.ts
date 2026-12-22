@@ -8,7 +8,7 @@ import { addDays, cycleSoFar, daysBetween, fromLocalDay, inRange, previousCycles
 import type { Repeat } from "./entities/repeating";
 import { noteKey as normalNote, type Transaction } from "./entities/transaction";
 import { formatMoney } from "./money";
-import { monthlyCost, type Bill } from "./repeating";
+import { monthlyCost, nextAfter, type Bill } from "./repeating";
 import { sumOf } from "./summary";
 
 type Tx = Pick<Transaction, "type" | "amount" | "categoryId" | "date" | "note"> & { accountId?: string; repeatingId?: string | null; createdAt?: Date };
@@ -59,7 +59,12 @@ const SAVINGS_MIN_CHANGE = 0.05;
 
 const spend = (txs: Tx[], range: DayRange, categoryId?: string) => sumOf(txs, "expense", range, categoryId);
 const shortDate = (day: LocalDay) => format(fromLocalDay(day), "d MMM");
-const percent = (ratio: number) => `${Math.round(ratio * 100)}%`;
+/** A share as a whole percent that never contradicts the amount: not 0% for something, not 100% unless exact. */
+export function percent(ratio: number): string {
+  const whole = Math.round(ratio * 100);
+  if (ratio > 0 && whole < 1) return "less than 1%";
+  return `${ratio < 1 ? Math.min(whole, 99) : whole}%`;
+}
 
 const noteKey = (t: Tx) => (t.type === "expense" && t.categoryId !== UNRECORDED_ID ? normalNote(t.note) || undefined : undefined);
 
@@ -70,7 +75,8 @@ type Recurring = {
   amount: number;
   categoryId: string | null;
   accountId?: string;
-  /** The latest payment's day. */
+  /** The chain's first and latest payment days. */
+  first: LocalDay;
   last: LocalDay;
   /** Average days between the payments in the chain. */
   gap: number;
@@ -107,6 +113,7 @@ function findRecurring(txs: Tx[]): Recurring[] {
         amount: latest.amount,
         categoryId: latest.categoryId,
         accountId: latest.accountId,
+        first: sorted[first].date,
         last: latest.date,
         every28: sorted.slice(first + 1).every((t, i) => Math.abs(daysBetween(sorted[first + i].date, t.date) - 28) <= 1),
         gap: Math.round(daysBetween(sorted[first].date, latest.date) / (chain - 1)),
@@ -145,7 +152,9 @@ export function duePayments(txs: Tx[], range: DayRange): (Upcoming & { accountId
   return findRecurring(txs)
     .flatMap((r) => {
       const due: LocalDay[] = [];
-      for (let day = addDays(r.last, r.gap); day < range.end; day = addDays(day, r.gap)) if (day >= range.start) due.push(day);
+      // Monthly steps follow the calendar from the chain's first day, so month ends don't drift.
+      const next = (day: LocalDay) => (r.every28 ? addDays(day, r.gap) : nextAfter({ unit: "month", every: 1, start: r.first }, day));
+      for (let day = next(r.last); day < range.end; day = next(day)) if (day >= range.start) due.push(day);
       return due.map((day) => ({ name: r.name, amount: r.amount, categoryId: r.categoryId, accountId: r.accountId, due: day }));
     })
     .sort((a, b) => (a.due < b.due ? -1 : 1));

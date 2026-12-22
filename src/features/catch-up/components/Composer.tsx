@@ -3,7 +3,7 @@ import { StyleSheet, Text, TextInput, View } from "react-native";
 
 import { Chip, useInputColors } from "@/components/controls";
 import type { Category } from "@/domain/entities/category";
-import { minorToInput, parseMoney } from "@/domain/money";
+import { amountError, minorToInput, parseMoney } from "@/domain/money";
 import { cleanAmountInput } from "@/domain/quick-entry";
 import { card, paletteColor, spacing, tabular, touchTarget, type, useColors } from "@/theme";
 
@@ -44,7 +44,7 @@ export function Composer({ categories, hint, onAdd, onPending, max, children }: 
 
   const add = (categoryId: string) => {
     const amount = parseMoney(text);
-    if (!amount) return setError(text ? "Enter an amount more than zero." : "Enter an amount first.");
+    if (!amount) return setError(text ? amountError(text, "Enter an amount more than zero.") : "Enter an amount first.");
     if (max && amount > max.amount) return setError(max.error);
     onAdd({ amount, categoryId, note: note.trim() || null });
     enter("");

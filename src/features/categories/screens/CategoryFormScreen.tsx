@@ -2,33 +2,39 @@ import { Stack } from "expo-router";
 import { useState } from "react";
 import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
 
+import { useMoney } from "@/components/Amount";
 import { ColorPicker } from "@/components/ColorPicker";
 import { Button, Chip, Field, Segmented, TextField } from "@/components/controls";
 import { container } from "@/di/container";
+import { UNRECORDED_ID } from "@/domain/catch-up";
 import type { Category, CategoryKind } from "@/domain/entities/category";
 import { useLedgerQuery } from "@/features/ledger/ledger.store";
 import { ArchiveButton, confirmDelete, FormSkeleton, useFormAction } from "@/features/shared/form";
 import { CATEGORY_KIND_OPTIONS } from "@/features/shared/options";
 import { paletteColor, spacing, type, useColors } from "@/theme";
 
+import { mergeBudgetWarning } from "../merge-warning";
+
 /** Create (`id` = "new") or edit a category; merge it into another. */
 export function CategoryFormScreen({ id, kind }: { id: string; kind?: CategoryKind }) {
   const isNew = id === "new";
   const { data } = useLedgerQuery(async () => {
-    const { categoryService } = container();
+    const { categoryService, budgetService } = container();
     const category = isNew ? null : await categoryService.get(id);
-    const siblings = category ? (await categoryService.list({ kind: category.kind })).filter((c) => c.id !== category.id) : [];
-    return { category, siblings, canDelete: category ? await categoryService.canDelete(id) : false };
+    // Nothing can be merged into Unrecorded.
+    const siblings = category ? (await categoryService.list({ kind: category.kind })).filter((c) => c.id !== category.id && c.id !== UNRECORDED_ID) : [];
+    return { category, siblings, budgets: await budgetService.byCategory(), canDelete: category ? await categoryService.canDelete(id) : false };
   }, `category:${id}`);
 
   if (!data) return <FormSkeleton />;
   return <CategoryForm {...data} initialKind={kind ?? "expense"} />;
 }
 
-type FormProps = { category: Category | null; siblings: Category[]; canDelete: boolean; initialKind: CategoryKind };
+type FormProps = { category: Category | null; siblings: Category[]; budgets: Map<string | null, number>; canDelete: boolean; initialKind: CategoryKind };
 
-function CategoryForm({ category, siblings, canDelete, initialKind }: FormProps) {
+function CategoryForm({ category, siblings, budgets, canDelete, initialKind }: FormProps) {
   const colors = useColors();
+  const money = useMoney();
   const [name, setName] = useState(category?.name ?? "");
   const [kind, setKind] = useState<CategoryKind>(category?.kind ?? initialKind);
   const [colorIndex, setColorIndex] = useState(category?.colorIndex ?? 0);
@@ -44,7 +50,7 @@ function CategoryForm({ category, siblings, canDelete, initialKind }: FormProps)
   const merge = (from: Category, into: Category) =>
     Alert.alert(
       `Merge ${from.name} into ${into.name}?`,
-      `Everything in ${from.name} moves to ${into.name}, and ${from.name} is removed. This can't be undone.`,
+      `Everything in ${from.name} moves to ${into.name}, and ${from.name} is removed.${mergeBudgetWarning({ name: from.name, budget: budgets.get(from.id) }, { name: into.name, budget: budgets.get(into.id) }, money)} This can't be undone.`,
       [
         { text: "Cancel", style: "cancel", onPress: () => setMergeInto(null) },
         { text: "Merge", style: "destructive", onPress: () => void run(() => categoryService.merge(from.id, into.id), `Merged into ${into.name}`) },

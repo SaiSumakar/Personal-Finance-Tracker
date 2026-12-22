@@ -73,6 +73,7 @@ export class CategoryService {
   /** Moves every transaction and repeating payment of `fromId` into `intoId` and removes `fromId`. */
   async merge(fromId: string, intoId: string): Promise<void> {
     if (fromId === intoId) throw new ValidationError("Pick a different category to merge into.");
+    if (intoId === UNRECORDED_ID) throw new ValidationError("Nothing can be merged into Unrecorded.");
     const [from, into] = await Promise.all([this.get(fromId), this.get(intoId)]);
     if (from.kind !== into.kind) throw new ValidationError(`${into.name} is an ${into.kind} category; pick an ${from.kind} one.`);
     await storage(() => this.categories.merge(fromId, intoId), "Couldn't merge the categories.");

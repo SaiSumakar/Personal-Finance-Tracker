@@ -8,7 +8,7 @@ import { ColorPicker } from "@/components/ColorPicker";
 import { Button, Chip, Field, Segmented, TextField } from "@/components/controls";
 import { container } from "@/di/container";
 import { ACCOUNT_TYPES, type AccountType } from "@/domain/entities/account";
-import { minorToInput, parseMoney } from "@/domain/money";
+import { amountError, minorToInput, parseMoney } from "@/domain/money";
 import { belowZeroHint, isBelowZero } from "@/domain/top-up";
 import { useLedgerQuery } from "@/features/ledger/ledger.store";
 import { ArchiveButton, confirmDelete, FormSkeleton, useFormAction } from "@/features/shared/form";
@@ -49,7 +49,7 @@ function AccountForm({ account, canDelete }: { account: AccountWithBalance | nul
 
   const save = () => {
     const minor = opening.trim() === "" ? 0 : parseMoney(opening);
-    if (minor === null) return setErrors({ openingBalance: "Enter a balance like 2500 or 2500.50." });
+    if (minor === null) return setErrors({ openingBalance: amountError(opening, "Enter a balance like 2500 or 2500.50.") });
     const input = { name, type: kind, openingBalance: owed ? -minor : minor, colorIndex };
     void run(() => (account ? accountService.update(account.id, input) : accountService.create(input)), account ? "Account saved" : "Account added");
   };
@@ -86,14 +86,6 @@ function AccountForm({ account, canDelete }: { account: AccountWithBalance | nul
           noun="Account"
           run={run}
           setArchived={(archived) => accountService.setArchived(account.id, archived)}
-          ask={
-            account.balance === 0
-              ? undefined
-              : {
-                  title: `Archive ${account.name}?`,
-                  body: `${account.balance > 0 ? `It has ${money(account.balance)}` : `It is ${money(-account.balance)} below zero`}. Archived accounts don't count in your total balance, so the total will change. You can unarchive it any time.`,
-                }
-          }
         />
       )}
       {account && canDelete && (

@@ -40,17 +40,19 @@ export function HomeScreen() {
   const { data, error } = useLedgerQuery(async () => {
     const { accountService, categoryService, transactionService, budgetService, repeatingService } = container();
     const today = todayOf();
-    const [accounts, categories, window, oldest, budgets, history, bills] = await Promise.all([
-      accountService.list(),
+    const [accounts, categories, window, oldest, firstUsed, budgets, history, bills] = await Promise.all([
+      accountService.list({ includeArchived: true }),
       categoryService.list(),
       transactionService.list({ range: paceWindow(today, startDay), types: ["expense"] }),
       transactionService.oldestDate(),
+      transactionService.firstUsedDay(),
       budgetService.byCategory(),
       transactionService.history(today),
       repeatingService.billsDue(today, startDay),
     ]);
-    // Both lists leave out archived items, which can't take new entries.
-    const active = new Set([...accounts, ...categories].map((x) => x.id));
+    // Archived items can't take new entries; their money still counts in the total.
+    const open = accounts.filter((a) => !a.archivedAt);
+    const active = new Set([...open, ...categories].map((x) => x.id));
     const usable = history.filter((t) => active.has(t.accountId) && t.categoryId && active.has(t.categoryId));
     const spending = pace(window, today, startDay);
     const overall = budgets.get(null);
@@ -58,10 +60,12 @@ export function HomeScreen() {
     const week = weekRange(today);
     return {
       accounts,
+      open,
       categories,
       quick: quickCards(usable, new Date(), today),
       history,
       oldest,
+      firstUsed,
       empty: oldest === null,
       spending,
       status: overall ? budgetStatus(overall, spending, today, startDay, bills.reduce((sum, b) => sum + b.amount, 0)) : null,
@@ -70,10 +74,10 @@ export function HomeScreen() {
     };
   }, `home:${startDay}`);
 
-  const missed = data && !(snoozedTo && data.today < snoozedTo) ? findMissed(data.history, data.oldest, data.today, caughtUpTo) : null;
+  const missed = data && !(snoozedTo && data.today < snoozedTo) ? findMissed(data.history, data.firstUsed, data.today, caughtUpTo) : null;
 
   const comingUp = soon ? (
-    <ComingUpCard items={soon.items} toPay={soon.toPay} today={soon.today}>
+    <ComingUpCard items={soon.items} toPay={soon.toPay} late={soon.late} today={soon.today}>
       {soon.suggestions.length > 0 && <Suggestions suggestions={soon.suggestions} nothingTracked={soon.nothingTracked} />}
     </ComingUpCard>
   ) : (
@@ -101,7 +105,7 @@ export function HomeScreen() {
           ) : (
             <>
               {missed && <CatchUpCard missed={missed} today={data.today} />}
-              {showQuickCards && <QuickCards cards={data.quick} accounts={data.accounts} categories={data.categories} />}
+              {showQuickCards && <QuickCards cards={data.quick} accounts={data.open} categories={data.categories} />}
               <SafeToSpendCard status={data.status} />
               <WeekCard start={data.week.start} today={data.today} byDay={data.week.byDay} />
               <WhereItWentCard />

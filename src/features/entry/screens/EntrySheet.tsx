@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, t
 import { Keyboard, StyleSheet, Text, TextInput, View } from "react-native";
 
 import type { AccountWithBalance } from "@/application/account.service";
+import { ArchivedError } from "@/application/errors";
 import { Amount, useMoney } from "@/components/Amount";
 import { AmountInput } from "@/components/AmountInput";
 import { Calendar } from "@/components/Calendar";
@@ -20,7 +21,7 @@ import { addDays, dayLabel, fromLocalDay, today as todayOf, type LocalDay } from
 import type { Category } from "@/domain/entities/category";
 import type { RepeatingPayment } from "@/domain/entities/repeating";
 import type { Transaction, TransactionType } from "@/domain/entities/transaction";
-import { formatMoney, minorToInput, parseMoney } from "@/domain/money";
+import { amountError, formatMoney, minorToInput, parseMoney } from "@/domain/money";
 import { matchEntry, nextAfter, repeatLabel, type Link } from "@/domain/repeating";
 import { shortBy, topUpAmounts, topUpSource } from "@/domain/top-up";
 import { rankCategories, suggestAccount, suggestCategoryForNote, type HistoryItem } from "@/domain/quick-entry";
@@ -29,6 +30,7 @@ import { confirmTaken } from "@/features/catch-up/confirm-taken";
 import { bumpLedger, messageOf, notifyError, useLedgerQuery } from "@/features/ledger/ledger.store";
 import { useRefs, withoutArchived } from "@/features/ledger/use-refs";
 import { RepeatSheet, type Rhythm } from "@/features/repeating/components/RepeatSheet";
+import { askUnarchive } from "@/features/shared/unarchive";
 import { TRANSACTION_TYPE_OPTIONS } from "@/features/shared/options";
 import { paletteColor, radius, spacing, type, useColors } from "@/theme";
 
@@ -231,7 +233,7 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
     // What is missing may be scrolled away while the note is typed: bring it into view.
     if (!amount) {
       amountInput.current?.focus();
-      return setError(text ? "Enter an amount more than zero." : "Enter an amount first.");
+      return setError(text ? amountError(text, "Enter an amount more than zero.") : "Enter an amount first.");
     }
     if (!isTransfer && !categoryId) {
       Keyboard.dismiss();
@@ -318,8 +320,10 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
     } catch (e) {
       await alsoUndo?.().catch(() => {});
       busy.current = false;
-      setError(messageOf(e));
       setSaving(false);
+      // An archived account or category: offer to unarchive it, then save again.
+      if (e instanceof ArchivedError && (await askUnarchive(e))) return void save();
+      setError(messageOf(e));
     }
   };
 

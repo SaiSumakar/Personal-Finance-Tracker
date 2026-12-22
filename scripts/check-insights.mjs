@@ -1,7 +1,7 @@
 // Run: npm run check. A four-month fixture where every rule has something to say.
 import assert from "node:assert/strict";
 
-const { buildInsights, duePayments, insightWindow, repeatSuggestions } = await import("@/domain/insights");
+const { buildInsights, duePayments, percent, insightWindow, repeatSuggestions } = await import("@/domain/insights");
 const { cumulativeSpend } = await import("@/domain/summary");
 
 const e = (date, amount, categoryId, note = null) => ({ type: "expense", amount, categoryId, date, note });
@@ -72,7 +72,7 @@ assert.deepEqual(suggested(withNotes, "2026-12-17", ["rent"]).map(([key]) => key
 assert.deepEqual(suggested(txs, "2027-01-12"), [], "stopped coming");
 
 // Payments that fell due during a gap
-assert.deepEqual(duePayments(txs, { start: "2027-01-01", end: "2027-01-10" }).map((d) => [d.name, d.amount, d.due]), [["netflix", 649_00, "2027-01-04"]]);
+assert.deepEqual(duePayments(txs, { start: "2027-01-01", end: "2027-01-10" }).map((d) => [d.name, d.amount, d.due]), [["netflix", 649_00, "2027-01-05"]]);
 assert.equal(duePayments(txs, { start: "2027-01-01", end: "2027-02-10" }).length, 2, "two months away: two payments");
 assert.deepEqual(duePayments(txs, { start: "2026-12-10", end: "2026-12-17" }), [], "already recorded");
 
@@ -171,5 +171,16 @@ assert.equal(only([...octTx, ...novTx, ...decTx]).savings.body, "You kept 20% of
 assert.equal(only([...novTx, ...decTx]).savings.body, "You kept 20% of your income last month.");
 assert.equal(only([i("2026-11-01", 10_000_00), e("2026-11-05", 25_000_00, "food"), ...decTx]).savings.body, "You spent ₹15,000 more than you earned last month.");
 assert.equal(only([i("2026-11-02", 10_000_00), e("2026-11-05", 8_000_00, "food"), ...decTx]).savings, undefined, "data from the cycle's second day: not a full month");
+
+// Month-end rent: due dates follow the calendar, not a rounded gap of days
+const rent = ["2026-08-31", "2026-09-30", "2026-10-31", "2026-11-30"].map((d) => e(d, 20_000_00, "rent", "Flat rent"));
+assert.deepEqual(duePayments(rent, { start: "2026-12-01", end: "2027-04-01" }).map((d) => d.due), ["2026-12-31", "2027-01-31", "2027-02-28", "2027-03-31"]);
+
+// Rounded shares never contradict the amount (N12)
+assert.equal(percent(0.002), "less than 1%", "kept something: not 0%");
+assert.equal(percent(0.998), "99%", "spent a little: not 100%");
+assert.equal(percent(1), "100%");
+assert.equal(percent(0), "0%");
+assert.equal(percent(0.25), "25%");
 
 console.log("check-insights: ok");

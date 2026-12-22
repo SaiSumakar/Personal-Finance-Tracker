@@ -429,7 +429,7 @@ await fails(txs.create({ type: "expense", amount: 100, accountId: cash.id, categ
   await repeating.delete(netflix.id);
   await txs.deleteAll([linked.transaction.id]);
   await txs.deleteAll((await txs.list()).filter((t) => t.note === "Netflix").map((t) => t.id));
-  assert.deepEqual(await repeating.comingUp(day), { items: [], toPay: 0 });
+  assert.deepEqual(await repeating.comingUp(day), { items: [], toPay: 0, late: 0 });
 }
 
 // --- Budgets
@@ -454,6 +454,54 @@ await fails(txs.create({ type: "expense", amount: 100, accountId: cash.id, categ
   await fails(categories.update(gym.id, { name: "Gym fees", kind: "income", colorIndex: 0 }), ConflictError);
   await budgets.set(gym.id, null);
   assert.equal((await categories.update(gym.id, { name: "Gym fees", kind: "income", colorIndex: 0 })).kind, "income");
+}
+
+// --- Undo of "take from unrecorded" after Unrecorded was deleted: no row points at a missing category
+{
+  const snacks = await categories.create({ name: "Snacks", kind: "expense", colorIndex: 0 });
+  const [one] = await txs.recordUnrecorded([{ accountId: cash.id, amount: 50_00 }], "2027-03-01", "2027-03-01", 1);
+  const taken = await txs.takeFromUnrecorded([one.id], { ...shirt, categoryId: snacks.id, amount: 50_00, date: "2027-03-01" });
+  await categories.delete(UNRECORDED_ID);
+  await txs.undoTake(taken);
+  assert.deepEqual(ds.client.prepare("PRAGMA foreign_key_check").all(), [], "no dangling category");
+  const back = (await txs.unrecorded()).filter((x) => x.date === "2027-03-01");
+  assert.deepEqual(back.map((x) => x.amount), [50_00]);
+  assert.ok(await categories.get(UNRECORDED_ID), "Unrecorded is back");
+  await txs.deleteAll(back.map((x) => x.id));
+}
+
+// --- Nothing can be merged into Unrecorded
+{
+  const odd = await categories.create({ name: "Odd things", kind: "expense", colorIndex: 0 });
+  await fails(categories.merge(odd.id, UNRECORDED_ID), ValidationError);
+  assert.ok(await categories.get(odd.id), "source untouched");
+}
+
+// --- Merge warning names the budget that goes
+{
+  const { mergeBudgetWarning } = await import("@/features/categories/merge-warning");
+  const show = (m) => `₹${m / 100}`;
+  assert.equal(mergeBudgetWarning({ name: "Food", budget: 8000_00 }, { name: "Groceries", budget: 3000_00 }, show), " Food's ₹8000 budget will be removed. Groceries keeps its own budget.");
+  assert.equal(mergeBudgetWarning({ name: "Food", budget: 8000_00 }, { name: "Groceries" }, show), " Food's ₹8000 budget will be removed. Groceries has no budget.");
+  assert.equal(mergeBudgetWarning({ name: "Food" }, { name: "Groceries", budget: 1 }, show), "");
+}
+
+// N2: paying a repeating payment whose account was archived says which one, so the screen can offer to unarchive it
+{
+  const { RepeatingService } = await import("@/application/repeating.service");
+  const { ArchivedError } = await import("@/application/errors");
+  const repeatingSvc = new RepeatingService({ repeating: new SQLiteRepeatingRepository(ds), transactions: new SQLiteTransactionRepository(ds), accounts: accountsRepo, categories: categoriesRepo });
+  const old = await accounts.create({ name: "Old bank", type: "bank", openingBalance: 0 });
+  const bills = await categories.create({ name: "Phone bill", kind: "expense", colorIndex: 2 });
+  const phone = await repeatingSvc.create({ type: "expense", name: "Phone", amount: 299_00, accountId: old.id, categoryId: bills.id, unit: "month", every: 1, start: "2026-12-01" });
+  await accounts.setArchived(old.id, true);
+  await assert.rejects(repeatingSvc.pay(phone.id, "2026-12-01", { date: "2026-12-01" }), (e) => e instanceof ArchivedError && e.item.kind === "account" && e.item.id === old.id && e.fields.accountId === "Old bank is archived.");
+  await accounts.setArchived(old.id, false);
+  const paid = await repeatingSvc.pay(phone.id, "2026-12-01", { date: "2026-12-01" });
+  assert.equal(paid.transaction.accountId, old.id, "after unarchiving, it pays");
+  await categories.setArchived(bills.id, true);
+  await assert.rejects(repeatingSvc.pay(phone.id, "2027-01-01", { date: "2027-01-01" }), (e) => e instanceof ArchivedError && e.item.kind === "category");
+  await categories.setArchived(bills.id, false);
 }
 
 console.log("check-services: ok");

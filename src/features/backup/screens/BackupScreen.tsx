@@ -27,6 +27,12 @@ const listOf = (c: BackupPreview["here"]) => {
   return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : (parts[0] ?? "data");
 };
 
+/** What "add what's missing" will bring in, said before it does. */
+const addsText = (c: BackupPreview["willAdd"]) =>
+  c.transactions + c.accounts + c.categories + c.budgets + c.repeatingPayments === 0
+    ? "Nothing in this backup is missing here."
+    : `Adds ${listOf(c)} that aren't on this phone, including any deleted here since the backup.`;
+
 /** Export a backup file, or restore one (replace everything, or add what's missing). */
 export function BackupScreen() {
   const colors = useColors();
@@ -78,7 +84,7 @@ export function BackupScreen() {
   const replace = () =>
     Alert.alert(
       "Replace everything on this phone?",
-      `This phone's ${listOf(preview!.here)} and settings will be deleted and replaced by the backup. This can't be undone.${preview!.hereHasTransactions ? " Export a backup first if you might need them." : ""}`,
+      `This phone's ${listOf(preview!.here)} and settings will be deleted and replaced by the backup. This can't be undone.${preview!.hereHasData ? " Export a backup first if you might need them." : ""}`,
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -133,9 +139,14 @@ export function BackupScreen() {
               {preview.counts.repeatingPayments ? `, ${plural(preview.counts.repeatingPayments, "repeating payment")}` : ""}
               {preview.counts.budgets ? `, ${plural(preview.counts.budgets, "budget")}` : ""}.
             </Text>
+            {preview.futureDated > 0 && (
+              <Text style={[type.label, { color: colors.warning }]}>
+                {`${plural(preview.futureDated, "transaction is", "transactions are")} dated after today; the phone it came from was probably set ahead. Check those dates after restoring.`}
+              </Text>
+            )}
             <Button
               label="Replace everything on this phone"
-              variant={preview.hereHasTransactions ? "danger" : "filled"}
+              variant={preview.hereHasData ? "danger" : "filled"}
               onPress={replace}
               disabled={busy}
             />
@@ -145,7 +156,10 @@ export function BackupScreen() {
                 {`Adding what's missing changes the balance of ${c.name} by ${c.by > 0 ? "+" : ""}${money(c.by)}.`}
               </Text>
             ))}
-            <Button label="Add what's missing" variant={preview.hereHasTransactions ? "filled" : "outline"} onPress={() => void merge()} disabled={busy} />
+            <Text style={[type.label, { color: colors.inkMuted }]}>
+              {addsText(preview.willAdd)}
+            </Text>
+            <Button label="Add what's missing" variant={preview.hereHasData ? "filled" : "outline"} onPress={() => void merge()} disabled={busy} />
             <Button label="Cancel" variant="outline" onPress={() => setPreview(null)} disabled={busy} />
           </View>
         ) : (

@@ -2,6 +2,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { Amount, useMoney } from "@/components/Amount";
 import { Dot } from "@/components/controls";
+import { percent } from "@/domain/insights";
 import { radius, spacing, strong, type, useColors } from "@/theme";
 
 export type Flow = { key: string; label: string; income: number; expense: number; onPress: () => void };
@@ -70,7 +71,7 @@ export function FlowChart({ flows, showKept = true }: { flows: Flow[]; showKept?
 
       {kept !== null && (
         <Text style={[type.body, { color: kept >= 0 ? colors.income : colors.danger }]}>
-          {kept >= 0 ? `You kept ${Math.round(kept * 100)}% of what came in.` : `You spent ${Math.round(-kept * 100)}% more than came in.`}
+          {kept >= 0 ? `You kept ${percent(kept)} of what came in.` : `You spent ${percent(-kept)} more than came in.`}
         </Text>
       )}
     </>

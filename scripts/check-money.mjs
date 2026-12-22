@@ -34,4 +34,18 @@ for (const bad of ["", ".", "abc", "-5", "1.234", "1.2.3", "12e3", "1 000.5x"]) 
 }
 assert.equal(parseMoney(String(MAX_AMOUNT / 100)), MAX_AMOUNT);
 assert.equal(parseMoney(String(MAX_AMOUNT / 100 + 1)), null);
+
+// minorToInput: sign once, then the absolute value; positives unchanged
+const { minorToInput, amountError } = await import("../src/domain/money.ts");
+assert.equal(minorToInput(-5), "-0.05");
+assert.equal(minorToInput(-125050), "-1250.50");
+assert.equal(minorToInput(-120000), "-1200");
+assert.equal(minorToInput(0), "0");
+for (const minor of [5, 125050, 120000]) assert.equal(parseMoney(minorToInput(minor)), minor, "round trip");
+// amountError: too large is named, everything else keeps the caller's message
+assert.equal(amountError("5000000000000", "x"), "That amount is too large.");
+assert.equal(amountError("1000000000001", "x"), "That amount is too large.");
+assert.equal(amountError("0", "x"), "x");
+assert.equal(amountError("", "x"), "x");
+assert.equal(amountError("abc", "x"), "x");
 console.log("check-money parse: ok");

@@ -54,13 +54,13 @@ export function CatchUpScreen() {
     const { accountService, categoryService, transactionService, repeatingService } = container();
     const { settings } = useSettingsStore.getState();
     const today = todayOf();
-    const [history, oldest, accounts, categories] = await Promise.all([
+    const [history, firstUsed, accounts, categories] = await Promise.all([
       transactionService.history(today),
-      transactionService.oldestDate(),
+      transactionService.firstUsedDay(),
       accountService.list(),
       categoryService.list({ kind: "expense" }),
     ]);
-    const missed = findMissed(history, oldest, today, settings.caughtUpTo);
+    const missed = findMissed(history, firstUsed, today, settings.caughtUpTo);
     const fellDue = missed ? await repeatingService.fellDue(missed.first, missed.last, today, settings.ignoredRepeats) : [];
     return { missed, today, history, accounts, categories, fellDue };
   }, "catch-up");

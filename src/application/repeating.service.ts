@@ -49,7 +49,7 @@ export class RepeatingService {
   }
 
   /** What is due, late, or comes up in the next 30 days. */
-  async comingUp(today: LocalDay): Promise<{ items: Due[]; toPay: number }> {
+  async comingUp(today: LocalDay): Promise<{ items: Due[]; toPay: number; late: number }> {
     const active = (await this.list()).filter((p) => !p.pausedAt);
     return comingUp(active, await this.links(), today);
   }

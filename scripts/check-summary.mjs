@@ -38,7 +38,7 @@ assert.equal(s.expenseByDay(december).has("2026-12-06"), false);
 
 // Pace on 17 Dec, calendar month: Dec 1-17 = 15000 + 420.50 + 1250 + 799 + 2310 = 19,779.50;
 // Nov 1-17 = 400 + 1200 = 1,600 (the 20th is past the same point)
-assert.deepEqual(s.pace([...november, ...december], "2026-12-17", 1), { spent: 19_779_50, spentToday: 2_310_00, spentOnBills: 0, previous: 1_600_00 });
+assert.deepEqual(s.pace([...november, ...december], "2026-12-17", 1), { spent: 19_779_50, spentToday: 2_310_00, spentOnBills: 0, spentTodayOnBills: 0, previous: 1_600_00 });
 assert.deepEqual(s.paceWindow("2026-12-17", 1), { start: "2026-11-01", end: "2026-12-18" });
 // Salary cycle from the 25th: on 17 Dec the cycle is 25 Nov - 24 Dec
 assert.deepEqual(s.pace([...november, ...december], "2026-12-17", 25).spent, 19_779_50);
@@ -74,6 +74,14 @@ const unpaid = s.budgetStatus(30_000_00, { spent: 800_00, spentToday: 0 }, "2026
 const paid = s.budgetStatus(30_000_00, { spent: 15_800_00, spentToday: 0, spentOnBills: 15_000_00 }, "2026-12-05", 1, 0);
 assert.deepEqual([unpaid.safeToday, unpaid.state], [paid.safeToday, paid.state]);
 assert.equal(paid.state, "ok");
+
+// Paying a set-aside bill today leaves today's share as it was (it used to read ₹0 on every bill day)
+const billDay = (paidToday) => s.budgetStatus(30_000_00, paidToday ? { spent: 15_000_00, spentToday: 10_000_00, spentOnBills: 10_000_00, spentTodayOnBills: 10_000_00 } : { spent: 5_000_00, spentToday: 0 }, "2026-12-10", 1, paidToday ? 0 : 10_000_00);
+assert.deepEqual([billDay(false).safeToday, billDay(true).safeToday, billDay(true).spentToday], [68_181, 68_181, 0]);
+const lunchToo = s.budgetStatus(30_000_00, { spent: 15_300_00, spentToday: 10_300_00, spentOnBills: 10_000_00, spentTodayOnBills: 10_000_00 }, "2026-12-10", 1, 0);
+assert.equal(lunchToo.safeToday, 68_181 - 300_00, "everyday spending today still comes off");
+const tx = (amount, date, repeatingId = null) => ({ type: "expense", amount, categoryId: "c", date, repeatingId });
+assert.deepEqual(s.pace([tx(10_000_00, "2026-12-10", "rent"), tx(300_00, "2026-12-10"), tx(500_00, "2026-12-09", "net")], "2026-12-10", 1).spentTodayOnBills, 10_000_00);
 assert.equal(s.budgetStatus(30_000_00, { spent: 19_800_00, spentToday: 0, spentOnBills: 15_000_00 }, "2026-12-05", 1, 0).state, "fast", "₹4,800 in 5 days is ahead");
 assert.equal(s.pace([{ type: "expense", amount: 100, categoryId: "rent", date: "2026-12-02", repeatingId: "r" }, { type: "expense", amount: 5, categoryId: "food", date: "2026-12-02" }], "2026-12-05", 1).spentOnBills, 100);
 

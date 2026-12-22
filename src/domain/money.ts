@@ -40,6 +40,18 @@ export const MAX_AMOUNT = 100_000_000_000_000;
  * Returns null for anything that isn't a non-negative amount with at most two decimals.
  */
 export function parseMoney(text: string): number | null {
+  const minor = readMoney(text);
+  return minor !== null && Number.isSafeInteger(minor) && minor <= MAX_AMOUNT ? minor : null;
+}
+
+/** The message for text `parseMoney` refused: too big gets its own, anything else `fallback`. */
+export function amountError(text: string, fallback: string): string {
+  const minor = readMoney(text);
+  return minor !== null && minor > MAX_AMOUNT ? "That amount is too large." : fallback;
+}
+
+/** The typed amount in minor units whatever its size, or null when it isn't an amount at all. */
+function readMoney(text: string): number | null {
   const bare = text.replace(/[₹\s]/g, "");
   const cleaned = /^\d*,\d{1,2}$/.test(bare) ? bare.replace(",", ".") : bare.replace(/,/g, "");
   const match = /^(\d*)(?:\.(\d{0,2}))?$/.exec(cleaned);
@@ -47,13 +59,13 @@ export function parseMoney(text: string): number | null {
 
   const rupees = Number(match[1] || "0");
   const paise = Number((match[2] ?? "").padEnd(2, "0"));
-  const minor = rupees * 100 + paise;
-  return Number.isSafeInteger(minor) && minor <= MAX_AMOUNT ? minor : null;
+  return rupees * 100 + paise;
 }
 
 /** Minor units back to keypad text, for editing: 125050 → "1250.50", 120000 → "1200". */
 export function minorToInput(minor: number): string {
-  const rupees = Math.trunc(minor / 100);
-  const paise = minor % 100;
-  return paise ? `${rupees}.${String(paise).padStart(2, "0")}` : String(rupees);
+  const abs = Math.abs(minor);
+  const rupees = Math.trunc(abs / 100);
+  const paise = abs % 100;
+  return `${minor < 0 ? "-" : ""}${rupees}${paise ? `.${String(paise).padStart(2, "0")}` : ""}`;
 }

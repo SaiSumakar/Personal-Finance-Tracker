@@ -12,6 +12,7 @@ import type { Transaction, TransactionType } from "@/domain/entities/transaction
 import type { RepeatSuggestion } from "@/domain/insights";
 import { formatMoney } from "@/domain/money";
 import { bumpLedger, notifyError } from "@/features/ledger/ledger.store";
+import { withUnarchive } from "@/features/shared/unarchive";
 import { useSettingsStore } from "@/features/settings/stores/settings.store";
 
 /** What settling a payment is called: the button, and the past tense in messages. */
@@ -37,7 +38,9 @@ export async function pay(payment: RepeatingPayment, due: LocalDay, options: Pay
   const taken = await payFromUnrecorded(payment, due, options);
   if (taken !== undefined) return taken;
   const date = options.date ?? (due < today() ? await askWhichDay(payment, due) : today());
-  return date === null ? null : repeatingService.pay(payment.id, due, { ...options, date });
+  if (date === null) return null;
+  // Its account or category may have been archived since: the person can unarchive it and go on.
+  return (await withUnarchive(() => repeatingService.pay(payment.id, due, { ...options, date })))?.value ?? null;
 }
 
 /** A balance check may have counted this payment as unrecorded: paying it again would count it twice. Undefined when it didn't. */
@@ -56,7 +59,9 @@ async function payFromUnrecorded(payment: RepeatingPayment, due: LocalDay, optio
   // Its own day if that was chosen and the money had left by then.
   const date = chosen <= leftovers[leftovers.length - 1].date ? chosen : day;
   const input = { type: "expense", amount, accountId, categoryId: payment.categoryId, date, note: payment.name };
-  const taken = await transactionService.takeFromUnrecorded(leftovers.map((l) => l.id), input, false, { repeatingId: payment.id, repeatingDue: due });
+  const took = await withUnarchive(() => transactionService.takeFromUnrecorded(leftovers.map((l) => l.id), input, false, { repeatingId: payment.id, repeatingDue: due }));
+  if (!took) return null;
+  const taken = took.value;
   // Paid by now, so a failure from here on mustn't invite paying it again.
   if (options.keepAmount) await repeatingService.setAmount(payment.id, amount).catch(notifyError);
   const next = (await repeatingService.listWithDue()).find((i) => i.payment.id === payment.id)?.due ?? due;
@@ -106,7 +111,8 @@ export function confirmSettled(settled: Done) {
   const { before, transaction, next } = settled;
   bumpLedger();
   const what = transaction ? paidLabel(before.type).toLowerCase() : "skipped";
-  showSnackbar(`${before.name} ${what}. Next on ${format(fromLocalDay(next), "d MMM")}`, {
+  const nextDay = format(fromLocalDay(next), "d MMM");
+  showSnackbar(`${before.name} ${what}. ${next < today() ? `Next one is late (${nextDay})` : `Next on ${nextDay}`}`, {
     label: "Undo",
     onPress: () => void (settled.undo?.() ?? container().repeatingService.undo(settled)).then(bumpLedger).catch(notifyError),
   });

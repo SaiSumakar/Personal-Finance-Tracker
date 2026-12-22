@@ -13,7 +13,7 @@ import { Sheet } from "@/components/Sheet";
 import { container } from "@/di/container";
 import { dayLabel, fromLocalDay, today as todayOf, type LocalDay } from "@/domain/dates";
 import type { RepeatingPayment } from "@/domain/entities/repeating";
-import { minorToInput, parseMoney } from "@/domain/money";
+import { amountError, minorToInput, parseMoney } from "@/domain/money";
 import { messageOf, useLedgerQuery } from "@/features/ledger/ledger.store";
 import { useRefs, withoutArchived } from "@/features/ledger/use-refs";
 import { paletteColor, radius, spacing, type, useColors } from "@/theme";
@@ -70,7 +70,7 @@ function PayForm({ payment, due, refs, open, close }: { payment: RepeatingPaymen
 
   const save = async () => {
     if (busy.current) return;
-    if (!amount) return setError("Enter an amount like 649 or 649.50.");
+    if (!amount) return setError(amountError(text, "Enter an amount like 649 or 649.50."));
     busy.current = true;
     setSaving(true);
     setError(null);

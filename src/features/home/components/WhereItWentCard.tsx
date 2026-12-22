@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { Amount } from "@/components/Amount";
 import { Card, Dot, Segmented } from "@/components/controls";
+import { EmptyState } from "@/components/EmptyState";
 import { Bone, Skeleton } from "@/components/Skeleton";
 import { container } from "@/di/container";
 import { periodRange, today, type Period } from "@/domain/dates";
@@ -43,7 +44,8 @@ export function WhereItWentCard() {
       </View>
       <Segmented options={PERIOD_OPTIONS} value={period} onChange={setPeriod} />
 
-      {!rows && (
+      {!rows && query.error && <EmptyState title="Couldn't load your spending" body={query.error} />}
+      {!rows && !query.error && (
         <Skeleton label="Loading spending" immediate>
           <View style={styles.body}>
             <Bone height={BAR_HEIGHT} round />

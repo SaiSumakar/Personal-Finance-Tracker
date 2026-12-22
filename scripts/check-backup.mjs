@@ -13,7 +13,7 @@ const { seedOnce } = await import("@/infrastructure/database/seed");
 const { TransactionService } = await import("@/application/transaction.service");
 const { BackupService } = await import("@/application/backup.service");
 const { ValidationError, RepositoryError } = await import("@/application/errors");
-const { parseBackup, shouldRemindBackup } = await import("@/domain/backup");
+const { parseBackup, shouldRemindBackup, hasOwnData } = await import("@/domain/backup");
 
 /** A seeded phone with services. */
 async function phone() {
@@ -46,7 +46,7 @@ assert.deepEqual(counts, { accounts: 2, categories: 19, transactions: 2, repeati
 const b = await phone();
 await b.txs.create({ type: "expense", amount: 1, accountId: b.cash.id, categoryId: b.food.id, date: "2026-12-01" });
 const preview = await b.backups.preview(text);
-assert.equal(preview.hereHasTransactions, true);
+assert.equal(preview.hereHasData, true);
 assert.equal(preview.counts.transactions, 2);
 await b.backups.replace(preview.file);
 assert.deepEqual(await ledger(b.repo), await ledger(a.repo), "replace = identical data");
@@ -319,7 +319,6 @@ assert.deepEqual(await ledger(b.repo), before, "failed replace rolled back");
 {
   const incomeId = file.data.categories.find((c) => c.kind === "income").id;
   const spend = (f) => f.data.transactions.find((t) => t.type === "expense");
-  refused(variant((f) => (spend(f).date = "2099-01-01")), /damaged/);
   refused(variant((f) => (spend(f).categoryId = incomeId)), /other kind/);
   refused(variant((f) => f.data.budgets.push({ id: incomeId, categoryId: incomeId, amount: 100 })), /income category/);
   refused(variant((f) => f.data.budgets.push({ id: "wrong", categoryId: a.food.id, amount: 100 })), /wrong id/);
@@ -343,11 +342,48 @@ assert.deepEqual(await ledger(b.repo), before, "failed replace rolled back");
   assert.deepEqual(here, { accounts: 1, categories: 19, transactions: 0, repeatingPayments: 0, budgets: 0 });
 }
 
+// --- A file from a phone whose clock or time zone was ahead is still restorable; the preview counts those rows
+{
+  const ahead = variant((f) => (f.data.transactions.find((t) => t.type === "expense").date = "2099-01-01"));
+  assert.doesNotThrow(() => parseBackup(ahead), "used to be refused as damaged");
+  const target = await phone();
+  assert.equal((await target.backups.preview(ahead)).futureDated, 1);
+  assert.equal((await target.backups.preview(text)).futureDated, 0);
+}
+
+// --- An export is checked like a restore, and start-up repairs fix rows older versions left behind
+{
+  const { REPAIRS } = await import("@/infrastructure/database/repair");
+  const old = await phone();
+  const salaryId = (await old.categories.list({ kind: "income" }))[0].id;
+  old.ds.client.prepare("INSERT INTO budgets (id, category_id, amount) VALUES (?, ?, 100)").run(salaryId, salaryId);
+  await assert.rejects(old.backups.export(), /can be restored.*income category/);
+  old.ds.client.exec(REPAIRS);
+  assert.ok(parseBackup((await old.backups.export()).text), "after the repair the export restores");
+  assert.equal(old.ds.client.prepare("SELECT COUNT(*) AS n FROM budgets WHERE category_id = ?").get(salaryId).n, 0);
+}
+
 // --- Backup reminder
 assert.equal(shouldRemindBackup(null, null, "2026-12-17"), false, "nothing to lose yet");
 assert.equal(shouldRemindBackup(null, "2026-12-12", "2026-12-17"), false, "under a week of history");
 assert.equal(shouldRemindBackup(null, "2026-12-10", "2026-12-17"), true);
 assert.equal(shouldRemindBackup(new Date(2026, 10, 20), "2026-01-01", "2026-12-17"), false, "27 days ago");
 assert.equal(shouldRemindBackup(new Date(2026, 10, 17), "2026-01-01", "2026-12-17"), true, "30 days ago");
+
+// --- The merge preview says what will come back (N13), and when a phone has data of its own (N16)
+{
+  const fresh = await phone();
+  const p1 = await fresh.backups.preview(text);
+  assert.deepEqual(p1.willAdd, { accounts: 1, categories: 0, transactions: 2, repeatingPayments: 0, budgets: 1 }, "what a merge would add");
+  assert.equal(p1.hereHasData, false, "starter Cash and categories aren't the person's data");
+  const gone = (await a.txs.list())[0];
+  await a.txs.delete(gone.id);
+  assert.equal((await a.backups.preview(text)).willAdd.transactions, 1, "a transaction deleted since the backup comes back");
+  const c = { accounts: 1, categories: 19, transactions: 0, repeatingPayments: 0, budgets: 0 };
+  assert.equal(hasOwnData(c), false);
+  assert.equal(hasOwnData({ ...c, accounts: 2 }), true, "a second account");
+  assert.equal(hasOwnData({ ...c, budgets: 1 }), true, "a budget alone");
+  assert.equal(hasOwnData({ ...c, repeatingPayments: 1 }), true, "a repeating payment alone");
+}
 
 console.log("check-backup: ok");
