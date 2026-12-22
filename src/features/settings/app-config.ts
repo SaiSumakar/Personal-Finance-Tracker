@@ -17,8 +17,8 @@ export async function readAppConfig(): Promise<AppConfig | null> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 5000);
   try {
-    // no-store: GitHub's raw CDN and the HTTP cache would otherwise hide a fresh release for minutes.
-    const response = await fetch(CONFIG_URL, { signal: controller.signal, cache: "no-store" });
+    // Android's HTTP cache would otherwise answer for 5 minutes (GitHub's max-age), even offline.
+    const response = await fetch(CONFIG_URL, { signal: controller.signal, headers: { "Cache-Control": "no-cache" } });
     const config: unknown = response.ok ? await response.json() : null;
     return config && typeof config === "object" ? (config as AppConfig) : null;
   } catch {
