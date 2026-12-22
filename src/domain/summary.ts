@@ -77,12 +77,17 @@ export function paceWindow(today: LocalDay, startDay: number): DayRange {
  * Spending this cycle so far, against the previous cycle up to the same day of the cycle
  * ("₹2,310 less than this point last month").
  */
-export function pace(txs: Tx[], today: LocalDay, startDay: number): { spent: number; spentToday: number; previous: number } {
+export function pace(
+  txs: (Tx & { repeatingId?: string | null })[],
+  today: LocalDay,
+  startDay: number,
+): { spent: number; spentToday: number; spentOnBills: number; previous: number } {
   const { elapsed, soFar } = cycleSoFar(today, startDay);
   const prev = previousCycleRange(today, startDay);
   const cut = addDays(prev.start, elapsed);
   return {
     spent: sumOf(txs, "expense", soFar),
+    spentOnBills: sumOf(txs.filter((t) => t.repeatingId), "expense", soFar),
     spentToday: sumOf(txs, "expense", { start: today, end: soFar.end }),
     previous: sumOf(txs, "expense", { start: prev.start, end: cut < prev.end ? cut : prev.end }),
   };
@@ -94,24 +99,32 @@ export type BudgetStatus = {
   /** Negative when over budget. */
   left: number;
   daysLeft: number;
-  /** What can still be spent today: an even share of what was left this morning, less what today took. Bills still due this month are set aside first. Never below 0. */
+  /** What can still be spent today: an even share of what was left this morning, less what today took. Unpaid bills due by the end of this month (late ones too) are set aside first. Never below 0. */
   safeToday: number;
   spentToday: number;
   /** Share of the budget an even pace would have used by the end of today (0..1). */
   paceShare: number;
   /** ok: on track; fast: spending ahead of the calendar; bills: less left than the bills still due; over: budget exceeded. */
   state: "ok" | "fast" | "bills" | "over";
-  /** Repeating expenses still due this month. */
+  /** Repeating expenses still to pay by the end of this month, late ones included. */
   billsDue: number;
 };
 
-export function budgetStatus(budget: number, { spent, spentToday }: { spent: number; spentToday: number }, today: LocalDay, startDay: number, billsDue: number): BudgetStatus {
+export function budgetStatus(
+  budget: number,
+  { spent, spentToday, spentOnBills = 0 }: { spent: number; spentToday: number; spentOnBills?: number },
+  today: LocalDay,
+  startDay: number,
+  billsDue: number,
+): BudgetStatus {
   const { length, elapsed } = cycleSoFar(today, startDay);
   const daysLeft = length - elapsed + 1; // counts today
   const left = budget - spent;
   // By the end of today you'd have used this much if spending evenly.
   const paceShare = elapsed / length;
-  const expected = budget * paceShare;
+  // Bills are paid once, not day by day: the pace compares everyday spending with what the bills leave of the budget,
+  // so paying a bill that was set aside doesn't change the verdict.
+  const expected = (budget - spentOnBills - billsDue) * paceShare;
   return {
     budget,
     spent,
@@ -121,7 +134,7 @@ export function budgetStatus(budget: number, { spent, spentToday }: { spent: num
     spentToday,
     billsDue,
     paceShare,
-    state: spent > budget ? "over" : billsDue > left ? "bills" : spent > expected ? "fast" : "ok",
+    state: spent > budget ? "over" : billsDue > left ? "bills" : spent - spentOnBills > expected ? "fast" : "ok",
   };
 }
 

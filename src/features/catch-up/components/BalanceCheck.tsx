@@ -3,13 +3,13 @@ import { useRef, useState } from "react";
 import { Keyboard, StyleSheet, Text, View } from "react-native";
 
 import { Amount, useMoney } from "@/components/Amount";
-import { Button, Card, Dot, TextField } from "@/components/controls";
+import { Button, Card, Chip, Dot, TextField } from "@/components/controls";
 import { showSnackbar } from "@/components/Snackbar";
 import { container } from "@/di/container";
 import type { MissedDays } from "@/domain/catch-up";
 import { parseMoney } from "@/domain/money";
 import { cleanAmountInput } from "@/domain/quick-entry";
-import { belowZeroHint, isBelowZero, isOwing } from "@/domain/top-up";
+import { belowZeroHint, isBelowZero, isOwing, realBalance } from "@/domain/top-up";
 import { bumpLedger, messageOf, notifyError } from "@/features/ledger/ledger.store";
 import { useRefs } from "@/features/ledger/use-refs";
 import { paletteColor, spacing, type, useColors } from "@/theme";
@@ -32,6 +32,8 @@ export function BalanceCheck({ missed, startDay, onDone, onUndone }: Props) {
   // Live, so a transfer added from here shows up at once.
   const accounts = useRefs().data?.accounts.filter((a) => !a.archivedAt) ?? [];
   const [typed, setTyped] = useState<Record<string, string>>({});
+  // A card paid more than it owed is in credit; starts as Trace sees it.
+  const [credit, setCredit] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const busy = useRef(false);
@@ -39,9 +41,10 @@ export function BalanceCheck({ missed, startDay, onDone, onUndone }: Props) {
   const rows = accounts.map((account) => {
     // A card's or loan's balance is what is owed: typed as a plain amount, kept as a negative one.
     const owed = isOwing(account);
+    const inCredit = owed && (credit[account.id] ?? account.balance > 0);
     const entered = parseMoney(typed[account.id] ?? "");
-    const real = entered === null ? null : owed ? -entered : entered;
-    return { account, owed, missing: real === null ? null : account.balance - real };
+    const real = entered === null ? null : realBalance(entered, owed, inCredit);
+    return { account, owed, inCredit, missing: real === null ? null : account.balance - real };
   });
   const leftovers = rows.flatMap(({ account, missing }) => (missing !== null && missing > 0 ? [{ accountId: account.id, amount: missing }] : []));
   const total = leftovers.reduce((t, l) => t + l.amount, 0);
@@ -104,7 +107,7 @@ export function BalanceCheck({ missed, startDay, onDone, onUndone }: Props) {
       <Text style={[type.body, styles.intro, { color: colors.inkMuted }]}>
         Optional. Look up a real balance, in your bank app or your wallet, to find anything you forgot.
       </Text>
-      {rows.map(({ account, owed, missing }) => (
+      {rows.map(({ account, owed, inCredit, missing }) => (
         <Card key={account.id}>
           <View style={styles.head}>
             <Dot color={paletteColor(colors, account.colorIndex)} size={10} />
@@ -117,8 +120,8 @@ export function BalanceCheck({ missed, startDay, onDone, onUndone }: Props) {
           </View>
           <TextField
             // The result sits above the field: below it, the keyboard would cover it.
-            label={`${owed ? "What you really owe now" : "Real balance now"}${result(missing)}`}
-            accessibilityLabel={`${account.name}, ${owed ? "what you really owe now" : "real balance now"}`}
+            label={`${!owed ? "Real balance now" : inCredit ? "Credit on it now" : "What you really owe now"}${result(missing)}`}
+            accessibilityLabel={`${account.name}, ${!owed ? "real balance now" : inCredit ? "credit on it now" : "what you really owe now"}`}
             value={typed[account.id] ?? ""}
             onChangeText={(t) => {
               setTyped({ ...typed, [account.id]: cleanAmountInput(t) });
@@ -128,6 +131,11 @@ export function BalanceCheck({ missed, startDay, onDone, onUndone }: Props) {
             keyboardType="decimal-pad"
             inputMode="decimal"
           />
+          {owed && account.type === "card" && (
+            <View style={styles.credit}>
+              <Chip label="In credit" selected={inCredit} hint="The card was paid more than it owed" onPress={() => setCredit({ ...credit, [account.id]: !inCredit })} />
+            </View>
+          )}
           {isBelowZero(account) && <Text style={[type.label, { color: colors.inkMuted }]}>{belowZeroHint(account.type)}</Text>}
         </Card>
       ))}
@@ -148,5 +156,6 @@ const styles = StyleSheet.create({
   intro: { marginHorizontal: spacing.lg, marginBottom: spacing.lg },
   head: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   name: { flex: 1 },
+  credit: { flexDirection: "row" },
   other: { marginHorizontal: spacing.lg, gap: spacing.md, alignItems: "flex-start" },
 });

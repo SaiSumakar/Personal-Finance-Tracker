@@ -73,7 +73,7 @@ export function SafeToSpendCard({ status }: { status: BudgetStatus | null }) {
       </View>
       {status.billsDue > 0 && (
         <Text style={[type.label, { color: colors.inkMuted }]}>
-          After <Amount value={status.billsDue} role="label" color={colors.inkMuted} /> of bills still due this month
+          After <Amount value={status.billsDue} role="label" color={colors.inkMuted} /> of bills still due
         </Text>
       )}
       <Meter status={status} />

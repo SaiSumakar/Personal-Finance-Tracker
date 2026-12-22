@@ -15,6 +15,9 @@ export const isBelowZero = (account: WithBalance) => account.balance < 0 && !isD
 /** Its balance is asked for as what is owed: a card, or a loan not paid off yet. */
 export const isOwing = (account: WithBalance) => account.type === "card" || (account.openingBalance < 0 && account.balance < 0);
 
+/** The real balance from a typed amount: what is owed is kept negative, credit on a card (overpaid) positive. */
+export const realBalance = (entered: number, owed: boolean, inCredit: boolean) => (owed && !inCredit ? -entered : entered);
+
 /**
  * What you have and what you owe; `have - owe` is the total balance. Cash below zero is a missing
  * entry, not a debt, so it stays with what you have.

@@ -25,6 +25,8 @@ assert.equal(gap(every(12, 11, 6)).count, 10);
 assert.equal(gap([]), null);
 assert.equal(gap([entry("2026-12-17")]), null);
 assert.equal(gap([entry("2026-12-16")]).count, 3);
+assert.equal(gap([entry("2026-12-19")]), null, "day 2 of use: the weeks before the first entry aren't missed (were 59 days)");
+assert.equal(gap([entry("2026-12-18"), entry("2026-12-19")]), null);
 
 // Logging today (or for two days) before catching up keeps the gap open, then lets it go
 const lapse = every(1, 6); // latest on the 14th

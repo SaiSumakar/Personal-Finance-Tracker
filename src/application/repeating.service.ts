@@ -54,7 +54,7 @@ export class RepeatingService {
     return comingUp(active, await this.links(), today);
   }
 
-  /** Tracked expenses still to pay in the budget month containing `today`. */
+  /** Tracked expenses still to pay by the end of the budget month containing `today`, late ones included. */
   async billsDue(today: LocalDay, startDay: number): Promise<Bill[]> {
     const { payments, links } = await this.tracked();
     return billsDue(payments, links, cycleRange(today, startDay));

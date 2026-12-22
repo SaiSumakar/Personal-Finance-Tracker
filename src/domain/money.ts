@@ -35,10 +35,13 @@ export const MAX_AMOUNT = 100_000_000_000_000;
 
 /**
  * Parses what a person types ("1,250.5", "₹ 499", "12.") into minor units, without floats.
+ * Commas group digits ("1,500", "1,00,000"), except one comma before the last one or two digits
+ * with no point, which is a comma keyboard's point ("12,50" → 12.50).
  * Returns null for anything that isn't a non-negative amount with at most two decimals.
  */
 export function parseMoney(text: string): number | null {
-  const cleaned = text.replace(/[₹,\s]/g, "");
+  const bare = text.replace(/[₹\s]/g, "");
+  const cleaned = /^\d*,\d{1,2}$/.test(bare) ? bare.replace(",", ".") : bare.replace(/,/g, "");
   const match = /^(\d*)(?:\.(\d{0,2}))?$/.exec(cleaned);
   if (!match || (match[1] === "" && !match[2])) return null;
 

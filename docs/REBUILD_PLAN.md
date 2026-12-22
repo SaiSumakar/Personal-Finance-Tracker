@@ -224,7 +224,7 @@ All of the ranking and parsing lives in `domain/quick-entry.ts` (pure, tested).
 ## 5. Insights: answer questions, don't dump data
 
 **Home** answers *"Am I okay this month?"*. Only:
-- **Safe to spend today** = (budget − spent before today − repeating payments still due this month) ÷ days left − spent today. Turns amber or red when over pace.
+- **Safe to spend today** = (budget − spent before today − repeating payments still due by the end of this month, late ones included) ÷ days left − spent today. Turns amber or red when over pace.
 - **Budget bar** for the cycle, plus spent vs. **the same day last cycle** ("₹2,300 less than this point last month").
 - **One insight card** (the highest-ranked one, see below).
 - **Last 5 transactions** and the account balances row (collapsed).

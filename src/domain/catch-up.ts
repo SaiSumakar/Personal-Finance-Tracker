@@ -79,6 +79,8 @@ export function missedDays(input: {
   if (set.has(last)) return null;
 
   const before = recorded.filter((day) => day < last);
+  // Nothing recorded before the gap and nothing older: those days came before Trace was used.
+  if (before.length === 0 && !hasOlder) return null;
   let first = before.length > 0 ? addDays(before[before.length - 1], 1) : windowStart;
   if (settledTo && settledTo >= first) first = addDays(settledTo, 1);
 

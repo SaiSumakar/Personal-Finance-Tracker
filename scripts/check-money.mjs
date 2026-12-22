@@ -22,6 +22,11 @@ assert.equal(parseMoney(".5"), 50);
 assert.equal(parseMoney("0.07"), 7);
 assert.equal(parseMoney("1,00,000"), 10000000);
 assert.equal(parseMoney("0"), 0);
+// One comma before the last one or two digits is a point; any other comma groups digits
+assert.equal(parseMoney("12,50"), 1250, "was read as ₹1,250");
+assert.equal(parseMoney("12,5"), 1250);
+assert.equal(parseMoney("1,500"), 150000);
+assert.equal(parseMoney("1,250.50"), 125050);
 // floats never enter: 0.1 + 0.2 typed as text stays exact
 assert.equal(parseMoney("0.1") + parseMoney("0.2"), parseMoney("0.3"));
 for (const bad of ["", ".", "abc", "-5", "1.234", "1.2.3", "12e3", "1 000.5x"]) {

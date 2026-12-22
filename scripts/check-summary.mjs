@@ -38,7 +38,7 @@ assert.equal(s.expenseByDay(december).has("2026-12-06"), false);
 
 // Pace on 17 Dec, calendar month: Dec 1-17 = 15000 + 420.50 + 1250 + 799 + 2310 = 19,779.50;
 // Nov 1-17 = 400 + 1200 = 1,600 (the 20th is past the same point)
-assert.deepEqual(s.pace([...november, ...december], "2026-12-17", 1), { spent: 19_779_50, spentToday: 2_310_00, previous: 1_600_00 });
+assert.deepEqual(s.pace([...november, ...december], "2026-12-17", 1), { spent: 19_779_50, spentToday: 2_310_00, spentOnBills: 0, previous: 1_600_00 });
 assert.deepEqual(s.paceWindow("2026-12-17", 1), { start: "2026-11-01", end: "2026-12-18" });
 // Salary cycle from the 25th: on 17 Dec the cycle is 25 Nov - 24 Dec
 assert.deepEqual(s.pace([...november, ...december], "2026-12-17", 25).spent, 19_779_50);
@@ -68,6 +68,14 @@ assert.equal(s.budgetStatus(30_000_00, { spent: 0, spentToday: 0 }, "2026-12-31"
 const withBills = (bills) => s.budgetStatus(30_000_00, { spent: 19_779_50, spentToday: 0 }, "2026-12-17", 1, bills);
 assert.deepEqual([withBills(9_000_00).safeToday, withBills(9_000_00).state, withBills(9_000_00).left], [81_36, "fast", 10_220_50]);
 assert.deepEqual([withBills(11_000_00).safeToday, withBills(11_000_00).state], [0, "bills"]);
+
+// Paying rent that was set aside changes neither safe today nor the pace verdict (5 Dec, ₹800 of other spending)
+const unpaid = s.budgetStatus(30_000_00, { spent: 800_00, spentToday: 0 }, "2026-12-05", 1, 15_000_00);
+const paid = s.budgetStatus(30_000_00, { spent: 15_800_00, spentToday: 0, spentOnBills: 15_000_00 }, "2026-12-05", 1, 0);
+assert.deepEqual([unpaid.safeToday, unpaid.state], [paid.safeToday, paid.state]);
+assert.equal(paid.state, "ok");
+assert.equal(s.budgetStatus(30_000_00, { spent: 19_800_00, spentToday: 0, spentOnBills: 15_000_00 }, "2026-12-05", 1, 0).state, "fast", "₹4,800 in 5 days is ahead");
+assert.equal(s.pace([{ type: "expense", amount: 100, categoryId: "rent", date: "2026-12-02", repeatingId: "r" }, { type: "expense", amount: 5, categoryId: "food", date: "2026-12-02" }], "2026-12-05", 1).spentOnBills, 100);
 
 // Changes against an earlier stretch: "Other" takes every category the named slices leave out
 const december3 = s.topSlices(s.spendingByCategory(december), 3); // rent, shopping, Other

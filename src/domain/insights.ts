@@ -32,7 +32,7 @@ type InsightInput = {
   startDay: number;
   /** Overall monthly budget, if set. */
   budget: number | null;
-  /** Repeating expenses still due this month. */
+  /** Repeating expenses still to pay by the end of this month, late ones included. */
   bills: Bill[];
   /** Days up to here were caught up on, or marked as no spending. */
   caughtUpTo: LocalDay | null;
@@ -169,7 +169,9 @@ export function buildInsights(input: InsightInput): Insight[] {
   // Budget at risk: everyday spending at today's rate would pass the budget before the month ends.
   // Regular payments happen once, so they aren't part of the rate; those still due are added.
   if (budget !== null && elapsed >= 3 && spentSoFar > 0 && spentSoFar <= budget) {
-    const everyday = txs.filter((t) => !t.repeatingId && !recurringKeys.has(noteKey(t) ?? ""));
+    // Unrecorded money and one-offs bigger than a week of even spending (a phone, a trip) aren't a daily habit either.
+    const oneOff = (budget / length) * 7;
+    const everyday = txs.filter((t) => !t.repeatingId && !recurringKeys.has(noteKey(t) ?? "") && t.categoryId !== UNRECORDED_ID && t.amount <= oneOff);
     const perDay = spend(everyday, soFar) / elapsed;
     const toPay = bills.reduce((sum, b) => sum + b.amount, 0);
     const projected = spentSoFar + toPay + perDay * (length - elapsed);

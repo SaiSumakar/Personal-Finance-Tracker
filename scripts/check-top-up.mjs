@@ -55,4 +55,7 @@ assert.equal(t.topUpSource([], [paid("hdfc")], accounts, "hdfc"), "sbi", "never 
 const owing = (type, openingBalance, balance) => t.isOwing({ type, openingBalance, balance });
 assert.deepEqual([owing("card", 0, 0), owing("bank", -500, -400), owing("bank", -500, 20), owing("bank", 0, -5)], [true, true, false, false]);
 
+// A card in credit: ₹500 typed as credit matches a Trace balance of +₹500, not ₹1,000 missing
+assert.deepEqual([t.realBalance(500_00, true, false), t.realBalance(500_00, true, true), t.realBalance(500_00, false, false)], [-500_00, 500_00, 500_00]);
+
 console.log("check-top-up: ok");

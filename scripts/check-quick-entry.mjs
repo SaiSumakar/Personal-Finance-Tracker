@@ -10,8 +10,13 @@ assert.equal(q.cleanAmountInput("007"), "7", "no leading zeros");
 assert.equal(q.cleanAmountInput("."), "0.");
 assert.equal(q.cleanAmountInput("1.509"), "1.50", "two paise digits max");
 assert.equal(q.cleanAmountInput("1..5"), "1.5", "one point");
-assert.equal(q.cleanAmountInput("12,5"), "12.5", "comma keyboards");
-for (const [pasted, kept] of [["1,250", "1250"], ["₹1,42,380", "142380"], ["Rs. 1,250.50", "1250.50"], ["1,250.505", "1250.50"], ["1,25", "1.25"], ["12,", "12."]]) assert.equal(q.cleanAmountInput(pasted), kept, pasted);
+for (const [pasted, kept] of [["1,250", "1,250"], ["₹1,42,380", "1,42,380"], ["Rs. 1,250.50", "1250.50"], ["1,250.505", "1250.50"], ["1,,5", "1,5"], [",5", "5"]]) assert.equal(q.cleanAmountInput(pasted), kept, pasted);
+// Typed key by key, "1,500" stays ₹1,500 (it used to turn into ₹1.50 at the comma)
+let keyed = "";
+for (const key of "1,500") keyed = q.cleanAmountInput(keyed + key);
+assert.equal(parseMoney(keyed), 1_500_00, "1,500 key by key");
+// A comma keyboard's point still works
+for (const [typed, minor] of [["12,5", 12_50], ["12,50", 12_50], ["1,25", 1_25], ["12,", 12_00], ["₹1,42,380", 142_380_00]]) assert.equal(parseMoney(q.cleanAmountInput(typed)), minor, typed);
 assert.equal(q.cleanAmountInput("₹ 1-2a"), "12", "only digits and a point survive");
 assert.equal(q.cleanAmountInput("12345678901234567"), "1234567890123", "length capped");
 assert.equal(q.cleanAmountInput(""), "");

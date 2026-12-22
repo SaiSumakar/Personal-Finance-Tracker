@@ -34,11 +34,11 @@ assert.deepEqual(insightWindow("2026-12-17", 1), { start: "2026-09-01", end: "20
 
 const insights = buildInsights(input);
 const byKind = Object.fromEntries(insights.map((x) => [x.kind, x]));
-assert.deepEqual(Object.keys(byKind).sort(), ["biggest", "budget-risk", "no-spend", "recurring", "savings", "unusual"]);
+assert.deepEqual(Object.keys(byKind).sort(), ["biggest", "no-spend", "recurring", "savings", "unusual"]);
 
-// Dec 1-17 spent 18,768 → ₹1,104/day → 25,000 reached on day 23
-assert.match(byKind["budget-risk"].body, /₹25,000 budget around 23 Dec/);
-assert.equal(insights[0].kind, "budget-risk", "the actionable warning ranks first");
+// Dec 1-17 spent 18,768, but ₹15,000 of it is rent paid once: ₹222 a day besides it ends near ₹21,900, inside ₹25,000.
+// (It used to warn "around 23 Dec", counting the rent as a daily rate.)
+assert.equal(byKind["budget-risk"], undefined);
 
 // Food: 3,000 so far against 1,000 by the 17th in each of the last three months
 assert.equal(byKind.unusual.title, "Food is up");
@@ -106,6 +106,16 @@ const risk = (bills) => buildInsights({ ...input, transactions: settled, today: 
 assert.equal(risk([]), undefined);
 assert.equal(risk([{ due: "2026-12-20", amount: 5_000_00 }]), undefined);
 assert.match(risk([{ due: "2026-12-20", amount: 13_000_00 }]), /with ₹13,000 of bills still due, you'll pass your ₹30,000 budget around 20 Dec/);
+assert.equal(buildInsights({ ...input, transactions: settled, today: "2026-12-08", budget: 30_000_00, bills: [{ due: "2026-12-20", amount: 13_000_00 }] })[0].kind, "budget-risk", "the actionable warning ranks first");
+
+// ₹300 a day stays inside ₹30,000; one lump of unrecorded money or a one-off buy isn't a daily rate
+const { UNRECORDED_ID } = await import("@/domain/catch-up");
+const daily = [];
+for (let d = new Date(2026, 8, 1); d <= new Date(2026, 11, 21); d.setDate(d.getDate() + 1)) daily.push(e(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`, 300_00, "food"));
+const riskWith = (lump) => buildInsights({ ...input, transactions: [...daily, lump], today: "2026-12-21", budget: 30_000_00, bills: [] }).find((x) => x.kind === "budget-risk");
+assert.equal(riskWith(e("2026-11-30", 1, "food")), undefined, "the steady pace alone");
+assert.equal(riskWith(e("2026-12-15", 20_000_00, UNRECORDED_ID)), undefined, "an unrecorded lump");
+assert.equal(riskWith(e("2026-12-15", 20_000_00, "shopping", "Phone")), undefined, "a one-off buy");
 
 // Days that look missed aren't no-spend days until they are caught up on; short quiet spells are
 const logged = [...Array.from({ length: 10 }, (_, n) => `2026-11-${n + 20}`), "2026-12-01", "2026-12-02", "2026-12-05", "2026-12-12"].map((d) => e(d, 100_00, "food"));

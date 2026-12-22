@@ -133,11 +133,11 @@ export function comingUp(payments: RepeatingPayment[], links: Link[], today: Loc
 
 export type Bill = { due: LocalDay; amount: number };
 
-/** Expenses that fall due inside `range` and aren't paid yet. */
+/** Expenses that fall due before `range` ends and aren't paid yet, late ones from earlier months included. */
 export function billsDue(payments: RepeatingPayment[], links: Link[], range: DayRange): Bill[] {
   return payments
     .filter((p) => p.type === "expense" && !p.pausedAt)
-    .flatMap((p) => openDates(p, links, addDays(range.end, -1)).filter((due) => due >= range.start).map((due) => ({ due, amount: p.amount })));
+    .flatMap((p) => openDates(p, links, addDays(range.end, -1)).map((due) => ({ due, amount: p.amount })));
 }
 
 const DAYS_A_MONTH = 365.25 / 12;

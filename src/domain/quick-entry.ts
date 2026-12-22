@@ -113,13 +113,17 @@ export function mainAccount(history: HistoryItem[], activeAccountIds: string[]):
 
 /**
  * Keeps what a keyboard sends into the amount field to something parseMoney reads: digits, one
- * point, two decimals, no leading zeros. Commas in a pasted "₹1,42,380.50" group digits; any other
- * comma is the point ("12,5" → "12.5").
+ * point, two decimals, no leading zeros. Commas are kept as typed, because "1,5" may be on its way
+ * to "1,500": parseMoney decides what they mean. With a point, commas only group digits.
  */
 export function cleanAmountInput(text: string): string {
   const typed = text.replace(/^\s*rs\.?/i, "").replace(/[^\d.,]/g, "");
-  const s = /^\d{1,3}(,\d{2,3})*,\d{3}(\.\d*)?$/.test(typed) ? typed.replace(/,/g, "") : typed.replace(/,/g, ".");
-  const [whole, ...rest] = s.split(".");
-  const w = whole.replace(/^0+(?=\d)/, "").slice(0, 13);
-  return rest.length ? `${w || "0"}.${rest.join("").slice(0, 2)}` : w;
+  const [whole, ...rest] = typed.split(".");
+  if (rest.length) return `${whole.replace(/,/g, "").replace(/^0+(?=\d)/, "").slice(0, 13) || "0"}.${rest.join("").replace(/,/g, "").slice(0, 2)}`;
+  let digits = 0;
+  return whole
+    .replace(/^,+/, "")
+    .replace(/,+/g, ",")
+    .replace(/^0+(?=\d)/, "")
+    .replace(/\d/g, (d) => (++digits <= 13 ? d : ""));
 }
