@@ -1,0 +1,1 @@
+ALTER TABLE `accounts` ADD `balance_as_of` text;

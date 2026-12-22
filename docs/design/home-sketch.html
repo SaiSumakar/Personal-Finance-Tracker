@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wght@8..144,400;8..144,500;8..144,700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:390px;height:844px;overflow:hidden;background:#F4F1EA;color:#1E2A33;font-family:'Roboto Flex',system-ui,sans-serif;font-variant-numeric:tabular-nums;position:relative}
+.head{background:#1E2A33;color:#F4F1EA;padding:46px 20px 22px;position:relative;overflow:hidden}
+.head svg.g{position:absolute;right:-40px;top:-20px;opacity:.16}
+.head .t{display:flex;justify-content:space-between;font-size:13px;opacity:.75}
+.head .lbl{font-size:12px;letter-spacing:.08em;text-transform:uppercase;opacity:.7;margin-top:18px}
+.head .bal{font-size:38px;font-weight:700;margin-top:4px}
+.head .sub{font-size:13px;margin-top:6px;opacity:.85}
+.accts{display:flex;gap:8px;margin-top:16px}
+.acct{flex:1;background:#2A3945;border-radius:12px;padding:10px 12px;font-size:12px}
+.acct b{display:block;font-size:15px;margin-top:2px}
+.card{background:#fff;margin:14px 16px 0;border-radius:16px;padding:16px;border:1px solid #1E2A3314}
+.ct{display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:700}
+.seg{display:flex;background:#EEEAE0;border-radius:10px;padding:3px;font-size:12px;font-weight:500}
+.seg span{padding:5px 10px;border-radius:8px}
+.seg .on{background:#fff}
+.donut{display:flex;gap:16px;align-items:center;margin-top:14px}
+.legend{flex:1;font-size:13px}
+.legend div{display:flex;align-items:center;gap:8px;padding:4px 0}
+.legend i{width:10px;height:10px;border-radius:3px}
+.legend span{flex:1}
+.safe{display:flex;justify-content:space-between;align-items:center}
+.meter{height:8px;background:#EEEAE0;border-radius:4px;margin-top:10px;overflow:hidden}
+.meter div{height:100%;width:55%;background:#2E7DAF}
+.small{font-size:12px;color:#5E6B75;margin-top:6px}
+.nav{position:absolute;bottom:0;left:0;right:0;height:80px;background:#fff;border-top:1px solid #1E2A3314;display:flex;justify-content:space-around;align-items:center;padding-bottom:12px}
+.nav div{font-size:12px;font-weight:500;color:#5E6B75;text-align:center}
+.nav .on{color:#1E2A33}
+.nav i{display:block;width:24px;height:24px;margin:0 auto 4px;border:2px solid currentColor;border-radius:6px}
+.fab{position:absolute;right:20px;bottom:96px;width:56px;height:56px;border-radius:16px;background:#6B4E9B;color:#fff;font-size:30px;display:flex;align-items:center;justify-content:center}
+</style></head><body>
+<div class="head">
+  <svg class="g" width="260" height="260" viewBox="0 0 260 260"><g fill="none" stroke="#F4F1EA" stroke-width=".6"><circle cx="130" cy="130" r="120"/><circle cx="130" cy="130" r="104"/><circle cx="130" cy="130" r="88"/><ellipse cx="130" cy="130" rx="120" ry="60"/><ellipse cx="130" cy="130" rx="60" ry="120"/><ellipse cx="130" cy="130" rx="110" ry="80" transform="rotate(45 130 130)"/><ellipse cx="130" cy="130" rx="110" ry="80" transform="rotate(-45 130 130)"/></g></svg>
+  <div class="t"><span>Trace</span><span>December</span></div>
+  <div class="lbl">Total balance</div>
+  <div class="bal">₹1,42,380</div>
+  <div class="sub">Spent ₹28,460 this month · ₹2,310 less than last</div>
+  <div class="accts"><div class="acct">HDFC Bank<b>₹96,200</b></div><div class="acct">Cash<b>₹4,180</b></div><div class="acct">Credit card<b>−₹7,940</b></div></div>
+</div>
+<div class="card">
+  <div class="ct">Where it went<div class="seg"><span>Week</span><span class="on">Month</span><span>Year</span></div></div>
+  <div class="donut">
+    <svg width="120" height="120" viewBox="0 0 42 42"><g fill="none" stroke-width="7"><circle r="15.9" cx="21" cy="21" stroke="#6B4E9B" stroke-dasharray="31 69" stroke-dashoffset="25"/><circle r="15.9" cx="21" cy="21" stroke="#2E7DAF" stroke-dasharray="26 74" stroke-dashoffset="-6"/><circle r="15.9" cx="21" cy="21" stroke="#C9A227" stroke-dasharray="13 87" stroke-dashoffset="-32"/><circle r="15.9" cx="21" cy="21" stroke="#6E4B3A" stroke-dasharray="11 89" stroke-dashoffset="-45"/><circle r="15.9" cx="21" cy="21" stroke="#9AA5AD" stroke-dasharray="19 81" stroke-dashoffset="-56"/></g></svg>
+    <div class="legend">
+      <div><i style="background:#6B4E9B"></i><span>Food</span>₹8,920</div>
+      <div><i style="background:#2E7DAF"></i><span>Rent</span>₹7,500</div>
+      <div><i style="background:#C9A227"></i><span>Transport</span>₹3,740</div>
+      <div><i style="background:#6E4B3A"></i><span>Shopping</span>₹3,180</div>
+      <div><i style="background:#9AA5AD"></i><span>Other</span>₹5,120</div>
+    </div>
+  </div>
+</div>
+<div class="card">
+  <div class="safe"><span class="ct">Safe to spend today</span><b style="font-size:20px">₹1,265</b></div>
+  <div class="meter"><div></div></div>
+  <div class="small">₹21,540 of ₹50,000 budget left · 17 days</div>
+</div>
+<div class="fab">+</div>
+<div class="nav"><div class="on"><i></i>Home</div><div><i></i>Activity</div><div><i></i>Insights</div><div><i></i>Settings</div></div>
+</body></html>
