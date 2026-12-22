@@ -2,10 +2,12 @@ import { router } from "expo-router";
 import { StyleSheet, Text, View } from "react-native";
 
 import { Amount, useMoney } from "@/components/Amount";
-import { Button, Card } from "@/components/controls";
+import { Button, Card, IconButton } from "@/components/controls";
 import { HatchedFill } from "@/components/HatchedFill";
 import { Icon, type IconName } from "@/components/Icon";
 import type { BudgetStatus } from "@/domain/summary";
+import { notifyError } from "@/features/ledger/ledger.store";
+import { useSettingsStore } from "@/features/settings/stores/settings.store";
 import { radius, spacing, type, useColors } from "@/theme";
 
 const METER_HEIGHT = 12;
@@ -42,11 +44,19 @@ const STATE: Record<BudgetStatus["state"], { icon: IconName; text: (s: BudgetSta
 export function SafeToSpendCard({ status }: { status: BudgetStatus | null }) {
   const colors = useColors();
   const money = useMoney();
+  const tipDismissed = useSettingsStore((s) => s.settings.budgetTipDismissed);
+  const update = useSettingsStore((s) => s.update);
 
   if (!status) {
+    if (tipDismissed) return null;
     return (
       <Card>
-        <Text style={[type.label, { color: colors.inkMuted }]}>Safe to spend today</Text>
+        <View style={styles.tipHead}>
+          <Text style={[type.label, styles.flex, { color: colors.inkMuted }]}>Safe to spend today</Text>
+          <View style={styles.close}>
+            <IconButton icon="close" label="Don't suggest a budget" onPress={() => void update({ budgetTipDismissed: true }).catch(notifyError)} />
+          </View>
+        </View>
         <Text style={[type.body, { color: colors.ink }]}>
           Set a monthly budget to see how much you can spend each day and whether you are on pace.
         </Text>
@@ -102,6 +112,9 @@ export function SafeToSpendCard({ status }: { status: BudgetStatus | null }) {
 
 const styles = StyleSheet.create({
   headRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" },
+  tipHead: { flexDirection: "row", alignItems: "center" },
+  // The button's 48dp target shouldn't make the title row taller than other cards'.
+  close: { marginVertical: -spacing.md, marginRight: -spacing.md },
   hero: { flexDirection: "row", alignItems: "baseline", gap: spacing.sm, marginTop: -spacing.xs },
   track: { height: METER_HEIGHT, borderRadius: radius.pill, overflow: "hidden" },
   tick: { position: "absolute", top: -4, width: 2, height: METER_HEIGHT + 8, borderRadius: 1, marginLeft: -1 },

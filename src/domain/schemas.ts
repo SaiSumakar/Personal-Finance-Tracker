@@ -114,6 +114,7 @@ export const settingsUpdateSchema = z
     cycleStartDay: z.number().int().min(1).max(28, "Pick a day from 1 to 28."),
     hideBalances: z.boolean(),
     showQuickCards: z.boolean(),
+    budgetTipDismissed: z.boolean(),
     caughtUpTo: day.nullable(),
     catchUpSnoozedTo: day.nullable(),
     catchUpDraft: z.strictObject({

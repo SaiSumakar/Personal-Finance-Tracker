@@ -13,6 +13,7 @@ function parse(key: Key, raw: string | null | undefined): unknown {
   switch (key) {
     case "hideBalances":
     case "showQuickCards":
+    case "budgetTipDismissed":
       return raw === "1";
     case "cycleStartDay":
       return Number(raw);

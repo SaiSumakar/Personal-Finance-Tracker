@@ -21,6 +21,8 @@ export type Settings = {
   hideBalances: boolean;
   /** One-tap cards for common purchases on Home. */
   showQuickCards: boolean;
+  /** The "Set a budget" tip was closed: Safe to spend stays away until there is a budget. */
+  budgetTipDismissed: boolean;
   /** Catching up: days up to here are dealt with. */
   caughtUpTo: LocalDay | null;
   /** Catching up: "not now" hides the card until this day. */
@@ -40,6 +42,7 @@ export const DEFAULT_SETTINGS: Settings = {
   cycleStartDay: 1,
   hideBalances: false,
   showQuickCards: true,
+  budgetTipDismissed: false,
   caughtUpTo: null,
   catchUpSnoozedTo: null,
   catchUpDraft: { items: [], quiet: [] },
