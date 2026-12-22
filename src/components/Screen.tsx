@@ -1,13 +1,13 @@
 import { router, useScrollToTop } from "expo-router";
 import { useMemo, useRef, type ComponentRef, type ReactNode } from "react";
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { useReducedMotion } from "react-native-reanimated";
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useTabBarSpace } from "@/components/FloatingTabBar";
 import { HeaderAdd } from "@/components/HeaderAdd";
 import { Icon } from "@/components/Icon";
-import { fabSize, radius, spacing, touchTarget, type, useColors } from "@/theme";
+import { fabSize, motion, radius, spacing, touchTarget, type, useColors } from "@/theme";
 
 type Props = {
   title: string;
@@ -18,6 +18,10 @@ type Props = {
 
 const openAdd = () => router.push("/add");
 
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+/** The Add button dips under the finger like the tabs below it. */
+const FAB_PRESSED_SCALE = 0.92;
+
 /** A tab's page. Tapping the tab again while it is open scrolls back to the top. */
 export function Screen({ title, showAdd = false, children }: Props) {
   const colors = useColors();
@@ -26,6 +30,11 @@ export function Screen({ title, showAdd = false, children }: Props) {
   const tabBarSpace = useTabBarSpace();
   const reduceMotion = useReducedMotion();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const fabScale = useSharedValue(1);
+  const fabPress = useAnimatedStyle(() => ({ transform: [{ scale: fabScale.value }] }));
+  const dip = (to: number) => {
+    if (!reduceMotion) fabScale.set(withSpring(to, motion.press));
+  };
   useScrollToTop(
     useMemo(() => ({ current: { scrollToTop: () => scroll.current?.scrollTo({ y: 0, animated: !reduceMotion }) } }), [reduceMotion]),
   );
@@ -48,15 +57,17 @@ export function Screen({ title, showAdd = false, children }: Props) {
       {/* Content scrolls under the status bar; this keeps the clock readable over it. */}
       <View pointerEvents="none" style={[styles.statusBar, { height: top, backgroundColor: colors.ground }]} />
       {showAdd && !ios && (
-        <Pressable
+        <AnimatedPressable
           accessibilityRole="button"
           accessibilityLabel="Add transaction"
           android_ripple={{ color: colors.onAccent, borderless: false }}
           onPress={openAdd}
-          style={[styles.fab, { backgroundColor: colors.accent, bottom: tabBarSpace }]}
+          onPressIn={() => dip(FAB_PRESSED_SCALE)}
+          onPressOut={() => dip(1)}
+          style={[styles.fab, { backgroundColor: colors.accent, bottom: tabBarSpace }, fabPress]}
         >
           <Icon name="add" color={colors.onAccent} size={28} />
-        </Pressable>
+        </AnimatedPressable>
       )}
     </View>
   );

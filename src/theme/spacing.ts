@@ -30,10 +30,27 @@ export const cardGap = spacing.lg;
 /** Buttons and inputs: one height everywhere. */
 export const controlHeight = 48;
 
-/** Motion: short, exponential ease-out in, quicker ease-in out. */
+/**
+ * Motion: short, exponential ease-out in, quicker ease-in out. Curves are cubic-bezier points
+ * (components/motion turns them into easings), so this file stays free of the animation library.
+ */
 export const motion = {
-  sheetOpen: 280,
+  /** Entering and changing: starts fast, settles gently. */
+  easeOut: [0.23, 1, 0.32, 1],
+  /** Leaving: picks up speed as it goes. */
+  easeIn: [0.32, 0, 0.67, 0],
+  /** Sheets rising: an iOS-like drawer curve. */
+  drawer: [0.32, 0.72, 0, 1],
+  sheetOpen: 300,
   sheetClose: 200,
+  /** Charts growing to new values, rows and cards sliding into place. */
+  change: 250,
+  /** Something fading out of a list. */
+  exit: 150,
+  /** Skeleton pulse, one way. */
+  pulse: 800,
+  /** Press dip under the finger (tabs, the Add button). */
+  press: { duration: 200, dampingRatio: 0.75 },
   /** Pill tabs: the leading edge runs ahead, the trailing edge catches up, so the pill stretches. */
   lead: { duration: 260, dampingRatio: 0.9 },
   trail: { duration: 420, dampingRatio: 0.82 },

@@ -10,7 +10,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 
-import { card, cardGap, radius, spacing, useColors } from "@/theme";
+import { card, cardGap, motion, radius, spacing, useColors } from "@/theme";
 
 // Placeholders shaped like the content that is coming. They wait a moment before showing,
 // so a fast load (the usual case on a local database) never flickers.
@@ -45,7 +45,7 @@ export function Skeleton({
   }, [immediate]);
   useEffect(() => {
     if (!visible || reduceMotion) return;
-    pulse.set(withRepeat(withTiming(0.45, { duration: 800, easing: Easing.inOut(Easing.quad) }), -1, true));
+    pulse.set(withRepeat(withTiming(0.45, { duration: motion.pulse, easing: Easing.inOut(Easing.quad) }), -1, true));
   }, [visible, reduceMotion, pulse]);
   const style = useAnimatedStyle(() => ({ opacity: pulse.value }));
 

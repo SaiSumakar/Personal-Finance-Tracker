@@ -1,7 +1,9 @@
 import { useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { StyleSheet, Text, TextInput, View } from "react-native";
+import { LayoutAnimationConfig } from "react-native-reanimated";
 
 import { Chip, useInputColors } from "@/components/controls";
+import { Reflow } from "@/components/motion";
 import type { Category } from "@/domain/entities/category";
 import { amountError, minorToInput, parseMoney } from "@/domain/money";
 import { cleanAmountInput } from "@/domain/quick-entry";
@@ -81,12 +83,18 @@ export function Composer({ categories, hint, onAdd, onPending, max, children }: 
         style={[type.body, styles.note, { color: colors.ink, borderColor: colors.line }]}
       />
       <View style={styles.wrap}>
-        {visible.map((c) => (
-          <Chip key={c.id} label={c.name} color={paletteColor(colors, c.colorIndex)} onPress={() => add(c.id)} />
-        ))}
-        {categories.length > TOP_CATEGORIES && (
-          <Chip label={showAll ? "Fewer" : `${categories.length - TOP_CATEGORIES} more`} onPress={() => setShowAll(!showAll)} />
-        )}
+        <LayoutAnimationConfig skipEntering>
+          {visible.map((c) => (
+            <Reflow key={c.id} fadeOut={false}>
+              <Chip label={c.name} color={paletteColor(colors, c.colorIndex)} onPress={() => add(c.id)} />
+            </Reflow>
+          ))}
+          {categories.length > TOP_CATEGORIES && (
+            <Reflow key="more" fadeOut={false}>
+              <Chip label={showAll ? "Fewer" : `${categories.length - TOP_CATEGORIES} more`} onPress={() => setShowAll(!showAll)} />
+            </Reflow>
+          )}
+        </LayoutAnimationConfig>
       </View>
       <Text accessibilityLiveRegion="polite" style={[type.label, { color: error ? colors.danger : colors.inkMuted }]}>
         {error ?? hint}

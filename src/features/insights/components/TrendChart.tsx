@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
+import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import Svg, { Circle, Line, Polygon, Polyline } from "react-native-svg";
 
 import { Amount, useMoney } from "@/components/Amount";
 import { Icon } from "@/components/Icon";
+import { useGrow } from "@/components/motion";
 import { axisTop, spendChange } from "@/domain/summary";
 import { spacing, tabular, type, useColors } from "@/theme";
 
@@ -32,6 +34,9 @@ export function TrendChart({ current, previous, length, before, pointLabel, curr
   const money = useMoney();
   const [width, setWidth] = useState(0);
   const [scrub, setScrub] = useState<number | null>(null);
+  // The lines draw in from the left once the chart has a width.
+  const reveal = useGrow(width > 0 ? 1 : 0);
+  const revealed = useAnimatedStyle(() => ({ width: `${reveal.value * 100}%` }));
 
   // A longer month before this one is cut to this one's days, so the axis fits the period on screen.
   const earlier = previous.slice(0, length);
@@ -88,19 +93,21 @@ export function TrendChart({ current, previous, length, before, pointLabel, curr
           style={{ height: HEIGHT }}
         >
           {width > 0 && (
-            <Svg width={width} height={HEIGHT} pointerEvents="none">
-              {[0, top / 2, top].map((v) => (
-                <Line key={v} x1={PAD} x2={width - PAD} y1={y(v)} y2={y(v)} stroke={colors.line} strokeWidth={1} />
-              ))}
-              {current.length > 1 && <Polygon points={`${x(0)},${y(0)} ${line(current)} ${x(last)},${y(0)}`} fill={colors.ink} fillOpacity={0.07} />}
-              {hasEarlier && <Polyline points={line(earlier)} fill="none" stroke={colors.inkMuted} strokeWidth={1.5} strokeDasharray="4 4" />}
-              {current.length > 1 && <Polyline points={line(current)} fill="none" stroke={colors.ink} strokeWidth={2.5} strokeLinejoin="round" />}
-              {scrub !== null && <Line x1={x(scrub)} x2={x(scrub)} y1={PAD} y2={HEIGHT - PAD} stroke={colors.accent} strokeWidth={1} />}
-              {scrub !== null && hasEarlier && earlier[scrub] !== undefined && (
-                <Circle cx={x(scrub)} cy={y(earlier[scrub])} r={4} fill={colors.surface} stroke={colors.inkMuted} strokeWidth={1.5} />
-              )}
-              {current.length > 0 && (scrub === null || scrub <= last) && <Circle cx={x(scrub ?? last)} cy={y(current[scrub ?? last])} r={4} fill={colors.ink} />}
-            </Svg>
+            <Animated.View pointerEvents="none" style={[styles.reveal, revealed]}>
+              <Svg width={width} height={HEIGHT}>
+                {[0, top / 2, top].map((v) => (
+                  <Line key={v} x1={PAD} x2={width - PAD} y1={y(v)} y2={y(v)} stroke={colors.line} strokeWidth={1} />
+                ))}
+                {current.length > 1 && <Polygon points={`${x(0)},${y(0)} ${line(current)} ${x(last)},${y(0)}`} fill={colors.ink} fillOpacity={0.07} />}
+                {hasEarlier && <Polyline points={line(earlier)} fill="none" stroke={colors.inkMuted} strokeWidth={1.5} strokeDasharray="4 4" />}
+                {current.length > 1 && <Polyline points={line(current)} fill="none" stroke={colors.ink} strokeWidth={2.5} strokeLinejoin="round" />}
+                {scrub !== null && <Line x1={x(scrub)} x2={x(scrub)} y1={PAD} y2={HEIGHT - PAD} stroke={colors.accent} strokeWidth={1} />}
+                {scrub !== null && hasEarlier && earlier[scrub] !== undefined && (
+                  <Circle cx={x(scrub)} cy={y(earlier[scrub])} r={4} fill={colors.surface} stroke={colors.inkMuted} strokeWidth={1.5} />
+                )}
+                {current.length > 0 && (scrub === null || scrub <= last) && <Circle cx={x(scrub ?? last)} cy={y(current[scrub ?? last])} r={4} fill={colors.ink} />}
+              </Svg>
+            </Animated.View>
           )}
           <Text pointerEvents="none" style={[type.label, tabular, styles.top, { color: colors.inkMuted }]}>
             {money(top)}
@@ -135,6 +142,7 @@ export function TrendChart({ current, previous, length, before, pointLabel, curr
 
 const styles = StyleSheet.create({
   wrap: { gap: spacing.md },
+  reveal: { height: HEIGHT, overflow: "hidden" },
   compared: { flexDirection: "row", alignItems: "center", gap: spacing.xs },
   flex: { flex: 1 },
   top: { position: "absolute", left: PAD, top: PAD + 2 },

@@ -90,7 +90,7 @@ System face (Roboto / SF Pro). Four roles in `src/theme/typography.ts`; sizes sc
 | `DetailRow`, `DetailDivider` | Icon, label and value on one line; tappable ones open a picker. `active` tints a row that is switched on (Repeat) |
 | `QuickPill` | A dashed pill that adds a ready-made expense in one tap (32 high, 48 to touch); quieter than every card |
 | `Icon` | SF Symbols on iOS, Material Symbols on Android, one name per meaning |
-| `Snackbar` | Slate bar with optional action; 6 s with an action, 3 s without; announced to screen readers; sits above the Android FAB |
+| `Snackbar` | Slate bar with optional action; 6 s with an action, 5 s without, with a thin bar counting down; a finger on it holds it; swipe sideways to send it away; announced to screen readers (with one on, an action stays until used); sits above the Android FAB |
 | `ColorPicker`, `EmptyState`, `HeaderAdd` | |
 
 Charts (`src/features/insights/components`) are titled with the question they answer ("Are you spending faster?"), have a screen-reader summary, and respect hidden balances (`useMoney`).
@@ -159,7 +159,15 @@ Settings → Your data → Delete all data opens a page, not a dialog: it counts
 
 ## Motion and feedback
 
-150–420 ms, only to show a change of state: sheets rise 280 ms ease-out and fall 200 ms ease-in; pill glide (lead spring 260 ms, trail 420 ms); snackbar fade-in-down; press dip. No entrance choreography. Reduced motion is honored (pills jump, sheets cut).
+150–420 ms, only to show a change of state. Curves and durations live in `motion` (theme/spacing.ts); `components/motion` turns them into easings, `Reflow` and `useGrow`.
+
+- Sheets rise 300 ms on a drawer curve and fall 200 ms ease-in. The handle drag runs on the UI thread; a fling or a third of the height closes. When the content changes height while open, the sheet glides 250 ms to its new size.
+- Pill glide (lead spring 260 ms, trail 420 ms); press dip on the tabs and the Android Add button (spring 200 ms).
+- Chart bars grow in and glide to new values 250 ms ease-out; the trend lines draw in from the left.
+- Cards, rows and category chips that come or go fade (in 250 ms, out 150 ms) while their neighbours slide into place. A list's first render, a new period or a search draws at once.
+- Snackbar fades in from below and counts down; swipe it away.
+
+No entrance choreography. Reduced motion is honored (pills jump, sheets cut, bars and lists change at once).
 
 Screens: the add sheet is the system keyboard (decimal pad for the amount, text for the note), never a custom keypad. Picking a category only selects it; Save saves. Activity puts search first and filters in a sheet, with removable chips for what is on.
 

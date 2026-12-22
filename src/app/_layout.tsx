@@ -3,6 +3,7 @@ import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useState } from "react";
 import { AppState } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 
 import { SnackbarHost } from "@/components/Snackbar";
 import { AskHost } from "@/features/repeating/components/AskSheet";
@@ -70,7 +71,7 @@ export default function RootLayout() {
   if (boot.state === "error") return <DatabaseErrorScreen error={boot.error} onRetry={retry} />;
 
   return (
-    <>
+    <GestureHandlerRootView style={{ flex: 1 }}>
       <StatusBar style="auto" />
       <Stack
         screenOptions={{
@@ -106,6 +107,6 @@ export default function RootLayout() {
       </Stack>
       <AskHost />
       <SnackbarHost />
-    </>
+    </GestureHandlerRootView>
   );
 }

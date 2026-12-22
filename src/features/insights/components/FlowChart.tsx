@@ -1,13 +1,22 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import Animated, { useAnimatedStyle } from "react-native-reanimated";
 
 import { Amount, useMoney } from "@/components/Amount";
 import { Dot } from "@/components/controls";
+import { useGrow } from "@/components/motion";
 import { percent } from "@/domain/insights";
 import { radius, spacing, strong, type, useColors } from "@/theme";
 
 export type Flow = { key: string; label: string; income: number; expense: number; onPress: () => void };
 
 const BAR_AREA = 96;
+
+/** One bar, growing up to its height. */
+function Bar({ height, color }: { height: number; color: string }) {
+  const grow = useGrow(height);
+  const tall = useAnimatedStyle(() => ({ height: grow.value }));
+  return <Animated.View style={[styles.bar, { backgroundColor: color }, tall]} />;
+}
 
 /**
  * Received (left bar) and spent (right bar) for the last few periods; the last one is the period
@@ -19,9 +28,7 @@ export function FlowChart({ flows, showKept = true }: { flows: Flow[]; showKept?
   const shown = flows[flows.length - 1];
   const max = Math.max(...flows.flatMap((f) => [f.income, f.expense]), 1);
   const kept = showKept && shown.income > 0 ? (shown.income - shown.expense) / shown.income : null;
-  const bar = (value: number, color: string) => (
-    <View style={[styles.bar, { height: value > 0 ? Math.max((value / max) * BAR_AREA, 4) : 0, backgroundColor: color }]} />
-  );
+  const bar = (value: number, color: string) => <Bar height={value > 0 ? Math.max((value / max) * BAR_AREA, 4) : 0} color={color} />;
 
   return (
     <>

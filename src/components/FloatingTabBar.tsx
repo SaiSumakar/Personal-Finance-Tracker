@@ -6,13 +6,12 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Icon, type IconName } from "@/components/Icon";
 import { useLiquidPill } from "@/components/useLiquidPill";
-import { radius, spacing, tabBar, useColors, type Palette } from "@/theme";
+import { motion, radius, spacing, tabBar, useColors, type Palette } from "@/theme";
 
 // Ported from AfterWord's FloatingTabBar; icons and colors follow Trace's theme.
 
 const ICONS: Record<string, IconName> = { index: "home", activity: "activity", insights: "insights", settings: "settings" };
 
-const PRESS_SPRING = { duration: 220, dampingRatio: 0.7 };
 const PRESSED_SCALE = 0.9;
 
 const tabBarBottom = (insetBottom: number) => Math.max(insetBottom, tabBar.minBottom);
@@ -116,7 +115,7 @@ function Tab({
   const press = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
   // A quick dip under the finger, so the tab answers before the screen changes.
   const dip = (to: number) => {
-    if (!reduceMotion) scale.set(withSpring(to, PRESS_SPRING));
+    if (!reduceMotion) scale.set(withSpring(to, motion.press));
   };
 
   return (

@@ -1,8 +1,10 @@
 import { useDeferredValue, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { LayoutAnimationConfig } from "react-native-reanimated";
 
 import { Amount } from "@/components/Amount";
 import { Button, Field, Group, Segmented, useInputColors } from "@/components/controls";
+import { Reflow } from "@/components/motion";
 import { EmptyState } from "@/components/EmptyState";
 import { Icon } from "@/components/Icon";
 import { Screen } from "@/components/Screen";
@@ -143,26 +145,31 @@ export function ActivityScreen({ initial }: { initial?: Partial<ActivityLink> })
           )}
         </View>
       )}
-      {ready &&
-        days.map(([day, items]) => (
-          <View key={day}>
-            <View style={styles.dayHead}>
-              <Text style={[type.label, strong, { color: colors.ink }]}>{dayLabel(day, now)}</Text>
-              {dayTotals.get(day) ? <Amount value={dayTotals.get(day)!} role="label" color={colors.inkMuted} /> : null}
-            </View>
-            <Group>
-              {items.map((t) => (
-                <TransactionRow
-                  key={t.id}
-                  transaction={t}
-                  accounts={refs.accountById}
-                  categories={refs.categoryById}
-                  onLongPress={() => setActing(t)}
-                />
-              ))}
-            </Group>
-          </View>
-        ))}
+      {/* A deleted or restored row fades, and the rows below slide; a new period or search draws at once. */}
+      {ready && (
+        <LayoutAnimationConfig skipEntering skipExiting>
+          {days.map(([day, items]) => (
+            <Reflow key={day}>
+              <View style={styles.dayHead}>
+                <Text style={[type.label, strong, { color: colors.ink }]}>{dayLabel(day, now)}</Text>
+                {dayTotals.get(day) ? <Amount value={dayTotals.get(day)!} role="label" color={colors.inkMuted} /> : null}
+              </View>
+              <Group>
+                {items.map((t) => (
+                  <Reflow key={t.id}>
+                    <TransactionRow
+                      transaction={t}
+                      accounts={refs.accountById}
+                      categories={refs.categoryById}
+                      onLongPress={() => setActing(t)}
+                    />
+                  </Reflow>
+                ))}
+              </Group>
+            </Reflow>
+          ))}
+        </LayoutAnimationConfig>
+      )}
 
       <TransactionActionsSheet
         transaction={acting}

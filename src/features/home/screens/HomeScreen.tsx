@@ -1,4 +1,7 @@
+import { LayoutAnimationConfig } from "react-native-reanimated";
+
 import { EmptyState } from "@/components/EmptyState";
+import { Reflow } from "@/components/motion";
 import { Screen } from "@/components/Screen";
 import { CardSkeleton, Skeleton } from "@/components/Skeleton";
 import { container } from "@/di/container";
@@ -104,15 +107,34 @@ export function HomeScreen() {
               {comingUp}
             </>
           ) : (
-            <>
-              {missed && <CatchUpCard missed={missed} today={data.today} />}
-              {showQuickCards && <QuickCards cards={data.quick} accounts={data.open} categories={data.categories} />}
-              <SafeToSpendCard status={data.status} />
-              <WeekCard start={data.week.start} today={data.today} byDay={data.week.byDay} />
-              <WhereItWentCard />
-              {comingUp}
-              {top && <InsightCard insight={top} />}
-            </>
+            // Cards that come and go (catch-up, quick cards, the insight) fade, and the rest slide into place.
+            <LayoutAnimationConfig skipEntering skipExiting>
+              {missed && (
+                <Reflow key="catch-up">
+                  <CatchUpCard missed={missed} today={data.today} />
+                </Reflow>
+              )}
+              {showQuickCards && (
+                <Reflow key="quick">
+                  <QuickCards cards={data.quick} accounts={data.open} categories={data.categories} />
+                </Reflow>
+              )}
+              <Reflow key="safe">
+                <SafeToSpendCard status={data.status} />
+              </Reflow>
+              <Reflow key="week">
+                <WeekCard start={data.week.start} today={data.today} byDay={data.week.byDay} />
+              </Reflow>
+              <Reflow key="where">
+                <WhereItWentCard />
+              </Reflow>
+              {comingUp && <Reflow key="coming-up">{comingUp}</Reflow>}
+              {top && (
+                <Reflow key="insight">
+                  <InsightCard insight={top} />
+                </Reflow>
+              )}
+            </LayoutAnimationConfig>
           )}
         </>
       )}

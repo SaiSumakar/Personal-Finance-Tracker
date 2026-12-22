@@ -2,6 +2,7 @@ import { format } from "date-fns";
 import { router } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { Keyboard, StyleSheet, Text, TextInput, View } from "react-native";
+import { LayoutAnimationConfig } from "react-native-reanimated";
 
 import type { AccountWithBalance } from "@/application/account.service";
 import { ArchivedError } from "@/application/errors";
@@ -9,6 +10,7 @@ import { Amount, useMoney } from "@/components/Amount";
 import { AmountInput } from "@/components/AmountInput";
 import { Calendar } from "@/components/Calendar";
 import { Button, Chip, Field, IconButton, ListRow, Segmented, useInputColors } from "@/components/controls";
+import { Reflow } from "@/components/motion";
 import { DetailDivider, DetailRow } from "@/components/DetailRow";
 import { Icon } from "@/components/Icon";
 import { PickerSheet } from "@/components/PickerSheet";
@@ -433,19 +435,25 @@ function EntryForm({ data, start, open, close }: { data: Data; start?: TransferS
 
         {!isTransfer && (
           <Field label={suggestedId ? "Category · first one matches your note" : "Category"}>
+            {/* "N more" fades the extra chips in and out; the sheet glides to its new height. */}
             <View style={styles.wrap}>
-              {visible.map((c) => (
-                <Chip
-                  key={c.id}
-                  label={c.name}
-                  color={paletteColor(colors, c.colorIndex)}
-                  selected={c.id === categoryId}
-                  onPress={() => pickCategory(c.id)}
-                />
-              ))}
-              {ordered.length > TOP_CATEGORIES && (
-                <Chip label={showAll ? "Fewer" : `${ordered.length - TOP_CATEGORIES} more`} onPress={() => setShowAll(!showAll)} />
-              )}
+              <LayoutAnimationConfig skipEntering>
+                {visible.map((c) => (
+                  <Reflow key={c.id} fadeOut={false}>
+                    <Chip
+                      label={c.name}
+                      color={paletteColor(colors, c.colorIndex)}
+                      selected={c.id === categoryId}
+                      onPress={() => pickCategory(c.id)}
+                    />
+                  </Reflow>
+                ))}
+                {ordered.length > TOP_CATEGORIES && (
+                  <Reflow key="more" fadeOut={false}>
+                    <Chip label={showAll ? "Fewer" : `${ordered.length - TOP_CATEGORIES} more`} onPress={() => setShowAll(!showAll)} />
+                  </Reflow>
+                )}
+              </LayoutAnimationConfig>
             </View>
           </Field>
         )}
