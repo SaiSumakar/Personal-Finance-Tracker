@@ -1,4 +1,4 @@
-import { and, asc, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, count, eq, isNotNull, isNull, sql } from "drizzle-orm";
 
 import type { Category, CategoryKind } from "@/domain/entities/category";
 import type { CategoryRepository } from "@/domain/repositories/category.repository";
@@ -26,13 +26,12 @@ export class SQLiteCategoryRepository extends ArchivableRepository<Category, Cat
       .orderBy(asc(categories.sortOrder), sql`lower(${categories.name})`);
   }
 
-  async hasTransactions(id: string): Promise<boolean> {
-    const rows = await this.ds.db
-      .select({ id: transactions.id })
-      .from(transactions)
-      .where(and(eq(transactions.categoryId, id), notDeleted()))
-      .limit(1);
-    return rows.length > 0;
+  async usage(id: string): Promise<{ transactions: number; repeating: number }> {
+    const [[tx], [rep]] = await Promise.all([
+      this.ds.db.select({ n: count() }).from(transactions).where(and(eq(transactions.categoryId, id), notDeleted())),
+      this.ds.db.select({ n: count() }).from(repeatingPayments).where(eq(repeatingPayments.categoryId, id)),
+    ]);
+    return { transactions: tx.n, repeating: rep.n };
   }
 
   /** Only called when nothing live uses it. Deleted transactions that still point at it go first, for good. */
@@ -40,15 +39,6 @@ export class SQLiteCategoryRepository extends ArchivableRepository<Category, Cat
     // Not in an exclusive transaction: that connection has foreign keys (and their cascades) off.
     await this.ds.db.delete(transactions).where(and(eq(transactions.categoryId, id), isNotNull(transactions.deletedAt)));
     await super.delete(id);
-  }
-
-  async hasRepeating(id: string): Promise<boolean> {
-    const rows = await this.ds.db
-      .select({ id: repeatingPayments.id })
-      .from(repeatingPayments)
-      .where(eq(repeatingPayments.categoryId, id))
-      .limit(1);
-    return rows.length > 0;
   }
 
   async merge(fromId: string, intoId: string): Promise<void> {

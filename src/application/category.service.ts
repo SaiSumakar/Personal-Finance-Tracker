@@ -6,6 +6,9 @@ import { categoryInputSchema } from "@/domain/schemas";
 
 import { ConflictError, NotFoundError, parseInput, storage, ValidationError } from "./errors";
 
+// The balance check files money it can't place here, and finds it again by id.
+const UNRECORDED_STAYS = "The balance check keeps money you couldn't place in this category, so it can't be archived, merged or deleted.";
+
 export class CategoryService {
   private readonly categories: CategoryRepository;
   private readonly budgets: BudgetRepository;
@@ -56,10 +59,12 @@ export class CategoryService {
   }
 
   async setArchived(id: string, archived: boolean): Promise<void> {
+    if (archived && id === UNRECORDED_ID) throw new ConflictError(UNRECORDED_STAYS);
     await storage(() => this.categories.setArchived(id, archived), "Couldn't update the category.");
   }
 
   async delete(id: string): Promise<void> {
+    if (id === UNRECORDED_ID) throw new ConflictError(UNRECORDED_STAYS);
     if (await this.inUse(id)) {
       throw new ConflictError("This category has transactions or repeating payments. Merge it into another category, or archive it.");
     }
@@ -67,12 +72,18 @@ export class CategoryService {
   }
 
   async canDelete(id: string): Promise<boolean> {
-    return !(await this.inUse(id));
+    return id !== UNRECORDED_ID && !(await this.inUse(id));
+  }
+
+  /** What uses the category: what a merge would move, and why it can't be deleted. */
+  async usage(id: string): Promise<{ transactions: number; repeating: number }> {
+    return storage(() => this.categories.usage(id), "Couldn't check the category.");
   }
 
   /** Moves every transaction and repeating payment of `fromId` into `intoId` and removes `fromId`. */
   async merge(fromId: string, intoId: string): Promise<void> {
     if (fromId === intoId) throw new ValidationError("Pick a different category to merge into.");
+    if (fromId === UNRECORDED_ID) throw new ConflictError(UNRECORDED_STAYS);
     if (intoId === UNRECORDED_ID) throw new ValidationError("Nothing can be merged into Unrecorded.");
     const [from, into] = await Promise.all([this.get(fromId), this.get(intoId)]);
     if (from.kind !== into.kind) throw new ValidationError(`${into.name} is an ${into.kind} category; pick an ${from.kind} one.`);
@@ -80,10 +91,7 @@ export class CategoryService {
   }
 
   private async inUse(id: string): Promise<boolean> {
-    const [transactions, repeating] = await storage(
-      () => Promise.all([this.categories.hasTransactions(id), this.categories.hasRepeating(id)]),
-      "Couldn't check the category.",
-    );
-    return transactions || repeating;
+    const { transactions, repeating } = await this.usage(id);
+    return transactions + repeating > 0;
   }
 }

@@ -1,7 +1,7 @@
 // Run: npm run check. When days count as missed, and the maths of unrecorded money.
 import assert from "node:assert/strict";
 
-const { missedDays, splitByMonth, unrecordedFor } = await import("@/domain/catch-up");
+const { missedDays, splitByMonth, takenMessage, unrecordedFor } = await import("@/domain/catch-up");
 const { addDays } = await import("@/domain/dates");
 
 const today = "2026-12-20";
@@ -67,6 +67,20 @@ assert.equal(unrecordedFor(left, "bank", "2026-12-05")[0].id, "dec");
 assert.deepEqual(unrecordedFor(left, "bank", "2026-11-20").map((u) => u.id), ["nov", "dec"], "a part per month, oldest first");
 assert.deepEqual(unrecordedFor(left, "bank", "2026-12-20"), [], "bought after the check");
 assert.deepEqual(unrecordedFor(left, "card", "2026-12-05"), []);
+assert.deepEqual(unrecordedFor(left, "bank", "2026-10-03").map((u) => u.id), ["nov", "dec"], "long before the gap: still left out of the check");
+assert.deepEqual(unrecordedFor(left, "bank", "2026-10-03", "2026-11-01"), [], "before the balance was typed in: already inside it");
+assert.equal(unrecordedFor(left, "bank", "2026-11-20", "2026-11-01").length, 2, "after it: as before");
+
+// Taking from unrecorded money is said out loud, with the part that left the balance (issue 5)
+assert.equal(
+  takenMessage({ amount: 320_00, from: ["2026-12-21"], extra: 70_00, left: 0 }, "Transport"),
+  "₹320 · Transport. ₹250 of it was already in Unrecorded (21 Dec); the other ₹70 came off the balance",
+);
+assert.equal(
+  takenMessage({ amount: 200_00, from: ["2026-11-30", "2026-12-19", "2026-12-19"], extra: 0, left: 50_00 }, "Food"),
+  "₹200 · Food. Already in Unrecorded (30 Nov, 19 Dec), so the balance stays. ₹50 still unrecorded",
+);
+assert.match(takenMessage({ amount: 100_00, from: ["2026-12-19"], extra: 0, left: 0 }, "Food"), /Nothing left unrecorded$/);
 
 // A backdated entry doesn't mean Trace was used before the window (N5): the first-use day decides
 const { findMissed } = await import("@/features/catch-up/missed");

@@ -116,7 +116,7 @@ await fails(txs.takeFromUnrecorded([u.id], { ...shirt, amount: 1200_01 }), Valid
 await fails(txs.takeFromUnrecorded([u.id], { ...shirt, accountId: bank.id }), ValidationError);
 await fails(txs.takeFromUnrecorded([u.id], { ...shirt, categoryId: UNRECORDED_ID }), ValidationError, "categoryId");
 const part = await txs.takeFromUnrecorded([u.id], shirt);
-assert.equal(part.left, 100_00);
+assert.deepEqual([part.left, part.extra], [100_00, 0]);
 assert.deepEqual((await txs.unrecorded()).map((t) => [t.id, t.amount, t.date]), [[u.id, 100_00, "2026-12-19"]], "the rest stays");
 const rest = await txs.takeFromUnrecorded([u.id], { ...shirt, amount: 100_00, note: null });
 assert.equal(rest.left, 0);
@@ -128,7 +128,7 @@ await txs.undoTake(part);
 assert.deepEqual((await txs.unrecorded()).map((t) => [t.id, t.amount]), [[u.id, 1200_00]], "undone in reverse");
 // Added with the + button: a dearer item takes all that is left
 const dear = await txs.takeFromUnrecorded([u.id], { ...shirt, amount: 1500_00 }, true);
-assert.equal(dear.left, 0);
+assert.deepEqual([dear.left, dear.extra, dear.originals.map((o) => o.amount)], [0, 300_00, [1200_00]], "₹300 more than was waiting left the balance");
 assert.equal(await cashNow(), balanceBefore - 1500_00);
 await txs.undoTake(dear);
 // Split over two months, one expense can take from both parts, and only as much as it needs
@@ -145,20 +145,29 @@ await txs.undoTake(dear);
   await txs.undoTake(one);
   await txs.deleteAll(parts.map((x) => x.id));
 }
-// Renamed or archived, it is still the same category; it can't become income
+// Renamed, or archived before this was refused (older data), it is still the same category; it can't become income
 await categories.update(UNRECORDED_ID, { name: "Mystery", kind: "expense", colorIndex: 6 });
-await categories.setArchived(UNRECORDED_ID, true);
+// The balance check relies on it: no archiving, merging away or deleting
+await fails(categories.setArchived(UNRECORDED_ID, true), ConflictError);
+await fails(categories.merge(UNRECORDED_ID, food.id), ConflictError);
+await fails(categories.delete(UNRECORDED_ID), ConflictError);
+assert.equal(await categories.canDelete(UNRECORDED_ID), false);
+assert.equal((await categories.get(UNRECORDED_ID)).archivedAt, null, "still active");
+assert.equal((await txs.unrecorded()).length, 1, "nothing moved");
+await categoriesRepo.setArchived(UNRECORDED_ID, true);
+await categories.setArchived(UNRECORDED_ID, false); // unarchiving is fine
+await categoriesRepo.setArchived(UNRECORDED_ID, true);
 const [again] = await txs.recordUnrecorded([{ accountId: cash.id, amount: 100 }], day, day, 1);
 assert.equal(again.categoryId, UNRECORDED_ID);
 assert.equal((await categories.get(UNRECORDED_ID)).name, "Mystery");
 await txs.deleteAll([again.id, u.id]);
 await fails(categories.update(UNRECORDED_ID, { name: "Mystery", kind: "income", colorIndex: 6 }), ConflictError);
-// Someone's own "Unrecorded" category doesn't get in the way
-await categories.delete(UNRECORDED_ID);
+// Someone's own "Unrecorded" category doesn't get in the way (Unrecorded gone, as in older data)
+await categoriesRepo.delete(UNRECORDED_ID);
 const own = await categories.create({ name: "unrecorded", kind: "expense" });
 await txs.deleteAll((await txs.recordUnrecorded([{ accountId: cash.id, amount: 100 }], day, day, 1)).map((t) => t.id));
 assert.equal((await categories.get(UNRECORDED_ID)).name, "Unrecorded money");
-await categories.delete(UNRECORDED_ID);
+await categoriesRepo.delete(UNRECORDED_ID);
 await categories.delete(own.id);
 
 // History for quick entry: newest first, last 60 days only
@@ -196,6 +205,10 @@ await fails(categories.update(tea.id, { name: "Chai", kind: "income", colorIndex
 await fails(categories.delete(tea.id), ConflictError);
 await fails(categories.merge(tea.id, salary.id), ValidationError);
 await fails(categories.merge(tea.id, tea.id), ValidationError);
+// The merge question counts what moves: live transactions only
+const gone = await txs.create({ type: "expense", amount: 5_00, accountId: cash.id, categoryId: tea.id, date: day });
+await txs.deleteAll([gone.id]);
+assert.deepEqual(await categories.usage(tea.id), { transactions: 1, repeating: 0 });
 await categories.merge(tea.id, food.id);
 await fails(categories.get(tea.id), NotFoundError);
 assert.equal((await txs.list({ categoryIds: [food.id] })).length, 3, "lunch, September, merged chai");
@@ -476,7 +489,7 @@ await fails(txs.create({ type: "expense", amount: 100, accountId: cash.id, categ
   const snacks = await categories.create({ name: "Snacks", kind: "expense", colorIndex: 0 });
   const [one] = await txs.recordUnrecorded([{ accountId: cash.id, amount: 50_00 }], "2027-03-01", "2027-03-01", 1);
   const taken = await txs.takeFromUnrecorded([one.id], { ...shirt, categoryId: snacks.id, amount: 50_00, date: "2027-03-01" });
-  await categories.delete(UNRECORDED_ID);
+  await categoriesRepo.delete(UNRECORDED_ID);
   await txs.undoTake(taken);
   assert.deepEqual(ds.client.prepare("PRAGMA foreign_key_check").all(), [], "no dangling category");
   const back = (await txs.unrecorded()).filter((x) => x.date === "2027-03-01");
@@ -499,6 +512,13 @@ await fails(txs.create({ type: "expense", amount: 100, accountId: cash.id, categ
   assert.equal(mergeBudgetWarning({ name: "Food", budget: 8000_00 }, { name: "Groceries", budget: 3000_00 }, show), " Food's ₹8000 budget will be removed. Groceries keeps its own budget.");
   assert.equal(mergeBudgetWarning({ name: "Food", budget: 8000_00 }, { name: "Groceries" }, show), " Food's ₹8000 budget will be removed. Groceries has no budget.");
   assert.equal(mergeBudgetWarning({ name: "Food" }, { name: "Groceries", budget: 1 }, show), "");
+  const { mergeMessage } = await import("@/features/categories/merge-warning");
+  assert.equal(
+    mergeMessage({ name: "Gym", budget: 500_00, usage: { transactions: 3, repeating: 1 } }, { name: "Health" }, show),
+    "3 transactions and 1 repeating payment move to Health, and Gym is removed. Gym's ₹500 budget will be removed. Health has no budget. This can't be undone.",
+  );
+  assert.equal(mergeMessage({ name: "Gym", usage: { transactions: 1, repeating: 0 } }, { name: "Health" }, show), "1 transaction moves to Health, and Gym is removed. This can't be undone.");
+  assert.equal(mergeMessage({ name: "Gym", usage: { transactions: 0, repeating: 0 } }, { name: "Health" }, show), "Nothing to move to Health, and Gym is removed. This can't be undone.");
 }
 
 // N2: paying a repeating payment whose account was archived says which one, so the screen can offer to unarchive it

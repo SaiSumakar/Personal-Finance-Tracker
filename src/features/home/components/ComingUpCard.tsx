@@ -118,14 +118,19 @@ function Row({ item, today }: { item: Due; today: LocalDay }) {
         <Text style={[styles.month, { color: isDue ? colors.warning : colors.inkMuted }]}>{format(date, "MMM").toUpperCase()}</Text>
       </View>
       <View style={styles.text}>
-        <Text numberOfLines={2} style={[type.body, styles.name, { color: colors.ink }]}>
+        <Text numberOfLines={1} style={[type.body, styles.name, { color: colors.ink }]}>
           {payment.name}
         </Text>
-        <Text style={[type.label, tabular, { color: colors.inkMuted }]}>
-          {payment.type === "income" ? <Text style={{ color: colors.income }}>+{money(payment.amount)}</Text> : money(payment.amount)}
-          {" · "}
-          <Text style={isDue && { color: colors.warning }}>{when(item, today)}</Text>
-        </Text>
+        {/* Two whole pieces: beside Skip and Paid there may not be room for both, and "3 due" must not split. */}
+        <View style={styles.meta}>
+          <Text numberOfLines={1} style={[type.label, tabular, { color: payment.type === "income" ? colors.income : colors.inkMuted }]}>
+            {payment.type === "income" ? "+" : ""}
+            {money(payment.amount)}
+          </Text>
+          <Text numberOfLines={1} style={[type.label, tabular, { color: isDue ? colors.warning : colors.inkMuted }]}>
+            {when(item, today)}
+          </Text>
+        </View>
       </View>
     </Pressable>
   );
@@ -150,6 +155,7 @@ const styles = StyleSheet.create({
   tile: { width: 48, minHeight: 52, borderRadius: radius.md, alignItems: "center", justifyContent: "center" },
   month: { fontSize: 10, lineHeight: 12, fontWeight: "700", letterSpacing: 0.6 },
   text: { flex: 1, gap: 2 },
+  meta: { flexDirection: "row", flexWrap: "wrap", columnGap: spacing.sm },
   name: { fontWeight: "500" },
   divider: { height: StyleSheet.hairlineWidth },
   link: { flexDirection: "row", alignItems: "center", gap: 2 },

@@ -22,6 +22,8 @@ export function totals(txs: Tx[]): { income: number; expense: number } {
 }
 
 type CategoryAmount = { categoryId: string | null; amount: number };
+/** The rolled-up slice (categoryId null) carries how many categories it holds. */
+type Slice = CategoryAmount & { count?: number };
 
 /** Spending per category, largest first. */
 export function spendingByCategory(txs: Tx[]): CategoryAmount[] {
@@ -33,22 +35,23 @@ export function spendingByCategory(txs: Tx[]): CategoryAmount[] {
 }
 
 /**
- * At most `max` slices; the rest grouped as one "Other" slice (categoryId null) at the end.
- * A category over its budget in `budgets` always keeps its own slice, so it can't hide in "Other".
+ * At most `max` slices; the rest grouped as one slice (categoryId null, with its `count` of categories) at the end.
+ * A category over its budget in `budgets` always keeps its own slice, so it can't hide in the rest.
  */
-export function topSlices(rows: CategoryAmount[], max = 6, budgets?: ReadonlyMap<string | null, number>): CategoryAmount[] {
+export function topSlices(rows: CategoryAmount[], max = 6, budgets?: ReadonlyMap<string | null, number>): Slice[] {
   if (rows.length <= max) return rows;
   const tail = rows.slice(max - 1);
   const over = (r: CategoryAmount) => r.categoryId !== null && r.amount > (budgets?.get(r.categoryId) ?? Infinity);
-  const rest = tail.filter((r) => !over(r)).reduce((total, r) => total + r.amount, 0);
-  return [...rows.slice(0, max - 1), ...tail.filter(over), ...(tail.every(over) ? [] : [{ categoryId: null, amount: rest }])];
+  const rest = tail.filter((r) => !over(r));
+  const amount = rest.reduce((total, r) => total + r.amount, 0);
+  return [...rows.slice(0, max - 1), ...tail.filter(over), ...(rest.length ? [{ categoryId: null, amount, count: rest.length }] : [])];
 }
 
 /**
- * Adds what each slice came to in an earlier stretch. "Other" gets everything the named slices
- * don't cover, so the earlier amounts of all slices still add up to the earlier total.
+ * Adds what each slice came to in an earlier stretch. The rolled-up slice gets everything the named
+ * slices don't cover, so the earlier amounts of all slices still add up to the earlier total.
  */
-export function withBefore(slices: CategoryAmount[], earlier: CategoryAmount[]): (CategoryAmount & { before: number })[] {
+export function withBefore<S extends CategoryAmount>(slices: S[], earlier: CategoryAmount[]): (S & { before: number })[] {
   const named = new Set(slices.map((s) => s.categoryId));
   return slices.map((s) => ({
     ...s,
@@ -64,6 +67,15 @@ export function axisTop(max: number): number {
   let unit = 100;
   while (unit * 10 <= max) unit *= 10;
   return [1, 2, 5, 10].map((n) => n * unit).find((n) => n >= max)!;
+}
+
+/**
+ * How a period's spending so far compares with the one before at the same point: the difference,
+ * or null when the one before had no spending at all (nothing to compare with). An earlier period
+ * that spent nothing *by this point* still compares: it just counts as ₹0 there.
+ */
+export function spendChange(total: number, before: number, earlierTotal: number): number | null {
+  return earlierTotal > 0 || before > 0 ? total - before : null;
 }
 
 /** Expense total per day. */
@@ -105,7 +117,7 @@ export type BudgetStatus = {
   /** Negative when over budget. */
   left: number;
   daysLeft: number;
-  /** What can still be spent today: an even share of what was left this morning, less what today took. Unpaid bills due by the end of this month (late ones too) are set aside first. Never below 0. */
+  /** What can still be spent today: an even share of what was left this morning, less what today took. Unpaid bills due this month (late ones too) are set aside first. Never below 0. */
   safeToday: number;
   /** Everyday spending today: a bill paid today was set aside, so it isn't counted here. */
   spentToday: number;
@@ -113,8 +125,10 @@ export type BudgetStatus = {
   paceShare: number;
   /** ok: on track; fast: spending ahead of the calendar; bills: less left than the bills still due; over: budget exceeded. */
   state: "ok" | "fast" | "bills" | "over";
-  /** Repeating expenses still to pay by the end of this month, late ones included. */
+  /** Repeating expenses due this month and not paid yet, late ones included. */
   billsDue: number;
+  /** Still unpaid from earlier months: shown apart, since an earlier month's bills don't come out of this one's budget. */
+  lateBefore: number;
 };
 
 export function budgetStatus(
@@ -122,9 +136,11 @@ export function budgetStatus(
   { spent, spentToday: allToday, spentOnBills = 0, spentTodayOnBills = 0 }: { spent: number; spentToday: number; spentOnBills?: number; spentTodayOnBills?: number },
   today: LocalDay,
   startDay: number,
-  billsDue: number,
+  bills: { due: LocalDay; amount: number }[],
 ): BudgetStatus {
-  const { length, elapsed } = cycleSoFar(today, startDay);
+  const { cycle, length, elapsed } = cycleSoFar(today, startDay);
+  const billsDue = sumDue(bills.filter((b) => b.due >= cycle.start));
+  const lateBefore = sumDue(bills.filter((b) => b.due < cycle.start));
   const daysLeft = length - elapsed + 1; // counts today
   const left = budget - spent;
   // By the end of today you'd have used this much if spending evenly.
@@ -142,10 +158,13 @@ export function budgetStatus(
     safeToday: Math.max(0, Math.floor((left + spentToday - billsDue) / daysLeft) - spentToday),
     spentToday,
     billsDue,
+    lateBefore,
     paceShare,
     state: spent > budget ? "over" : billsDue > left ? "bills" : spent - spentOnBills > expected ? "fast" : "ok",
   };
 }
+
+const sumDue = (bills: { amount: number }[]) => bills.reduce((sum, b) => sum + b.amount, 0);
 
 /**
  * Running total of spending across `range`, one point per day (or per month for a year),

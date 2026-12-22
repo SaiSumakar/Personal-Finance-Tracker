@@ -6,12 +6,12 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 import type { AccountWithBalance } from "@/application/account.service";
 import { useMoney } from "@/components/Amount";
 import { ColorPicker } from "@/components/ColorPicker";
-import { Button, Chip, Field, Segmented, TextField } from "@/components/controls";
+import { Button, Field, ListRow, Segmented, TextField } from "@/components/controls";
 import { container } from "@/di/container";
 import { fromLocalDay } from "@/domain/dates";
 import { ACCOUNT_TYPES, type AccountType } from "@/domain/entities/account";
 import { amountError, minorToInput, parseMoney } from "@/domain/money";
-import { belowZeroHint, isBelowZero } from "@/domain/top-up";
+import { belowZeroHint, isBelowZero, isOwing } from "@/domain/top-up";
 import { useLedgerQuery } from "@/features/ledger/ledger.store";
 import { ArchiveButton, confirmDelete, FormSkeleton, useFormAction } from "@/features/shared/form";
 import { ACCOUNT_TYPE_LABELS } from "@/features/shared/options";
@@ -49,6 +49,12 @@ function AccountForm({ account, canDelete }: { account: AccountWithBalance | nul
   const { run, errors, setErrors, message } = useFormAction();
   const { accountService } = container();
 
+  // A new card is money owed unless unticked; an existing account keeps what was set.
+  const pickType = (next: AccountType) => {
+    if (!account && (next === "card") !== (kind === "card")) setOwed(next === "card");
+    setKind(next);
+  };
+
   const save = () => {
     const minor = opening.trim() === "" ? 0 : parseMoney(opening);
     if (minor === null) return setErrors({ openingBalance: amountError(opening, "Enter a balance like 2500 or 2500.50.") });
@@ -68,7 +74,7 @@ function AccountForm({ account, canDelete }: { account: AccountWithBalance | nul
       )}
       <TextField label="Name" value={name} onChangeText={setName} error={errors.name} placeholder="e.g. HDFC Savings" maxLength={40} autoFocus={!account} />
       <Field label="Type">
-        <Segmented options={TYPE_OPTIONS} value={kind} onChange={setKind} />
+        <Segmented options={TYPE_OPTIONS} value={kind} onChange={pickType} />
       </Field>
       <TextField
         label={!account ? "Current balance" : account.balanceAsOf ? `Balance on ${format(fromLocalDay(account.balanceAsOf), "d MMM yyyy")}` : "Opening balance"}
@@ -85,7 +91,9 @@ function AccountForm({ account, canDelete }: { account: AccountWithBalance | nul
             : "What it holds right now. Older transactions you add later won't change it."}
         </Text>
       )}
-      <Chip label="This is money I owe (card dues, loan)" selected={owed} onPress={() => setOwed(!owed)} />
+      <View style={styles.owed}>
+        <ListRow title="This is money I owe" subtitle="Card dues or a loan" on={owed} onPress={() => setOwed(!owed)} />
+      </View>
       <ColorPicker value={colorIndex} onChange={setColorIndex} />
       {message && <Text style={[type.body, { color: colors.danger }]}>{message}</Text>}
       <Button label={account ? "Save" : "Add account"} onPress={save} />
@@ -95,6 +103,7 @@ function AccountForm({ account, canDelete }: { account: AccountWithBalance | nul
           noun="Account"
           run={run}
           setArchived={(archived) => accountService.setArchived(account.id, archived)}
+          ask={account.balance === 0 ? undefined : archiveAsk(account, money)}
         />
       )}
       {account && canDelete && (
@@ -112,7 +121,24 @@ function AccountForm({ account, canDelete }: { account: AccountWithBalance | nul
   );
 }
 
+/** Archiving hides the account from pickers, but whatever it holds or owes still counts in the totals. */
+function archiveAsk(account: AccountWithBalance, money: (minor: number) => string) {
+  const left = account.balance > 0 ? `still holds ${money(account.balance)}` : `still has ${money(-account.balance)} ${isOwing(account) ? "owed on it" : "below zero"}`;
+  return {
+    title: `${account.name} isn't at zero`,
+    body: `It ${left}. Archived, it leaves the account lists you pick from, but that amount keeps counting in your total balance.`,
+    // Money it holds goes out of it; money owed on it is paid into it.
+    other: {
+      text: account.balance > 0 ? "Move the money first" : "Pay it off first",
+      onPress: () =>
+        router.push({ pathname: "/add", params: { [account.balance > 0 ? "from" : "to"]: account.id, amount: String(Math.abs(account.balance)) } }),
+    },
+  };
+}
+
 const styles = StyleSheet.create({
   body: { padding: spacing.lg, gap: spacing.lg },
+  // Full width like the switch rows elsewhere, so the label is never cut short.
+  owed: { marginHorizontal: -spacing.lg },
   hint: { gap: spacing.sm, alignItems: "flex-start" },
 });

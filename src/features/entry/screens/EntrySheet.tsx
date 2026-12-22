@@ -54,7 +54,10 @@ type Data = {
 };
 
 /** Add (no id) or edit (id) a transaction, in a sheet drawn over the current screen. */
-export function EntrySheet({ id }: { id?: string }) {
+/** A transfer to start from, e.g. moving an account's money out before archiving it. Minor units. */
+export type TransferStart = { from?: string; to?: string; amount: number };
+
+export function EntrySheet({ id, start }: { id?: string; start?: TransferStart }) {
   const colors = useColors();
   const [open, setOpen] = useState(true);
   const close = useCallback(() => setOpen(false), []);
@@ -75,7 +78,7 @@ export function EntrySheet({ id }: { id?: string }) {
   // Later reloads only refresh props: what was typed is kept.
   if (query.data && refs.data) {
     const data: Data = { ...query.data, accounts: refs.data.accounts, categories: refs.data.categories };
-    return <EntryForm data={data} open={open} close={close} />;
+    return <EntryForm data={data} start={start} open={open} close={close} />;
   }
   const error = query.error ?? refs.error;
   return (
@@ -111,7 +114,7 @@ function LoadingSheet({ open, close, children }: { open: boolean; close: () => v
   );
 }
 
-function EntryForm({ data, open, close }: { data: Data; open: boolean; close: () => void }) {
+function EntryForm({ data, start, open, close }: { data: Data; start?: TransferStart; open: boolean; close: () => void }) {
   const colors = useColors();
   const inputColors = useInputColors();
   const money = useMoney();
@@ -122,14 +125,17 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
   const accounts = withoutArchived(data.accounts, [existing?.accountId, existing?.toAccountId]);
   const activeAccountIds = accounts.filter((a) => !a.archivedAt).map((a) => a.id);
   const firstAccount = activeAccountIds[0] ?? null;
+  // A started transfer names one side; the other is the first other active account.
+  const otherThan = (aid: string | null) => activeAccountIds.find((a) => a !== aid) ?? null;
+  const startFrom = start && !editing ? (start.from ?? otherThan(start.to ?? null)) : null;
 
-  const [kind, setKind] = useState<TransactionType>(existing?.type ?? "expense");
-  const [text, setText] = useState(existing ? minorToInput(existing.amount) : "");
+  const [kind, setKind] = useState<TransactionType>(existing?.type ?? (start ? "transfer" : "expense"));
+  const [text, setText] = useState(existing ? minorToInput(existing.amount) : start ? minorToInput(start.amount) : "");
   const [chosenCategoryId, setCategoryId] = useState<string | null>(existing?.categoryId ?? null);
-  const [chosenAccountId, setAccountId] = useState<string | null>(existing?.accountId ?? firstAccount);
-  const [accountTouched, setAccountTouched] = useState(editing);
+  const [chosenAccountId, setAccountId] = useState<string | null>(existing?.accountId ?? startFrom ?? firstAccount);
+  const [accountTouched, setAccountTouched] = useState(editing || startFrom !== null);
   const [toAccountId, setToAccountId] = useState<string | null>(
-    existing?.toAccountId ?? activeAccountIds.find((a) => a !== (existing?.accountId ?? firstAccount)) ?? null,
+    existing?.toAccountId ?? (startFrom ? (start?.to ?? otherThan(startFrom)) : otherThan(existing?.accountId ?? firstAccount)),
   );
   const [date, setDate] = useState<LocalDay>(existing?.date ?? today);
   const [note, setNote] = useState(existing?.note ?? "");
@@ -187,13 +193,14 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
     if (selected) visible = [selected, ...visible.slice(0, TOP_CATEGORIES - 1)];
   }
 
+  const payer = data.accounts.find((a) => a.id === accountId);
   // A forgotten expense from before a balance check is already inside its unrecorded money.
-  const leftovers = !editing && kind === "expense" ? unrecordedFor(data.unrecorded, accountId, date) : [];
+  const leftovers = !editing && kind === "expense" ? unrecordedFor(data.unrecorded, accountId, date, payer?.balanceAsOf) : [];
   const leftover = leftovers.reduce((total, l) => total + l.amount, 0);
+  const leftoverDays = [...new Set(leftovers.map((l) => format(fromLocalDay(l.date), "d MMM")))].join(", ");
 
   // Asked once the category is in, so it doesn't come and go while the amount is typed. Money taken
   // from Unrecorded has left the balance already, and so has anything dated before the balance was typed.
-  const payer = data.accounts.find((a) => a.id === accountId);
   const beforeBalance = !!payer?.balanceAsOf && date < payer.balanceAsOf;
   const asks = !editing && kind !== "income" && (isTransfer || categoryId !== null) && !(leftover > 0 && takeUnrecorded) && !beforeBalance;
   const short = asks && payer && amount ? shortBy(payer, amount) : 0;
@@ -369,7 +376,23 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
         }
         footer={
           <View style={styles.footer}>
-            {/* Pinned, so it shows while the note is being typed. */}
+            {/* Pinned, so they show while the note is being typed. */}
+            {leftover > 0 && (
+              <View style={styles.leftover}>
+                <ListRow
+                  title="Take it from Unrecorded"
+                  subtitle={
+                    !takeUnrecorded
+                      ? `${money(leftover)} from ${leftoverDays} stays unrecorded; all of this comes off ${accountName(accountId)}`
+                      : amount && amount > leftover
+                        ? `${money(leftover)} from ${leftoverDays} is already counted there; only ${money(amount - leftover)} comes off ${accountName(accountId)}`
+                        : `${money(leftover)} from ${leftoverDays} is waiting there, so this won't count twice or move the balance`
+                  }
+                  on={takeUnrecorded}
+                  onPress={() => setTakeUnrecorded(!takeUnrecorded)}
+                />
+              </View>
+            )}
             {match && (
               <View style={styles.leftover}>
                 <ListRow
@@ -436,7 +459,7 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
               setTopUp({ to: accountId, text, from: topUp.to === accountId ? topUp.from : null });
               setError(null);
             }}
-            amounts={topUpAmounts(data.transfers, payer.id)}
+            amounts={topUpAmounts(data.transfers, payer.id, short)}
             source={data.accounts.find((a) => a.id === topUpFrom)}
             onPickSource={() => openPicker("topUp")}
             onPickOther={() => openPicker("from")}
@@ -485,16 +508,6 @@ function EntryForm({ data, open, close }: { data: Data; open: boolean; close: ()
             />
           </View>
         </View>
-        {leftover > 0 && (
-          <View style={styles.leftover}>
-            <ListRow
-              title="Take it from Unrecorded"
-              subtitle={`${money(leftover)} is waiting there, so this won't count twice`}
-              on={takeUnrecorded}
-              onPress={() => setTakeUnrecorded(!takeUnrecorded)}
-            />
-          </View>
-        )}
       </Sheet>
 
       <PickerSheet

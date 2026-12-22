@@ -46,26 +46,36 @@ export function belowZeroHint(type: Account["type"]): string {
   return `Unless this account has an overdraft, it can't go below zero. ${cause}`;
 }
 
-/** Offered until there are top-ups to learn from, in paise. */
-const COMMON_AMOUNTS = [200_00, 1000_00, 2000_00];
+/** Round amounts go 1, 2, 5, 10, 20, 50… rupees, as notes and usual top-ups do. */
+const NOTE_STEPS = [1, 2, 5];
+/** Smallest round amount offered, in rupees. */
+const MIN_ROUND = 100;
+
+/** `min` rounded up on its leading digit (₹2,730 → ₹3,000), then the next two round amounts above it. In paise. */
+function roundFrom(min: number): number[] {
+  const rupees = Math.ceil(min / 100);
+  const unit = Math.max(MIN_ROUND, 10 ** Math.floor(Math.log10(rupees)));
+  const first = Math.ceil(rupees / unit) * unit;
+  const amounts = [first];
+  for (let scale = unit; amounts.length < 3; scale *= 10) {
+    for (const step of NOTE_STEPS) if (step * scale > first && amounts.length < 3) amounts.push(step * scale);
+  }
+  return amounts.map((r) => r * 100);
+}
 
 /**
- * Three amounts to offer, smallest first. Amounts this account was topped up with before, most used
- * first (then latest), each take the place of the nearest common one. `transfers`: newest first.
+ * Three amounts to offer for a top-up that must cover `short`, smallest first; none is less than
+ * `short`. The smallest round amount that covers it always stays; amounts this account was topped
+ * up with before that also cover it (most used first, then latest) come before larger round ones.
+ * `transfers`: newest first.
  */
-export function topUpAmounts(transfers: Pick<Transaction, "toAccountId" | "amount">[], accountId: string): number[] {
+export function topUpAmounts(transfers: Pick<Transaction, "toAccountId" | "amount">[], accountId: string, short: number): number[] {
   const uses = new Map<number, number>();
-  for (const t of transfers) if (t.toAccountId === accountId) uses.set(t.amount, (uses.get(t.amount) ?? 0) + 1);
+  for (const t of transfers) if (t.toAccountId === accountId && t.amount >= short) uses.set(t.amount, (uses.get(t.amount) ?? 0) + 1);
   // The sort keeps ties in order, so the latest comes first.
-  const own = [...uses].sort((a, b) => b[1] - a[1]).slice(0, COMMON_AMOUNTS.length).map(([amount]) => amount);
-
-  const common = [...COMMON_AMOUNTS];
-  // An own amount that is also a common one takes its place before others can.
-  for (const amount of [...own].sort((a, b) => Number(common.includes(b)) - Number(common.includes(a)))) {
-    const nearest = common.reduce((best, c, i) => (Math.abs(c - amount) < Math.abs(common[best] - amount) ? i : best), 0);
-    common.splice(nearest, 1);
-  }
-  return [...own, ...common].sort((a, b) => a - b);
+  const own = [...uses].sort((a, b) => b[1] - a[1]).map(([amount]) => amount);
+  const [first, ...larger] = roundFrom(short);
+  return [...new Set([first, ...own, ...larger])].slice(0, 3).sort((a, b) => a - b);
 }
 
 /**

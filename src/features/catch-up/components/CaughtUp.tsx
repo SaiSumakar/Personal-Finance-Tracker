@@ -30,7 +30,7 @@ export function CaughtUp({ summary }: { summary: CaughtUpSummary }) {
       repeatingService.billsDue(today, startDay),
     ]);
     const overall = budgets.get(null);
-    return { status: overall ? budgetStatus(overall, pace(window, today, startDay), today, startDay, bills.reduce((sum, b) => sum + b.amount, 0)) : null };
+    return { status: overall ? budgetStatus(overall, pace(window, today, startDay), today, startDay, bills) : null };
   }, `caught-up:${startDay}`);
 
   const { count, total, unrecorded } = summary;

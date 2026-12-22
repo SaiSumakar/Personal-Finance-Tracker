@@ -163,7 +163,8 @@ export function Sheet({ open, onClose, onClosed, title, headerRight, footer, hei
         >
           {children}
         </ScrollView>
-        {footer && <View style={styles.footer}>{footer}</View>}
+        {/* Opaque, with an edge: content scrolled up to it must never show through or seem to go on beneath the button. */}
+        {footer && <View style={[styles.footer, { backgroundColor: colors.surface, borderTopColor: colors.line }]}>{footer}</View>}
       </Animated.View>
     </View>
   );
@@ -186,5 +187,5 @@ const styles = StyleSheet.create({
   handle: { alignSelf: "center", width: 36, height: 4, borderRadius: radius.pill },
   titleRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm, minHeight: 40 },
   content: { paddingHorizontal: spacing.lg, paddingBottom: spacing.lg, gap: spacing.lg },
-  footer: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.md },
+  footer: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.md, borderTopWidth: StyleSheet.hairlineWidth },
 });

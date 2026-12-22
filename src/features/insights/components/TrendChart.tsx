@@ -4,7 +4,7 @@ import Svg, { Circle, Line, Polygon, Polyline } from "react-native-svg";
 
 import { Amount, useMoney } from "@/components/Amount";
 import { Icon } from "@/components/Icon";
-import { axisTop } from "@/domain/summary";
+import { axisTop, spendChange } from "@/domain/summary";
 import { spacing, tabular, type, useColors } from "@/theme";
 
 type Props = {
@@ -42,8 +42,18 @@ export function TrendChart({ current, previous, length, before, pointLabel, curr
 
   const last = current.length - 1;
   const total = current[last] ?? 0;
-  const diff = total - before;
-  const compared = before === 0 ? null : diff === 0 ? `The same as ${comparedWith}` : `${money(Math.abs(diff))} ${diff > 0 ? "more" : "less"} than ${comparedWith}`;
+  // The period before counts if it spent anything at all, even when it had spent nothing yet by this point.
+  const change = spendChange(total, before, previous.at(-1) ?? 0);
+  const hasEarlier = change !== null;
+  const diff = change ?? 0;
+  const compared =
+    change === null
+      ? null
+      : before === 0 && total > 0
+        ? `Nothing spent ${comparedWith}`
+        : diff === 0
+          ? `The same as ${comparedWith}`
+          : `${money(Math.abs(diff))} ${diff > 0 ? "more" : "less"} than ${comparedWith}`;
   const tone = diff > 0 ? colors.warning : colors.income;
   // At the latest point use the like-for-like figure: a year's last bucket is only part of a month.
   const earlierAt = (i: number) => (i === last ? before : earlier[i]);
@@ -83,10 +93,10 @@ export function TrendChart({ current, previous, length, before, pointLabel, curr
                 <Line key={v} x1={PAD} x2={width - PAD} y1={y(v)} y2={y(v)} stroke={colors.line} strokeWidth={1} />
               ))}
               {current.length > 1 && <Polygon points={`${x(0)},${y(0)} ${line(current)} ${x(last)},${y(0)}`} fill={colors.ink} fillOpacity={0.07} />}
-              {before > 0 && <Polyline points={line(earlier)} fill="none" stroke={colors.inkMuted} strokeWidth={1.5} strokeDasharray="4 4" />}
+              {hasEarlier && <Polyline points={line(earlier)} fill="none" stroke={colors.inkMuted} strokeWidth={1.5} strokeDasharray="4 4" />}
               {current.length > 1 && <Polyline points={line(current)} fill="none" stroke={colors.ink} strokeWidth={2.5} strokeLinejoin="round" />}
               {scrub !== null && <Line x1={x(scrub)} x2={x(scrub)} y1={PAD} y2={HEIGHT - PAD} stroke={colors.accent} strokeWidth={1} />}
-              {scrub !== null && before > 0 && earlier[scrub] !== undefined && (
+              {scrub !== null && hasEarlier && earlier[scrub] !== undefined && (
                 <Circle cx={x(scrub)} cy={y(earlier[scrub])} r={4} fill={colors.surface} stroke={colors.inkMuted} strokeWidth={1.5} />
               )}
               {current.length > 0 && (scrub === null || scrub <= last) && <Circle cx={x(scrub ?? last)} cy={y(current[scrub ?? last])} r={4} fill={colors.ink} />}
@@ -110,12 +120,12 @@ export function TrendChart({ current, previous, length, before, pointLabel, curr
           <Text style={[type.label, tabular, { color: colors.ink }]}>
             {pointLabel(scrub)}
             {scrub <= last && `: ${money(current[scrub])}`}
-            {before > 0 && earlierAt(scrub) !== undefined && ` · ${previousName}: ${money(earlierAt(scrub))}`}
+            {hasEarlier && earlierAt(scrub) !== undefined && ` · ${previousName}: ${money(earlierAt(scrub))}`}
           </Text>
         ) : (
           <>
             <Text style={[type.label, { color: colors.ink }]}>━ {currentName}</Text>
-            {before > 0 && <Text style={[type.label, { color: colors.inkMuted }]}>┅ {previousName}</Text>}
+            {hasEarlier && <Text style={[type.label, { color: colors.inkMuted }]}>┅ {previousName}</Text>}
           </>
         )}
       </View>

@@ -25,13 +25,17 @@ function percents(amounts: number[]): number[] {
   return out;
 }
 
+/** The rolled-up rest of the categories: "3 more categories". */
+const restName = (count: number) => `${count} more ${count === 1 ? "category" : "categories"}`;
+
 /**
  * Spending slices as rows to draw (Home's "Where it went", Insights' bars): the category's name
- * and color ("Other" for the rest), over budget or not, and a tap that opens those transactions
+ * and color (the rolled-up rest is "N more categories" in ink, a neutral no category uses, so it can't pass
+ * for a real category such as "Other"), over budget or not, and a tap that opens those transactions
  * in the period and accounts of `link`. Category budgets are monthly and cover every account, so
  * they only count in the month view without an account filter.
  */
-export function toCategoryRows<S extends { categoryId: string | null; amount: number }>(
+export function toCategoryRows<S extends { categoryId: string | null; amount: number; count?: number }>(
   slices: S[],
   link: Omit<ActivityLink, "categoryId">,
   refs: { categoryById: Map<string, Category>; budgets: Map<string | null, number> },
@@ -44,9 +48,9 @@ export function toCategoryRows<S extends { categoryId: string | null; amount: nu
     const budget = budgeted && s.categoryId ? refs.budgets.get(s.categoryId) : undefined;
     return {
       ...s,
-      key: s.categoryId ?? "other",
-      name: category?.name ?? "Other",
-      color: category ? paletteColor(colors, category.colorIndex) : colors.inkMuted,
+      key: s.categoryId ?? "rest",
+      name: s.categoryId === null ? restName(s.count ?? 0) : (category?.name ?? "Other"),
+      color: category ? paletteColor(colors, category.colorIndex) : colors.ink,
       pct: pcts[i],
       budget,
       over: budget !== undefined && s.amount > budget,

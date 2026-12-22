@@ -31,7 +31,8 @@ function Meter({ status }: { status: BudgetStatus }) {
 }
 
 const STATE: Record<BudgetStatus["state"], { icon: IconName; text: (s: BudgetStatus, money: (value: number) => string) => string }> = {
-  ok: { icon: "check", text: () => "On track for the month" },
+  // Today's even share can run out on a day the month is still on pace: say both, so "₹0 left today" doesn't read as a contradiction.
+  ok: { icon: "check", text: (s) => (s.spentToday > 0 && s.safeToday < 100 ? "Today's share is used up · month still on track" : "On track for the month") },
   fast: { icon: "warning", text: () => "Ahead of an even pace for the month" },
   bills: { icon: "warning", text: () => "Bills still due are more than what's left" },
   over: { icon: "warning", text: (s, money) => `Over budget by ${money(-s.left)}` },
@@ -74,6 +75,11 @@ export function SafeToSpendCard({ status }: { status: BudgetStatus | null }) {
       {status.billsDue > 0 && (
         <Text style={[type.label, { color: colors.inkMuted }]}>
           After <Amount value={status.billsDue} role="label" color={colors.inkMuted} /> of bills still due
+        </Text>
+      )}
+      {status.lateBefore > 0 && (
+        <Text style={[type.label, { color: colors.warning }]}>
+          <Amount value={status.lateBefore} role="label" color={colors.warning} /> late from earlier months, not in this month&apos;s budget
         </Text>
       )}
       <Meter status={status} />

@@ -1,8 +1,9 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, { FadeInDown, FadeOutDown } from "react-native-reanimated";
 import { create } from "zustand";
 
+import { IconButton } from "@/components/controls";
 import { useTabBarSpace } from "@/components/FloatingTabBar";
 import { fabSize, radius, spacing, touchTarget, type, useColors } from "@/theme";
 
@@ -22,8 +23,19 @@ export function showSnackbar(message: string, action?: SnackbarAction) {
 const dismiss = (id: number) =>
   useSnackbarStore.setState((s) => (s.snack?.id === id ? { snack: null } : s));
 
-// Long enough to reach "Undo"; plain messages go sooner.
-const DURATION_MS = { action: 6000, plain: 3000 };
+// Long enough to read and reach "Undo"; plain messages go sooner. Android stretches both to the
+// person's "Time to take action" setting.
+const DURATION_MS = { action: 10000, plain: 4000 };
+
+function useScreenReader() {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    void AccessibilityInfo.isScreenReaderEnabled().then(setOn);
+    const sub = AccessibilityInfo.addEventListener("screenReaderChanged", setOn);
+    return () => sub.remove();
+  }, []);
+  return on;
+}
 
 /** Render once, at the root. */
 export function SnackbarHost() {
@@ -32,11 +44,25 @@ export function SnackbarHost() {
   // Android tab screens have a floating Add button above the tab bar; sit above it.
   const tabBarSpace = useTabBarSpace() + (Platform.OS === "android" ? fabSize + spacing.md : 0);
 
+  const screenReader = useScreenReader();
+  // The id of the snackbar under a finger: its timer waits, and starts over on release.
+  const [heldId, setHeldId] = useState<number | null>(null);
+  const held = snack !== null && heldId === snack.id;
+  // With a screen reader, finding "Undo" can take any time: it stays until used, closed or replaced.
+  const stays = screenReader && !!snack?.action;
+
   useEffect(() => {
-    if (!snack) return;
-    const timer = setTimeout(() => dismiss(snack.id), snack.action ? DURATION_MS.action : DURATION_MS.plain);
-    return () => clearTimeout(timer);
-  }, [snack]);
+    if (!snack || held || stays) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let cancelled = false;
+    void AccessibilityInfo.getRecommendedTimeoutMillis(snack.action ? DURATION_MS.action : DURATION_MS.plain).then((ms) => {
+      if (!cancelled) timer = setTimeout(() => dismiss(snack.id), ms);
+    });
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [snack, held, stays]);
 
   if (!snack) return null;
 
@@ -47,6 +73,9 @@ export function SnackbarHost() {
         entering={FadeInDown.duration(200)}
         exiting={FadeOutDown.duration(150)}
         accessibilityLiveRegion="polite"
+        onTouchStart={() => setHeldId(snack.id)}
+        onTouchEnd={() => setHeldId(null)}
+        onTouchCancel={() => setHeldId(null)}
         style={[styles.bar, { backgroundColor: colors.header }]}
       >
         <Text style={[type.body, styles.message, { color: colors.onHeader }]}>{snack.message}</Text>
@@ -65,6 +94,7 @@ export function SnackbarHost() {
             </Text>
           </Pressable>
         )}
+        {stays && <IconButton icon="close" label="Dismiss" color={colors.onHeader} onPress={() => dismiss(snack.id)} />}
       </Animated.View>
     </View>
   );

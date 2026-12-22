@@ -16,7 +16,8 @@ export function FooterScreen({ footer, children }: { footer?: ReactNode; childre
       <ScrollView style={styles.root} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         {children}
       </ScrollView>
-      {footer && <View style={styles.footer}>{footer}</View>}
+      {/* Opaque, with an edge: rows scrolled up to it must never show through or seem to go on beneath the button. */}
+      {footer && <View style={[styles.footer, { backgroundColor: colors.ground, borderTopColor: colors.line }]}>{footer}</View>}
     </Animated.View>
   );
 }
@@ -24,5 +25,5 @@ export function FooterScreen({ footer, children }: { footer?: ReactNode; childre
 const styles = StyleSheet.create({
   root: { flex: 1 },
   content: { paddingTop: spacing.md, paddingBottom: spacing.lg },
-  footer: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.md, gap: spacing.sm },
+  footer: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.md, gap: spacing.sm, borderTopWidth: StyleSheet.hairlineWidth },
 });

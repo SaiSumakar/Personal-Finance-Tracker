@@ -1,6 +1,9 @@
 // "Catch up in a minute": when days were missed, and what to do with money nobody can place.
 
-import { addDays, cycleRange, daysBetween, toLocalDay, type LocalDay } from "./dates";
+import { format } from "date-fns";
+
+import { addDays, cycleRange, daysBetween, fromLocalDay, toLocalDay, type LocalDay } from "./dates";
+import { formatMoney } from "./money";
 
 /** The category for leftover money from a balance check. A fixed id, so renaming it changes nothing. */
 export const UNRECORDED_ID = "unrecorded";
@@ -111,8 +114,28 @@ export function splitByMonth(amount: number, first: LocalDay, last: LocalDay, st
 /**
  * The unrecorded money a forgotten expense on `date` is already part of: every leftover dated on or
  * after it, oldest first (one balance check can leave a part per month). Adding the expense without
- * taking it from there would count it twice.
+ * taking it from there would count it twice. A balance check counts every expense left out before
+ * it, so one dated before the gap still belongs there; one dated before the account's balance was
+ * typed in (`balanceAsOf`) is inside that balance instead, so it is part of no leftover.
  */
-export function unrecordedFor<T extends { accountId: string; date: LocalDay }>(unrecorded: T[], accountId: string | null, date: LocalDay): T[] {
+export function unrecordedFor<T extends { accountId: string; date: LocalDay }>(
+  unrecorded: T[],
+  accountId: string | null,
+  date: LocalDay,
+  balanceAsOf?: LocalDay | null,
+): T[] {
+  if (balanceAsOf && date < balanceAsOf) return [];
   return unrecorded.filter((u) => u.accountId === accountId && u.date >= date).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+}
+
+/**
+ * Said after an expense was taken from unrecorded money: which days' unrecorded money it was already
+ * part of, and whether any more than that left the balance now. `from`: the days of the entries taken.
+ */
+export function takenMessage(taken: { amount: number; from: LocalDay[]; extra: number; left: number }, what: string): string {
+  const { amount, extra, left } = taken;
+  const days = [...new Set(taken.from)].map((day) => format(fromLocalDay(day), "d MMM")).join(", ");
+  const head = `${formatMoney(amount)} · ${what}.`;
+  if (extra > 0) return `${head} ${formatMoney(amount - extra)} of it was already in Unrecorded (${days}); the other ${formatMoney(extra)} came off the balance`;
+  return `${head} Already in Unrecorded (${days}), so the balance stays. ${left > 0 ? `${formatMoney(left)} still unrecorded` : "Nothing left unrecorded"}`;
 }

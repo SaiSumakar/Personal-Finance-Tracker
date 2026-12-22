@@ -106,6 +106,8 @@ const risk = (bills) => buildInsights({ ...input, transactions: settled, today: 
 assert.equal(risk([]), undefined);
 assert.equal(risk([{ due: "2026-12-20", amount: 5_000_00 }]), undefined);
 assert.match(risk([{ due: "2026-12-20", amount: 13_000_00 }]), /with ₹13,000 of bills still due, you'll pass your ₹30,000 budget around 20 Dec/);
+assert.equal(risk([{ due: "2026-11-01", amount: 13_000_00 }]), undefined, "November's late bill doesn't come out of December's budget");
+assert.match(risk([{ due: "2026-12-01", amount: 13_000_00 }]), /with ₹13,000 of bills still due/, "a bill late from earlier this month still counts");
 assert.equal(buildInsights({ ...input, transactions: settled, today: "2026-12-08", budget: 30_000_00, bills: [{ due: "2026-12-20", amount: 13_000_00 }] })[0].kind, "budget-risk", "the actionable warning ranks first");
 
 // ₹300 a day stays inside ₹30,000; one lump of unrecorded money or a one-off buy isn't a daily rate

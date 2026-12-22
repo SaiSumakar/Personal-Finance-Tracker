@@ -13,7 +13,7 @@ import { ArchiveButton, confirmDelete, FormSkeleton, useFormAction } from "@/fea
 import { CATEGORY_KIND_OPTIONS } from "@/features/shared/options";
 import { paletteColor, spacing, type, useColors } from "@/theme";
 
-import { mergeBudgetWarning } from "../merge-warning";
+import { mergeMessage } from "../merge-warning";
 
 /** Create (`id` = "new") or edit a category; merge it into another. */
 export function CategoryFormScreen({ id, kind }: { id: string; kind?: CategoryKind }) {
@@ -21,18 +21,21 @@ export function CategoryFormScreen({ id, kind }: { id: string; kind?: CategoryKi
   const { data } = useLedgerQuery(async () => {
     const { categoryService, budgetService } = container();
     const category = isNew ? null : await categoryService.get(id);
-    // Nothing can be merged into Unrecorded.
-    const siblings = category ? (await categoryService.list({ kind: category.kind })).filter((c) => c.id !== category.id && c.id !== UNRECORDED_ID) : [];
-    return { category, siblings, budgets: await budgetService.byCategory(), canDelete: category ? await categoryService.canDelete(id) : false };
+    // Nothing can be merged into Unrecorded, and Unrecorded can't be merged away.
+    const siblings =
+      category && category.id !== UNRECORDED_ID ? (await categoryService.list({ kind: category.kind })).filter((c) => c.id !== category.id && c.id !== UNRECORDED_ID) : [];
+    const usage = category ? await categoryService.usage(id) : { transactions: 0, repeating: 0 };
+    return { category, siblings, usage, budgets: await budgetService.byCategory(), canDelete: category ? await categoryService.canDelete(id) : false };
   }, `category:${id}`);
 
   if (!data) return <FormSkeleton />;
   return <CategoryForm {...data} initialKind={kind ?? "expense"} />;
 }
 
-type FormProps = { category: Category | null; siblings: Category[]; budgets: Map<string | null, number>; canDelete: boolean; initialKind: CategoryKind };
+type Usage = { transactions: number; repeating: number };
+type FormProps = { category: Category | null; siblings: Category[]; usage: Usage; budgets: Map<string | null, number>; canDelete: boolean; initialKind: CategoryKind };
 
-function CategoryForm({ category, siblings, budgets, canDelete, initialKind }: FormProps) {
+function CategoryForm({ category, siblings, usage, budgets, canDelete, initialKind }: FormProps) {
   const colors = useColors();
   const money = useMoney();
   const [name, setName] = useState(category?.name ?? "");
@@ -41,6 +44,7 @@ function CategoryForm({ category, siblings, budgets, canDelete, initialKind }: F
   const [mergeInto, setMergeInto] = useState<Category | null>(null);
   const { run, errors, message } = useFormAction();
   const { categoryService } = container();
+  const system = category?.id === UNRECORDED_ID;
 
   const save = () => {
     const input = { name, kind, colorIndex };
@@ -50,7 +54,7 @@ function CategoryForm({ category, siblings, budgets, canDelete, initialKind }: F
   const merge = (from: Category, into: Category) =>
     Alert.alert(
       `Merge ${from.name} into ${into.name}?`,
-      `Everything in ${from.name} moves to ${into.name}, and ${from.name} is removed.${mergeBudgetWarning({ name: from.name, budget: budgets.get(from.id) }, { name: into.name, budget: budgets.get(into.id) }, money)} This can't be undone.`,
+      mergeMessage({ name: from.name, budget: budgets.get(from.id), usage }, { name: into.name, budget: budgets.get(into.id) }, money),
       [
         { text: "Cancel", style: "cancel", onPress: () => setMergeInto(null) },
         { text: "Merge", style: "destructive", onPress: () => void run(() => categoryService.merge(from.id, into.id), `Merged into ${into.name}`) },
@@ -61,14 +65,20 @@ function CategoryForm({ category, siblings, budgets, canDelete, initialKind }: F
     <ScrollView style={{ backgroundColor: colors.ground }} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
       <Stack.Screen options={{ title: category ? category.name : "New category" }} />
       <TextField label="Name" value={name} onChangeText={setName} error={errors.name} maxLength={30} autoFocus={!category} />
-      <Field label="Used for">
-        <Segmented options={CATEGORY_KIND_OPTIONS} value={kind} onChange={setKind} />
-      </Field>
+      {/* Unrecorded keeps its kind; its name and colour are only how it looks. */}
+      {!system && (
+        <Field label="Used for">
+          <Segmented options={CATEGORY_KIND_OPTIONS} value={kind} onChange={setKind} />
+        </Field>
+      )}
       <ColorPicker value={colorIndex} onChange={setColorIndex} />
       {message && <Text style={[type.body, { color: colors.danger }]}>{message}</Text>}
       <Button label={category ? "Save" : "Add category"} onPress={save} />
 
-      {category && (
+      {system && (
+        <Text style={[type.label, { color: colors.inkMuted }]}>The balance check keeps money you couldn&apos;t place here, so this category always stays.</Text>
+      )}
+      {category && (!system || category.archivedAt) && (
         <>
           <ArchiveButton
             archived={!!category.archivedAt}
@@ -94,7 +104,7 @@ function CategoryForm({ category, siblings, budgets, canDelete, initialKind }: F
               </View>
             </Field>
           )}
-          {canDelete ? (
+          {system ? null : canDelete ? (
             <Button
               label="Delete category"
               icon="delete"

@@ -45,12 +45,23 @@ export function TopUpQuestion({ account, short, text, onChangeText, amounts, sou
           {/* The result takes the question's place: below the field, the keyboard would cover it. */}
           <Text accessibilityLiveRegion="polite" style={[type.label, { color: added > 0 && left < 0 ? colors.warning : colors.inkMuted }]}>
             {added === 0
-              ? "Did you add money to it? Enter the full amount you added."
+              ? `Paid from another account? Change it here. Or, if you added money to ${account.name}, enter the full amount.`
               : left < 0
                 ? `With ${money(added)} added, it's still ${money(-left)} short.`
                 : `With ${money(added)} added, it will have ${money(left)} left.`}
           </Text>
         </View>
+      </View>
+
+      {/* The account choice comes first: this question pushes the "Paid from" row down the sheet. */}
+      <View style={styles.wrap}>
+        <Chip
+          label={`Paid from ${account.name}`}
+          color={paletteColor(colors, account.colorIndex)}
+          hint="Changes the account"
+          icon="expand"
+          onPress={onPickOther}
+        />
       </View>
 
       <View style={[styles.amountRow, { backgroundColor: colors.surface, borderColor: colors.line }]}>
@@ -78,19 +89,17 @@ export function TopUpQuestion({ account, short, text, onChangeText, amounts, sou
         ))}
       </View>
 
-      <View style={styles.wrap}>
-        {added > 0 ? (
+      {added > 0 && (
+        <View style={styles.wrap}>
           <Chip
-            label={source ? `From ${source.name}` : "Pick where it came from"}
+            label={source ? `Added from ${source.name}` : "Pick where it came from"}
             color={source && paletteColor(colors, source.colorIndex)}
             hint="Changes where the money came from"
             icon="expand"
             onPress={onPickSource}
           />
-        ) : (
-          <Chip label="Paid from another account" icon="expand" onPress={onPickOther} />
-        )}
-      </View>
+        </View>
+      )}
     </View>
   );
 }

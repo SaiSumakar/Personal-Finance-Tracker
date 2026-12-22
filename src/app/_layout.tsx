@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AppState } from "react-native";
 
 import { SnackbarHost } from "@/components/Snackbar";
+import { AskHost } from "@/features/repeating/components/AskSheet";
 import { DatabaseErrorScreen } from "@/features/startup/DatabaseErrorScreen";
 import { initializeContainer } from "@/di/container";
 import { bumpLedger } from "@/features/ledger/ledger.store";
@@ -103,6 +104,7 @@ export default function RootLayout() {
           options={{ presentation: "transparentModal", animation: "none", contentStyle: { backgroundColor: "transparent" } }}
         />
       </Stack>
+      <AskHost />
       <SnackbarHost />
     </>
   );

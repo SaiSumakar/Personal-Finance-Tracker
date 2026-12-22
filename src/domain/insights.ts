@@ -162,7 +162,7 @@ export function duePayments(txs: Tx[], range: DayRange): (Upcoming & { accountId
 
 /** Every insight that applies, best first. Callers show the top few. */
 export function buildInsights(input: InsightInput): Insight[] {
-  const { transactions: txs, today, startDay, budget, bills, caughtUpTo, skip, categoryName } = input;
+  const { transactions: txs, today, startDay, budget, caughtUpTo, skip, categoryName } = input;
   if (txs.length === 0) return [];
   const firstDay = txs.reduce((min, t) => (t.date < min ? t.date : min), txs[0].date);
   const history = daysBetween(firstDay, today) + 1;
@@ -172,6 +172,8 @@ export function buildInsights(input: InsightInput): Insight[] {
   const { cycle: current, length, elapsed, soFar } = cycleSoFar(today, startDay);
   const previous = previousCycles(today, startDay, 3);
   const spentSoFar = spend(txs, soFar);
+  // Bills late from earlier months don't come out of this month's budget.
+  const bills = input.bills.filter((b) => b.due >= current.start);
   const insights: Insight[] = [];
 
   const found = findRecurring(txs);

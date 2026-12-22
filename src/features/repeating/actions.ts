@@ -1,5 +1,4 @@
 import { format } from "date-fns";
-import { Alert } from "react-native";
 
 import type { Settled } from "@/application/repeating.service";
 import { HIDDEN_AMOUNT } from "@/components/Amount";
@@ -12,6 +11,7 @@ import type { Transaction, TransactionType } from "@/domain/entities/transaction
 import type { RepeatSuggestion } from "@/domain/insights";
 import { formatMoney } from "@/domain/money";
 import { bumpLedger, notifyError } from "@/features/ledger/ledger.store";
+import { askInSheet } from "@/features/repeating/ask";
 import { withUnarchive } from "@/features/shared/unarchive";
 import { useSettingsStore } from "@/features/settings/stores/settings.store";
 
@@ -46,11 +46,12 @@ export async function pay(payment: RepeatingPayment, due: LocalDay, options: Pay
 /** A balance check may have counted this payment as unrecorded: paying it again would count it twice. Undefined when it didn't. */
 async function payFromUnrecorded(payment: RepeatingPayment, due: LocalDay, options: PayOptions): Promise<Done | null | undefined> {
   if (payment.type !== "expense") return undefined;
-  const { repeatingService, transactionService } = container();
+  const { repeatingService, transactionService, accountService } = container();
   const { amount = payment.amount, accountId = payment.accountId } = options;
   const chosen = options.date ?? today();
   const day = due < chosen ? due : chosen;
-  const leftovers = unrecordedFor(await transactionService.unrecorded(), accountId, day);
+  const [unrecorded, account] = await Promise.all([transactionService.unrecorded(), accountService.get(accountId)]);
+  const leftovers = unrecordedFor(unrecorded, accountId, day, account.balanceAsOf);
   const waiting = leftovers.reduce((total, l) => total + l.amount, 0);
   if (waiting < amount) return undefined;
   const answer = await askWasUnrecorded(payment.name, waiting);
@@ -74,19 +75,7 @@ async function payFromUnrecorded(payment: RepeatingPayment, due: LocalDay, optio
 
 const shown = (amount: number) => (useSettingsStore.getState().settings.hideBalances ? HIDDEN_AMOUNT : formatMoney(amount));
 
-const ask = (title: string, body: string, no: string, yes: string) =>
-  new Promise<"this" | "new" | "cancel">((resolve) => {
-    Alert.alert(
-      title,
-      body,
-      [
-        { text: "Cancel", style: "cancel", onPress: () => resolve("cancel") },
-        { text: no, onPress: () => resolve("new") },
-        { text: yes, onPress: () => resolve("this") },
-      ],
-      { cancelable: true, onDismiss: () => resolve("cancel") },
-    );
-  });
+const ask = (title: string, body: string, no: string, yes: string) => askInSheet({ title, body, no, yes });
 
 const askIsThisIt = (t: Transaction) =>
   ask("Is this it?", `You already added ${t.note?.trim()}, ${shown(t.amount)}, on ${format(fromLocalDay(t.date), "d MMM")}.`, "No, add another", "Yes, that's it");
@@ -102,7 +91,7 @@ const askWasUnrecorded = (name: string, waiting: number) =>
 /** The day decides which month it counts in, so a late one isn't quietly today's. */
 async function askWhichDay({ name, type }: RepeatingPayment, due: LocalDay): Promise<LocalDay | null> {
   const day = format(fromLocalDay(due), "d MMM");
-  const answer = await ask(`When was ${name} ${paidLabel(type).toLowerCase()}?`, `It was due on ${day}. The day decides which month it counts in.`, "Today", `On ${day}`);
+  const answer = await ask(`When was ${name} ${paidLabel(type).toLowerCase()}?`, `It was due on ${day}. The day decides which month it counts in.`, "Today", `On ${day} (when due)`);
   return answer === "cancel" ? null : answer === "this" ? due : today();
 }
 

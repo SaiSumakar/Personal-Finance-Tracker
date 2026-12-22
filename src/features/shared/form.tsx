@@ -53,7 +53,7 @@ type FormRun = ReturnType<typeof useFormAction>["run"];
 
 /**
  * Archive or unarchive through `run`; `noun` names the item in the confirmation ("Account archived").
- * With `ask`, archiving asks first.
+ * With `ask`, archiving asks first; `ask.other` adds a way out besides Cancel (Android shows up to three buttons).
  */
 export function ArchiveButton({
   archived,
@@ -66,7 +66,7 @@ export function ArchiveButton({
   noun: string;
   run: FormRun;
   setArchived: (archived: boolean) => Promise<void>;
-  ask?: { title: string; body: string };
+  ask?: { title: string; body: string; other?: { text: string; onPress: () => void } };
 }) {
   const change = () => void run(() => setArchived(!archived), archived ? `${noun} unarchived` : `${noun} archived. Its history stays.`);
   return (
@@ -78,7 +78,8 @@ export function ArchiveButton({
         ask && !archived
           ? Alert.alert(ask.title, ask.body, [
               { text: "Cancel", style: "cancel" },
-              { text: "Archive", onPress: change },
+              ...(ask.other ? [ask.other] : []),
+              { text: ask.other ? "Archive anyway" : "Archive", onPress: change },
             ])
           : change()
       }

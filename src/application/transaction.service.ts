@@ -15,8 +15,8 @@ import { checkReferences } from "./references";
 /** How far back quick entry looks to rank categories and accounts. */
 export const HISTORY_DAYS = 60;
 
-/** What `takeFromUnrecorded` did, for Undo. */
-export type Taken = { added: Transaction[]; originals: Transaction[]; left: number };
+/** What `takeFromUnrecorded` did, for Undo. `extra`: the part more than what was waiting, which left the balance. */
+export type Taken = { added: Transaction[]; originals: Transaction[]; left: number; extra: number };
 
 /**
  * The repeating payment and date an entry pays. Left out: Trace links it itself when name and
@@ -111,7 +111,7 @@ export class TransactionService {
     }
     const [linked] = await this.linked([input], [link]);
     const added = await storage(() => this.transactions.apply({ remove: originals.map((o) => o.id), add: [{ input: linked }, ...rest] }), "Couldn't save the transaction.", ALREADY_PAID);
-    return { added: added.slice(0, 1), originals, left: Math.max(0, waiting - input.amount) };
+    return { added: added.slice(0, 1), originals, left: Math.max(0, waiting - input.amount), extra: Math.max(0, input.amount - waiting) };
   }
 
   /** Undo for takeFromUnrecorded. */
