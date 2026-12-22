@@ -35,6 +35,8 @@ export type Settings = {
   lastBackupAt: Date | null;
   /** Android: the folder (a content URI) "Save to phone" writes backups to, once the person picked it. */
   backupFolder: string | null;
+  /** The newest APK version the launch dialog already told the person about, so it asks once. */
+  updatePromptedVersion: string | null;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -49,4 +51,5 @@ export const DEFAULT_SETTINGS: Settings = {
   ignoredRepeats: [],
   lastBackupAt: null,
   backupFolder: null,
+  updatePromptedVersion: null,
 };

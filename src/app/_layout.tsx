@@ -10,6 +10,7 @@ import { AskHost } from "@/features/repeating/components/AskSheet";
 import { DatabaseErrorScreen } from "@/features/startup/DatabaseErrorScreen";
 import { initializeContainer } from "@/di/container";
 import { bumpLedger } from "@/features/ledger/ledger.store";
+import { promptForApkOnLaunch } from "@/features/settings/app-update";
 import { useSettingsStore } from "@/features/settings/stores/settings.store";
 import { useColors } from "@/theme";
 
@@ -25,7 +26,11 @@ export default function RootLayout() {
   const start = useCallback(() => {
     initializeContainer()
       .then(() => useSettingsStore.getState().load())
-      .then(() => setBoot({ state: "ready" }))
+      .then(() => {
+        setBoot({ state: "ready" });
+        // After boot: it needs the settings, and must never hold up the first screen.
+        promptForApkOnLaunch().catch(() => {});
+      })
       .catch((error: unknown) => setBoot({ state: "error", error }));
   }, []);
 
@@ -92,6 +97,7 @@ export default function RootLayout() {
         <Stack.Screen name="repeating/[id]" options={{ headerShown: true, title: "" }} />
         <Stack.Screen name="backup" options={{ headerShown: true, title: "Backup & restore" }} />
         <Stack.Screen name="delete-data" options={{ headerShown: true, title: "Delete all data" }} />
+        <Stack.Screen name="updates" options={{ headerShown: true, title: "Check for updates" }} />
         <Stack.Screen name="catch-up" options={{ headerShown: true, title: "Catch up" }} />
         <Stack.Screen name="unrecorded/[id]" options={{ headerShown: true, title: "Unrecorded" }} />
         <Stack.Screen

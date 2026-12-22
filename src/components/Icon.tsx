@@ -40,6 +40,8 @@ const ICONS = {
   edit: { ios: "pencil", android: "edit" },
   remove: { ios: "minus", android: "remove" },
   backup: { ios: "clock.arrow.circlepath", android: "settings_backup_restore" },
+  update: { ios: "arrow.down.circle", android: "system_update" },
+  feedback: { ios: "envelope", android: "mail" },
   note: { ios: "square.and.pencil", android: "edit_note" },
   search: { ios: "magnifyingglass", android: "search" },
   filter: { ios: "line.3.horizontal.decrease", android: "filter_list" },

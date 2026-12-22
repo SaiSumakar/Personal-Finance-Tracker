@@ -124,6 +124,7 @@ export const settingsUpdateSchema = z
     ignoredRepeats: z.array(z.string()),
     lastBackupAt: z.date().nullable(),
     backupFolder: z.string().max(2000).nullable(),
+    updatePromptedVersion: z.string().max(50).nullable(),
   })
   .partial();
 export type SettingsUpdate = z.output<typeof settingsUpdateSchema>;

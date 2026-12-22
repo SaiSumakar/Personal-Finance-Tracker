@@ -10,6 +10,8 @@ import { shouldRemindBackup } from "@/domain/backup";
 import { today } from "@/domain/dates";
 import type { Theme } from "@/domain/entities/settings";
 import { notifyError, useLedgerQuery } from "@/features/ledger/ledger.store";
+import { installedVersion, useApkUpdate } from "@/features/settings/app-update";
+import { sendFeedback } from "@/features/settings/feedback";
 import { useSettingsStore } from "@/features/settings/stores/settings.store";
 import { radius, spacing, touchTarget, type, useColors } from "@/theme";
 
@@ -23,6 +25,7 @@ export default function SettingsRoute() {
   const colors = useColors();
   const { theme, lastBackupAt, showQuickCards } = useSettingsStore((s) => s.settings);
   const update = useSettingsStore((s) => s.update);
+  const apk = useApkUpdate((s) => s.apk);
   const { data: oldest } = useLedgerQuery(() => container().transactionService.oldestDate(), "oldest");
   const remind = oldest !== undefined && shouldRemindBackup(lastBackupAt, oldest, today());
 
@@ -84,6 +87,23 @@ export default function SettingsRoute() {
           subtitle="Add common purchases in a tap"
           on={showQuickCards}
           onPress={() => void update({ showQuickCards: !showQuickCards }).catch(notifyError)}
+        />
+      </Group>
+
+      <Group title="About">
+        <ListRow
+          left={rowIcon("update", apk ? colors.warning : colors.inkMuted)}
+          title="Check for updates"
+          subtitle={apk ? `Trace ${apk.version} is available` : `Version ${installedVersion()}`}
+          warning={apk !== null}
+          onPress={() => router.push("/updates")}
+        />
+        <ListRow
+          left={rowIcon("feedback")}
+          title="Send feedback"
+          subtitle="Email a problem or an idea"
+          chevron={false}
+          onPress={() => void sendFeedback()}
         />
       </Group>
 
