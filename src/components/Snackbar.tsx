@@ -28,7 +28,7 @@ const dismiss = (id: number) =>
 
 // Long enough to read and reach "Undo"; plain messages go sooner. Android stretches both to the
 // person's "Time to take action" setting. A thin bar shows the time left.
-const DURATION_MS = { action: 6000, plain: 5000 };
+const DURATION_MS = { action: 4000, plain: 3000 };
 /** A sideways swipe past this many points, or a fling, sends the snackbar away. */
 const SWIPE_DISTANCE = 96;
 const SWIPE_SPEED = 800;
